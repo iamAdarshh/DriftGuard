@@ -95,3 +95,30 @@ Format: what was decided, why, who acts.
 **LLM constraint:** per finding, the judge receives only the tactics allowed above, plus `none` and `insufficient_evidence`. It may reject a tactic but never introduce one. The validator rejects anything outside the allowed set.
 
 **Effort:** P2 ≈ 30 min (config table + validator check) · P4: one line in the judge prompt.
+
+---
+
+## D5: Robustness corpus now, evaluation corpus only if time allows, Sat 28 Nov 00:59
+
+**Why:** the original plan kept only fixtures and the three delivery repos. A full labelled corpus doesn't fit while P1 is busy with the resolver, but more repos are still valuable for proving determinism and testing the resolver. P4 also wants a real evaluation corpus, if there's time.
+
+### Committed: robustness corpus (3 extra repos, no labelling, no LLM)
+| Shape | Candidate (P4 verifies + pins SHA in `corpus.yaml`) | Stresses |
+|---|---|---|
+| Small Java app (sanity check) | `spring-projects/spring-petclinic` | Fast end-to-end run, Spring roles, clean baseline |
+| Angular/TS library | `angular/components` | tsconfig paths, barrels, re-exports (like Artemis's client) |
+| pnpm TS monorepo | `vitejs/vite` | Workspace packages, `exports` fields (like n8n) |
+
+No size requirement (not delivered).
+
+- **Runs per repo** (`make corpus-run --no-judge`): stages 1–5 twice from an empty cache plus once with a different worker count, outputs must be identical; runtime per stage and lines/second; resolver coverage per language with parse-failure / ambiguous / unresolved / external counts.
+- **Doesn't run:** precision labelling, LLM, weight calibration (thresholds are repo-relative percentiles, frozen before the reviewer test).
+- **Should:** a robustness check on Artemis only (reformat + add comments → top findings unchanged).
+- **Outputs:** rows in the results table (stability, coverage, runtime), plus early warnings for P1 on resolver gaps.
+- **Owner/timing:** P4, ≈ 1 h setup. Small samples tonight / Sat morning; full automatic run from the 20:00 checkpoint in the background.
+
+### Stretch: evaluation corpus (P4, only if time allows)
+- **Go/no-go at the Sun 00:00 checkpoint.** Start only if all three delivery reports pass their checks (traceability, robustness, coverage targets) and the bonus core is done or on track.
+- **Minimal version:** 3–4 additional real repos (Java and TS, different styles). For each, 2 people label the top 5 findings blind (*valid & actionable / valid but minor / wrong*). Report precision@5 and agreement between the two labellers. ≈ 15 min labelling per repo, plus run time.
+- **Rules:** never tune thresholds or ranking on these repos, since ranking is frozen before evaluation. Reuse the robustness-corpus repos if they fit, to save clone and run time.
+- **If skipped:** the report says the evaluation covers the three delivery repos plus the reviewer and newcomer tests, and lists the evaluation corpus under next steps.
