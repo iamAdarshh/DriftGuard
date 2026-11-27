@@ -77,3 +77,21 @@ Format: what was decided, why, who acts.
 **Dependencies on P1:** file roles and resolved import targets, already covered by D1.
 
 **Effort:** P2 ≈ 2–3 h (shared rule detector + structural check) · P4 ≈ 1 h (fixtures for both rules + Keycloak search).
+
+---
+
+## D4: Fixed tactic mapping per finding type, Sat 28 Nov 00:55
+
+**Why:** with only a few detectors, the modifiability-tactics catalogue would almost vanish. D3 already attached tactics to documented rules and the structural check. This fixes the rest, and suggests a tactic only where the evidence supports it.
+
+**Mapping (deterministic, in config)**
+| Finding | Evidence label | Suggested tactic | Only when |
+|---|---|---|---|
+| Documented rule broken (Artemis EntityManager, n8n TypeORM) | project rule violated | **Use an intermediary** | Always: the rule names the intermediary (repository / `@n8n/db`) |
+| Dependency cycle | structural observation | **Restrict dependencies** (break the weakest edge); alternatively **abstract common services** (dependency inversion via an interface) | "Restrict dependencies" always. The alternative only when the witness edge points at one concrete class |
+| Oversized, highly depended-on component | structural observation | **Split module** or **increase cohesion** | "Split module" always. "Increase cohesion" only if the LLM judge confirms mixed responsibilities with cited lines |
+| Hotspot | maintenance hypothesis | **None by default**. "Increase cohesion" only if the branch-heavy method also sits in an oversized component | Otherwise the card says "inspect first" with no tactic. Frequent change alone doesn't prove a design problem |
+
+**LLM constraint:** per finding, the judge receives only the tactics allowed above, plus `none` and `insufficient_evidence`. It may reject a tactic but never introduce one. The validator rejects anything outside the allowed set.
+
+**Effort:** P2 ≈ 30 min (config table + validator check) · P4: one line in the judge prompt.
