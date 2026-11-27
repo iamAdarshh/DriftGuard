@@ -84,7 +84,8 @@ class Import(_Struct, frozen=True):
     target: str  # as written: `de.tum.Foo`, `de.tum.*`, `../shared/foo.service`
     line: int
     is_static: bool = False
-    is_wildcard: bool = False
+    is_wildcard: bool = False  # Java `.*`, TS `import * as ns`
+    names: tuple[str, ...] = ()  # TS: sorted local names bound by the import (Java: empty)
 
 
 class Method(_Struct, frozen=True):

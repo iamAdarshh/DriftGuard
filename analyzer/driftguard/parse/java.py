@@ -7,8 +7,7 @@ written; `model/` resolves them through imports.
 """
 
 import hashlib
-import re
-from bisect import bisect_left, bisect_right
+from bisect import bisect_right
 from typing import Literal
 
 import tree_sitter as ts
@@ -20,10 +19,10 @@ from driftguard.model.types import (
     ParsedFile,
     Ref,
     RefKind,
-    Span,
     TypeDecl,
     TypeKind,
 )
+from driftguard.parse.common import line, loc, one_line, own_branches, span, text
 
 _LANGUAGE = ts.Language(tsj.language())
 _PARSER = ts.Parser(_LANGUAGE)
@@ -74,8 +73,6 @@ _STOP_NODES = frozenset(
 )
 _IGNORED_TYPES = frozenset({"var"})
 _NAME_NODES = frozenset({"scoped_identifier", "identifier"})
-_MAX_SIGNATURE = 200
-_WS = re.compile(r"\s+")
 
 _Kind = RefKind | Literal["ctor_param", "field"]
 
@@ -89,7 +86,7 @@ class _Decl:
         name_node = node.child_by_field_name("name")
         modifiers = _modifiers(node)
         self.node = node
-        self.name = _text(name_node) if name_node is not None else ""
+        self.name = text(name_node) if name_node is not None else ""
         self.fqn = f"{package}.{self.name}" if package else self.name
         self.is_public = _has_keyword(modifiers, "public")
         self.annotations = _annotation_names(modifiers)
@@ -125,7 +122,7 @@ def parse_java(path: str, source: bytes) -> ParsedFile:
             name=d.name,
             fqn=d.fqn,
             kind=_DECL_KINDS[d.node.type],
-            span=_span(d.node),
+            span=span(d.node),
             is_public=d.is_public,
             annotations=d.annotations,
             methods=methods[i],
@@ -138,7 +135,7 @@ def parse_java(path: str, source: bytes) -> ParsedFile:
         language="java",
         content_hash=hashlib.sha256(source).hexdigest(),
         package=package,
-        loc=_loc(source, captures.get("comment", [])),
+        loc=loc(source, captures.get("comment", [])),
         imports=_imports(root),
         types=types,
         refs=_refs(captures, decls),
@@ -147,18 +144,6 @@ def parse_java(path: str, source: bytes) -> ParsedFile:
 
 
 # ------------------------------------------------------------------- helpers
-
-
-def _text(node: ts.Node) -> str:
-    return node.text.decode("utf-8", "replace") if node.text is not None else ""
-
-
-def _line(node: ts.Node) -> int:
-    return node.start_point.row + 1
-
-
-def _span(node: ts.Node) -> Span:
-    return Span(start=node.start_point.row + 1, end=node.end_point.row + 1)
 
 
 def _modifiers(node: ts.Node) -> ts.Node | None:
@@ -174,7 +159,7 @@ def _annotation_names(modifiers: ts.Node | None) -> tuple[str, ...]:
     names: set[str] = set()
     for child in modifiers.named_children:
         if child.type in _ANNOTATION_NODES and (name := child.child_by_field_name("name")):
-            names.add(_text(name).rsplit(".", 1)[-1])
+            names.add(text(name).rsplit(".", 1)[-1])
     return tuple(sorted(names))
 
 
@@ -187,7 +172,7 @@ def _package(root: ts.Node) -> str:
         if child.type == "package_declaration":
             for part in child.named_children:
                 if part.type in _NAME_NODES:
-                    return _text(part)
+                    return text(part)
     return ""
 
 
@@ -197,34 +182,19 @@ def _imports(root: ts.Node) -> tuple[Import, ...]:
         if child.type != "import_declaration":
             continue
         target = next(
-            (_text(c) for c in child.named_children if c.type in _NAME_NODES),
+            (text(c) for c in child.named_children if c.type in _NAME_NODES),
             "",
         )
         is_wildcard = any(c.type == "asterisk" for c in child.children)
         imports.append(
             Import(
                 target=f"{target}.*" if is_wildcard else target,
-                line=_line(child),
+                line=line(child),
                 is_static=any(c.type == "static" for c in child.children),
                 is_wildcard=is_wildcard,
             )
         )
     return tuple(sorted(imports, key=lambda i: (i.line, i.target)))
-
-
-def _loc(source: bytes, comments: list[ts.Node]) -> int:
-    """Non-blank lines that are not only comment."""
-    lines = source.split(b"\n")
-    code = {i for i, line in enumerate(lines) if line.strip()}
-    for c in comments:
-        first, last = c.start_point.row, c.end_point.row
-        for row in range(first, last + 1):
-            line = lines[row]
-            before = line[: c.start_point.column] if row == first else b""
-            after = line[c.end_point.column :] if row == last else b""
-            if not before.strip() and not after.strip():
-                code.discard(row)
-    return len(code)
 
 
 # ------------------------------------------------------------------- methods
@@ -233,24 +203,12 @@ def _loc(source: bytes, comments: list[ts.Node]) -> int:
 def _methods(
     method_nodes: list[ts.Node], branch_nodes: list[ts.Node], decls: _Decls
 ) -> list[tuple[Method, ...]]:
-    branches = sorted(
-        b.start_byte
-        for b in branch_nodes
-        if b.type != "switch_label" or (b.text or b"").startswith(b"case")
-    )
     nodes = sorted(method_nodes, key=lambda n: (n.start_byte, -n.end_byte))
-
-    # Complexity = 1 + branches in range - branches of directly nested methods
-    # (methods of anonymous/local classes count for themselves, not the outer one).
-    total = [bisect_left(branches, n.end_byte) - bisect_left(branches, n.start_byte) for n in nodes]
-    own = total.copy()
-    stack: list[int] = []
-    for i, node in enumerate(nodes):
-        while stack and nodes[stack[-1]].end_byte <= node.start_byte:
-            stack.pop()
-        if stack:
-            own[stack[-1]] -= total[i]
-        stack.append(i)
+    own = own_branches(
+        nodes,
+        branch_nodes,
+        lambda b: b.type != "switch_label" or (b.text or b"").startswith(b"case"),
+    )
 
     result: list[list[Method]] = [[] for _ in decls.items]
     for node, branch_count in zip(nodes, own, strict=True):
@@ -265,9 +223,9 @@ def _methods(
         )
         result[owner].append(
             Method(
-                name=_text(name_node) if name_node is not None else "",
+                name=text(name_node) if name_node is not None else "",
                 signature=_signature(node, modifiers),
-                span=_span(node),
+                span=span(node),
                 complexity=1 + branch_count,
                 is_public=_has_keyword(modifiers, "public")
                 or (in_interface and not _has_keyword(modifiers, "private")),
@@ -286,15 +244,14 @@ def _signature(node: ts.Node, modifiers: ts.Node | None) -> str:
     body = node.child_by_field_name("body")
     end = body.start_byte if body is not None else node.end_byte
     raw = (node.text or b"")[start - node.start_byte : end - node.start_byte]
-    text = _WS.sub(" ", raw.decode("utf-8", "replace")).strip().rstrip(";").strip()
-    return text[:_MAX_SIGNATURE]
+    return one_line(raw)
 
 
 # ---------------------------------------------------------------------- refs
 
 
 def _refs(captures: dict[str, list[ts.Node]], decls: _Decls) -> tuple[Ref, ...]:
-    type_params = {_text(n) for n in captures.get("type_param", [])}
+    type_params = {text(n) for n in captures.get("type_param", [])}
     candidates = [
         n
         for n in (*captures.get("type", []), *captures.get("scoped", []))
@@ -303,14 +260,14 @@ def _refs(captures: dict[str, list[ts.Node]], decls: _Decls) -> tuple[Ref, ...]:
 
     found: set[tuple[int, RefKind, str, str]] = set()
     for node in candidates:
-        target = _WS.sub("", _text(node))
+        target = "".join(text(node).split())
         owner = decls.owner(node.start_byte)
         if owner is None or target in _IGNORED_TYPES or target in type_params:
             continue
         decl = decls.items[owner]
         if target == decl.name:
             continue
-        found.add((_line(node), _resolve_kind(_context(node), node, decl), target, decl.fqn))
+        found.add((line(node), _resolve_kind(_context(node), node, decl), target, decl.fqn))
     return tuple(
         Ref(src=src, target=target, kind=kind, line=line)
         for line, kind, target, src in sorted(found)
