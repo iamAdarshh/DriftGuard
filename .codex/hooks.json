@@ -1,0 +1,30 @@
+{
+  "description": "DriftGuard project hooks for Codex: format after edits, run fast checks before stopping. Review and trust them once with /hooks.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/format_changed_git.py\"",
+            "timeout": 60,
+            "statusMessage": "Formatting changed files"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$(git rev-parse --show-toplevel)/.claude/hooks/check_fast.sh\"",
+            "timeout": 120,
+            "statusMessage": "Running make check-fast"
+          }
+        ]
+      }
+    ]
+  }
+}

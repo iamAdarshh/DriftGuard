@@ -1,0 +1,19 @@
+# Replace @p1..@p4 / @lead with GitHub usernames
+/analyzer/driftguard/schema.py   @lead
+/analyzer/driftguard/git/        @p1
+/analyzer/driftguard/parse/      @p1
+/analyzer/driftguard/model/      @p1
+/analyzer/driftguard/analyse/    @p2
+/analyzer/driftguard/drift/      @p2
+/analyzer/driftguard/judge/      @p4
+/fixtures/                       @p4
+/corpus/                         @p4
+/.github/                        @p4
+/viewer/                         @p3
+/docs/DESIGN.md                  @p3
+/AGENTS.md                       @lead
+/CLAUDE.md                       @lead
+/.agents/                        @lead
+/.claude/                        @lead
+/.codex/                         @lead
+/scripts/sync_agent_config.py    @lead

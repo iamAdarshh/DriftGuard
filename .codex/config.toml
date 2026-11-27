@@ -1,0 +1,8 @@
+# DriftGuard project config for Codex (loaded only when the project is trusted).
+# Keep it minimal: shared rules live in AGENTS.md, skills in .agents/skills,
+# custom agents in .codex/agents (generated), hooks in .codex/hooks.json.
+# Personal settings (model, reasoning effort, auth) belong in ~/.codex/config.toml.
+
+# Work inside the repo; ask before anything outside it or needing network.
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"

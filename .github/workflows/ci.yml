@@ -1,0 +1,43 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  agent-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make check-agents   # .claude/skills and .codex/agents must match their sources
+
+  analyzer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --project analyzer
+      - run: make check-analyzer        # ruff + pyright + pytest (fixtures, contract)
+      - run: make determinism-fixtures  # every fixture 3x, hashes must match
+      - run: make bench-smoke           # fails if > 30% slower than the stored baseline
+
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "lts/*" }
+      - run: uv sync --project analyzer && npm ci --prefix viewer
+      - run: make types && git diff --exit-code viewer/src/types/analysis.ts
+
+  viewer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "lts/*" }
+      - run: npm ci --prefix viewer
+      - run: npm --prefix viewer run lint && npm --prefix viewer run typecheck && npm --prefix viewer run test
+      - run: npx --prefix viewer playwright install --with-deps chromium
+      - run: npm --prefix viewer run test:a11y   # Playwright + axe on mock data
