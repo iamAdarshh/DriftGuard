@@ -1,7 +1,7 @@
 # analyzer/ rules
 
 ## Typed Python
-- Python 3.12, managed with `uv`. Lint/format: ruff (incl. `ANN`, `TCH`, `UP` rules). Types: **pyright strict for all of `driftguard/`**, enforced in CI and by the Stop hook.
+- Python 3.15.2 (latest stable), managed with `uv`. Virtual env lives in `analyzer/.venv`; dependencies are pinned in `analyzer/requirements.txt` and read by `pyproject.toml` (setup: `uv sync --project analyzer`). Everyone uses the same version so output stays byte-identical across machines. Lint/format: ruff (incl. `ANN`, `TCH`, `UP` rules). Types: **pyright strict for all of `driftguard/`**, enforced in CI and by the Stop hook.
 - Every function is fully annotated, including the return type. No implicit `Any`. `# type: ignore[...]` only with a reason comment.
 - `Protocol` for stage and detector interfaces. `Literal` / `enum` for finding types, dimensions, tactics and drift classes.
 - **Two kinds of models:**

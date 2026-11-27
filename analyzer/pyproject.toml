@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "driftguard"
+version = "0.1.0"
+description = "Visualise and judge a codebase's maintainability (CHECK24 track, hackaTUM 2026)"
+requires-python = ">=3.15,<3.16"
+dynamic = ["dependencies"]
+
+[project.scripts]
+driftguard = "driftguard.cli:app"
+
+# Single source of truth for packages: requirements.txt (exact pins).
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+include = ["driftguard*"]
+
+[tool.ruff]
+target-version = "py315"
+line-length = 100
+extend-exclude = [".venv", ".cache"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ANN", "TC", "SIM", "RUF"]
+
+[tool.pyright]
+pythonVersion = "3.15"
+typeCheckingMode = "strict"
+include = ["driftguard", "tests"]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

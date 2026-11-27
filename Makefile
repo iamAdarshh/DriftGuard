@@ -12,7 +12,8 @@ check-viewer:
 	npm --prefix viewer run lint && npm --prefix viewer run typecheck && npm --prefix viewer run test
 
 check-fast: check-agents check-analyzer
-	npm --prefix viewer run typecheck
+	@if [ -f viewer/package.json ]; then npm --prefix viewer run typecheck; \
+	else echo "viewer/package.json missing: viewer not scaffolded yet, skipping typecheck"; fi
 
 check: check-analyzer check-viewer
 	npm --prefix viewer run test:a11y

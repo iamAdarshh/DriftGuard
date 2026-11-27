@@ -1,0 +1,30 @@
+# DriftGuard analyzer dependencies (Python 3.15.2)
+# Setup:   uv venv --python 3.15.2 .venv && uv pip install -r requirements.txt
+# Pinned exactly: same versions on every laptop and in CI (determinism).
+
+# --- parse: tree-sitter (C) for Java + TypeScript ---
+tree-sitter==0.27.0
+tree-sitter-java==0.23.5
+tree-sitter-typescript==0.23.2
+
+# --- model / analyse: graph algorithms (Rust-backed) ---
+rustworkx==0.18.1
+
+# --- git history aggregation: churn, co-change (Rust-backed) ---
+polars==2.2.0
+
+# --- hot-path structs + JSON output ---
+msgspec==0.22.0
+orjson==3.13.0
+
+# --- boundaries: analysis.json contract, corpus.yaml, config ---
+pydantic==2.14.4
+pyyaml==6.0.4
+
+# --- CLI ---
+typer==0.29.3
+
+# --- dev: lint, types, tests ---
+ruff==0.17.6
+pyright==1.1.414
+pytest==9.2.0
