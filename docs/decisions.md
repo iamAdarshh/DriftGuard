@@ -56,3 +56,24 @@ Format: what was decided, why, who acts.
 7. **Memory guard:** stream and cache the index per file. Never keep all syntax trees in memory, only the compact index. (P1)
 
 **Extra work:** P1 ≈ 1 h (exclude list, group map, early timing run) · P4 ≈ 30 min (backup repo) · P2 one ranking setting.
+
+---
+
+## D3: Every repo gets project-rule and structural findings, Sat 28 Nov 00:53
+
+**Why:** Artemis's EntityManager rule only covers Artemis. Keycloak and n8n would otherwise get only cycles and hotspots, and their Top 5 could be five hotspots. Rules the project wrote down itself are the strongest evidence ("project rule violated").
+
+**Findings from checking the repos**
+- **n8n** (root `AGENTS.md` at the pinned SHA): TypeORM (`@n8n/typeorm`) must stay in the persistence layer. Only `@n8n/db` and backend persistence adapters may import it. Services, controllers, handlers, commands and factories must not import it, including subpaths. Tests, migrations and helper-only adapters are exempt. New violations fail CI via the `typeorm-persistence-boundary` code-health rule, and existing ones sit in a baseline that may only shrink.
+- **Keycloak:** no comparable internal rule found. `server-spi-private` is a private API for *external* extensions; Keycloak's own modules use it legitimately, so it must not be flagged.
+
+**Decisions**
+1. **n8n project rule:** the TypeORM persistence boundary, checked on resolved imports. Roles come from n8n file naming (`*.service.ts`, `*.controller.ts`, `*.handler.ts`, `*.command.ts`, factories). Exemptions as documented. Tactic: **use an intermediary** (go through `@n8n/db` repositories). Artemis's EntityManager rule gets the same tactic label. (P2)
+2. **Baselined violations:** compare our detections with n8n's baseline file, which gives a precision/recall check on real ground truth. Label matches as "project rule violated (known, baselined by maintainers)", not as new discoveries. The baseline size and its shrink over time can feed the bonus. (P2 + P4)
+3. **Generic structural check for all three repos:** an oversized, highly depended-on component (size and incoming references both in the repo's top percentiles). Label "structural observation", tactic **split module / increase cohesion**. Together with the D2 variety rule, this keeps any Top 5 from being only hotspots. (P2)
+4. **Keycloak rule search:** P4 spends at most 20 minutes on contributor docs, ArchUnit tests and enforcer configs. If a written internal rule exists, add it. Otherwise the report says plainly that no documented rule was found, and Keycloak relies on cycles, hotspots and the structural check. (P4)
+5. **One shared documented-rule detector:** rule text + source link (at the pinned SHA), applicable roles, forbidden targets, exemptions, one violating and one conforming fixture. Artemis and n8n are configuration, not separate code. (P2, fixtures by P4)
+
+**Dependencies on P1:** file roles and resolved import targets, already covered by D1.
+
+**Effort:** P2 ≈ 2–3 h (shared rule detector + structural check) · P4 ≈ 1 h (fixtures for both rules + Keycloak search).
