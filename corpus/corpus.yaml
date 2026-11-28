@@ -1,8 +1,10 @@
 # DriftGuard corpus (D10: created by P1; owned by P4 from here on).
 # Loaded by analyzer/driftguard/config.py. Default excludes (generated, vendored,
 # templates, tests and fixtures: D9) live in analyzer/driftguard/git/paths.py;
-# `exclude` adds per-repo globs on top. `groups` (first match wins) gives the
-# 10-25 box overview (D2); without it, modules come from build manifests.
+# `exclude` adds per-repo globs on top. Modules come from build manifests
+# (pom.xml, build.gradle, named package.json); `modules` adds feature directories
+# (directory globs). `groups` (first match wins, voted per module) gives the
+# 10-25 box overview (D2); without it, one group per top-level directory.
 # pre_ai is resolved at run time (last default-branch commit before 2025-03-01 UTC)
 # unless pinned here.
 
@@ -13,9 +15,93 @@ repos:
     snapshots:
       head: d8fc4519563de28366e80edd77d2020a2c7a5157
     languages: [java, typescript]
+    # Not product code (D9), checked at the pinned SHA: no reference in either
+    # direction between these folders and the server or client, so excluding them
+    # changes no module arrow; it removes a noise box and their churn.
+    exclude:
+      - "documentation/**"  # Docusaurus docs site: 37 TS files, 3,229 lines (0.58%)
+      - "supporting_scripts/**"  # course-setup and semgrep helpers: 8 files, 278 lines
     why: Required shared repository; Java server and Angular client together.
-    # TODO(P1): module-group map (client/server grouping preserved, PLAN 3.3),
-    # derived from the module graph when model/ lands.
+    # A single Gradle project: modules are the feature directories (PLAN 3.3).
+    modules:
+      # Patched third-party classes (org.apache.commons.lang, uk.ac.ox.ctl.lti13):
+      # their references to the rest of the library are unresolved by design.
+      - "src/main/java"
+      - "src/main/java/de/tum/cit/aet/artemis"  # application root (ArtemisApp, ...)
+      - "src/main/java/de/tum/cit/aet/artemis/*"
+      - "src/main/webapp/app"
+      - "src/main/webapp/app/*"
+    groups:  # D2: client and server kept apart (PLAN 3.3), by feature domain
+      - name: "server · core"
+        paths: [
+          "**/artemis/core/**", "**/artemis/config/**", "**/artemis/account/**",
+          "**/artemis/admin/**", "**/artemis/globalsearch/**", "**/artemis/calendar/**",
+          "**/artemis/demo/**"
+        ]
+      - name: "server · communication"
+        paths: ["**/artemis/communication/**", "**/artemis/notification/**"]
+      - name: "server · course & lecture"
+        paths: [
+          "**/artemis/course/**", "**/artemis/lecture/**", "**/artemis/tutorialgroup/**",
+          "**/artemis/videosource/**", "**/artemis/lti/**"
+        ]
+      - name: "server · exam"
+        paths: ["**/artemis/exam/**"]
+      - name: "server · programming"
+        paths: [
+          "**/artemis/programming/**", "**/artemis/buildagent/**", "**/artemis/localci/**",
+          "**/artemis/localvc/**", "**/artemis/jenkins/**"
+        ]
+      - name: "server · exercises & assessment"
+        paths: [
+          "**/artemis/exercise/**", "**/artemis/text/**", "**/artemis/modeling/**",
+          "**/artemis/quiz/**", "**/artemis/fileupload/**", "**/artemis/assessment/**",
+          "**/artemis/plagiarism/**", "**/artemis/athena/**"
+        ]
+      - name: "server · AI & learning"
+        paths: [
+          "**/artemis/iris/**", "**/artemis/atlas/**", "**/artemis/hyperion/**",
+          "**/artemis/aiworker/**", "**/artemis/deimos/**"
+        ]
+      - name: "server · other"
+        paths: ["src/main/java/**"]
+      - name: "client · core"
+        paths: [
+          "**/webapp/app/core/**", "**/webapp/app/account/**", "**/webapp/app/admin/**",
+          "**/webapp/app/calendar/**", "**/webapp/app/foundation/**", "**/webapp/app/shared/**",
+          "**/webapp/app/shared-ui/**", "**/webapp/app/logos/**", "**/webapp/app/openapi/**",
+          "packages/tum-aet-ui/**"
+        ]
+      - name: "client · communication"
+        paths: ["**/webapp/app/communication/**", "**/webapp/app/notification/**"]
+      - name: "client · course & lecture"
+        paths: [
+          "**/webapp/app/course/**", "**/webapp/app/lecture/**", "**/webapp/app/tutorialgroup/**",
+          "**/webapp/app/videosource/**", "**/webapp/app/lti/**", "**/webapp/app/sharing/**",
+          "**/webapp/app/presentation/**"
+        ]
+      - name: "client · exam"
+        paths: ["**/webapp/app/exam/**"]
+      - name: "client · programming"
+        paths: [
+          "**/webapp/app/programming/**", "**/webapp/app/localci/**", "**/webapp/app/localvc/**",
+          "**/webapp/app/editor/**"
+        ]
+      - name: "client · exercises & assessment"
+        paths: [
+          "**/webapp/app/exercise/**", "**/webapp/app/text/**", "**/webapp/app/modeling/**",
+          "**/webapp/app/quiz/**", "**/webapp/app/fileupload/**", "**/webapp/app/assessment/**",
+          "**/webapp/app/plagiarism/**"
+        ]
+      - name: "client · AI & learning"
+        paths: [
+          "**/webapp/app/iris/**", "**/webapp/app/atlas/**", "**/webapp/app/hyperion/**",
+          "**/webapp/app/aiworker/**"
+        ]
+      - name: "client · other"
+        paths: ["src/main/webapp/**"]
+      - name: other  # root build and tooling scripts
+        paths: ["**"]
 
   - id: keycloak
     url: https://github.com/keycloak/keycloak

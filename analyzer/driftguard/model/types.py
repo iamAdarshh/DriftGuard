@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from _typeshed import SupportsRichComparison
 
 Language = Literal["java", "typescript"]
-Level = Literal["module", "package", "class"]
+Level = Literal["group", "module", "package", "class"]
 SnapshotName = Literal["head", "pre_ai"]
 
 # Layer role of a class-level node, from annotations/decorators and naming.
