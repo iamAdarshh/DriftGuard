@@ -1,9 +1,23 @@
 import { ReactFlowProvider } from "@xyflow/react";
-import { Copy, ExternalLink, FileCode2, GitCommitHorizontal, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, ExternalLink, FileCode2, GitCommitHorizontal, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { FixRail } from "../components/FixList";
 import { SheetMap } from "../components/SheetMap";
-import { DIM, LABEL, TACTIC, TYPE, factName, fmt, gname, groupMap, pctText, repoName, short } from "../lib/format";
+import {
+  DIM,
+  LABEL,
+  TACTIC,
+  TYPE,
+  factLine,
+  factName,
+  fixTitle,
+  fmt,
+  gname,
+  groupMap,
+  pctText,
+  repoName,
+  short,
+} from "../lib/format";
 import { highlight } from "../lib/highlight";
 import { copyLink } from "../lib/route";
 import type { Repo } from "../lib/types";
@@ -51,6 +65,10 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
         ? false
         : i >= 3 && i <= ev.lines.length - 4;
   const j = t.judgement;
+  /** The first step: the judge's wording when it ran, otherwise the analyzer's own first-inspection hint. */
+  const step = j?.firstInspection ?? t.firstInspection;
+  const prev = rank > 1 ? all[rank - 2] : null;
+  const next = rank < all.length ? all[rank] : null;
   const showSpan = (s: { file: string; start: number; end: number }) => {
     const i = t.evidence.findIndex((e) => e.file === s.file && e.start <= s.end && e.end >= s.start);
     if (i >= 0) setTab(i);
@@ -72,9 +90,10 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
               {rank}
             </span>
             <div>
-              <h1>{t.title}</h1>
+              <h1>{fixTitle(t)}</h1>
+              {/* A rule breach's title says which import crosses which boundary, so it stays in full. */}
+              <p className="fd-sub">{t.type === "project_rule" ? t.title : `${TYPE[t.type]} · ${factLine(t)}`}</p>
               <div className="fd-tags">
-                <span className="chip">{TYPE[t.type]}</span>
                 <span className="chip">{LABEL[t.label] ?? t.label}</span>
                 <span className="chip">{DIM[t.dimension]}</span>
                 {t.groups.slice(0, 3).map(
@@ -97,6 +116,39 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
             Copy link
           </button>
         </header>
+
+        {(j || step) && (
+          <section className="fd-do" aria-labelledby="do-h">
+            <h2 id="do-h" className="lbl">
+              What to do
+            </h2>
+            {j && <p className="fd-task">{j.task.replace(/[.\s]+$/, "")}.</p>}
+            {step && (
+              <p className="fd-step">
+                <span className="lbl">First step</span>
+                <span>{step.split(/(\S+:\d+)/).map((p, i) => (i % 2 ? <code key={i}>{p}</code> : p))}</span>
+              </p>
+            )}
+            <p className="fd-do-foot">
+              {j?.effort && (
+                <span className={`effort-tag ${j.effort}`} title={j.effortReason ?? undefined}>
+                  <span className="effort-bars" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  {j.effort[0].toUpperCase() + j.effort.slice(1)} effort
+                </span>
+              )}
+              {j && (
+                <span className="judge-by">
+                  <Sparkles size={13} aria-hidden="true" />
+                  LLM judgement · <span className="mono">{j.model}</span>
+                </span>
+              )}
+            </p>
+          </section>
+        )}
 
         <div className="fd-grid">
           <div>
@@ -210,10 +262,8 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                       <a className="mono" href={`${r.url}/commit/${c.sha}`} target="_blank" rel="noopener">
                         {short(c.sha)}
                       </a>
-                      <span>
-                        {c.subject}
-                        <span className="meta"> · {c.date}</span>
-                      </span>
+                      <span>{c.subject}</span>
+                      <span className="meta mono nowrap date">{c.date}</span>
                     </li>
                   ))}
                 </ul>
@@ -231,9 +281,7 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                     LLM judgement · <span className="mono">{j.model}</span>
                   </p>
                   <h3>Why it matters</h3>
-                  <p>
-                    <b>{j.task.replace(/[.\s]+$/, "")}.</b> {j.interpretation}
-                  </p>
+                  <p>{j.interpretation}</p>
                   {j.spans.length > 0 && (
                     <p className="judge-cites">
                       <span className="meta">Cites</span>
@@ -250,21 +298,7 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                     </p>
                   )}
                   <h3>Effort of the first fix</h3>
-                  {j.effort ? (
-                    <p className="effort">
-                      <span className={`effort-tag ${j.effort}`}>
-                        <span className="effort-bars" aria-hidden="true">
-                          <i />
-                          <i />
-                          <i />
-                        </span>
-                        {j.effort[0].toUpperCase() + j.effort.slice(1)}
-                      </span>
-                      <span>{j.effortReason}</span>
-                    </p>
-                  ) : (
-                    <p className="meta">Not estimated in this judgement.</p>
-                  )}
+                  {j.effort ? <p>{j.effortReason}</p> : <p className="meta">Not estimated in this judgement.</p>}
                   <h3>What is uncertain</h3>
                   <p className="meta">{j.uncertainty}</p>
                 </div>
@@ -275,16 +309,6 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                     : "No LLM judgement for this finding yet. The facts and evidence stand on their own."}
                 </p>
               )}
-            </section>
-            <section className="sect">
-              <h2>First step</h2>
-              <div className="first">
-                {(j?.firstInspection ?? t.firstInspection)
-                  ? (j?.firstInspection ?? t.firstInspection ?? "")
-                      .split(/(\S+:\d+)/)
-                      .map((p, i) => (i % 2 ? <code key={i}>{p}</code> : p))
-                  : "Inspect the cited lines first."}
-              </div>
             </section>
             <section className="sect">
               <h2>Allowed remedies</h2>
@@ -310,6 +334,29 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
             </section>
           </div>
         </div>
+
+        <nav className="fd-pager" aria-label="Other findings">
+          {prev ? (
+            <a href={`#/${r.id}/finding/${prev.rank}`}>
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span>
+                <span className="meta">Finding {prev.rank}</span>
+                <b>{fixTitle(prev)}</b>
+              </span>
+            </a>
+          ) : (
+            <span />
+          )}
+          {next && (
+            <a href={`#/${r.id}/finding/${next.rank}`} className="next">
+              <span>
+                <span className="meta">Finding {next.rank}</span>
+                <b>{fixTitle(next)}</b>
+              </span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </a>
+          )}
+        </nav>
       </article>
     </main>
   );

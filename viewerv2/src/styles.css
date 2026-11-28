@@ -2793,3 +2793,112 @@ main.repos {
   margin-top: 2px;
   font-size: 11px;
 }
+
+/* Finding page: short title, then what to do, then the proof. */
+.fd-sub {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--ink-2);
+  max-width: 70ch;
+  text-wrap: pretty;
+}
+.fd-head h1 {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.fd-tags .chip {
+  font-weight: 500;
+}
+.fd-do {
+  margin-top: 22px;
+  padding: 16px 18px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--ink);
+  border-radius: var(--r-card);
+  display: grid;
+  gap: 8px;
+}
+.fd-do h2 {
+  margin: 0;
+}
+.fd-task {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.fd-step {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 14px;
+}
+.fd-step code {
+  font: 13px var(--mono);
+  background: var(--neutral-tint);
+  padding: 1px 4px;
+  border-radius: 3px;
+  word-break: break-all;
+}
+.fd-do-foot {
+  margin: 2px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+}
+.fd-do-foot .judge-by {
+  margin: 0;
+}
+.commits li {
+  grid-template-columns: 76px 1fr auto;
+}
+.mini {
+  height: 220px;
+}
+.fd-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 40px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+.fd-pager a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 48%;
+  padding: 8px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-control);
+  background: var(--paper);
+  color: var(--ink);
+  text-decoration: none;
+}
+.fd-pager a:hover {
+  background: var(--neutral-tint);
+}
+.fd-pager a > span {
+  display: grid;
+  min-width: 0;
+}
+.fd-pager b {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fd-pager .meta {
+  font-size: 12px;
+}
+.fd-pager .next {
+  text-align: right;
+}
+.commits .date {
+  color: var(--ink-2);
+}
