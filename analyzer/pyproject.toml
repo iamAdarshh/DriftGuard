@@ -19,6 +19,9 @@ dependencies = { file = ["requirements.txt"] }
 [tool.setuptools.packages.find]
 include = ["driftguard*"]
 
+[tool.setuptools.package-data]
+"driftguard.judge" = ["prompts/*.md"]
+
 [tool.ruff]
 target-version = "py315"
 line-length = 100

@@ -52,7 +52,7 @@ Format: what was decided, why, who acts.
 3. **Fixed module-group map per repo** in `corpus.yaml` for the overview. n8n, roughly: core · workflow · cli/server · editor-ui · design-system/frontend libs · `@n8n` backend libs · modules · nodes-base · extensions · other. Drill-down opens the real packages. Groups come from build manifests plus explicit mappings, so they're deterministic. (Adarsh, reviewed by Abdulla for readability)
 4. **`nodes-base` as one collapsed group** with a node count. **Top-5 variety rule:** at most 2 of the Top 5 from the same group. (Iva to confirm)
 5. **Run n8n first:** pass-1 indexing on n8n before the resolver is finished, to measure time and memory early. (Adarsh)
-6. **Backup repo:** by Sat 10:00, Anmol pre-verifies one backup TypeScript repo (2+ years, 300k+ lines, same cloc filters). Switch if n8n can't produce a correct report by the 14:00 checkpoint. (Anmol)
+6. **Backup repo:** the original plan reserved a TypeScript repo with at least two years of history and 300k+ lines under the same cloc filters. n8n now emits analyzer output, so Anmol defers the search unless a repo-specific blocker prevents a correct report at the 14:00 checkpoint.
 7. **Memory guard:** stream and cache the index per file. Never keep all syntax trees in memory, only the compact index. (Adarsh)
 
 **Extra work:** Adarsh ≈ 1 h (exclude list, group map, early timing run) · Anmol ≈ 30 min (backup repo) · Iva one ranking setting.
@@ -111,7 +111,7 @@ Format: what was decided, why, who acts.
 
 No size requirement (not delivered).
 
-- **Runs per repo** (`make corpus-run --no-judge`): stages 1–5 twice from an empty cache plus once with a different worker count, outputs must be identical; runtime per stage and lines/second; resolver coverage per language with parse-failure / ambiguous / unresolved / external counts.
+- **Runs per repo:** use `driftguard analyze <id> --no-judge`, `driftguard determinism <id> --runs 3`, and `driftguard bench <id>`. Compare two empty-cache runs and one with a different worker setting. Record per-stage runtime, lines per second, and resolver coverage, including parse errors, ambiguous, unresolved, and external references.
 - **Doesn't run:** precision labelling, LLM, weight calibration (thresholds are repo-relative percentiles, frozen before the reviewer test).
 - **Should:** a robustness check on Artemis only (reformat + add comments → top findings unchanged).
 - **Outputs:** rows in the results table (stability, coverage, runtime), plus early warnings for Adarsh on resolver gaps.
@@ -199,7 +199,7 @@ No size requirement (not delivered).
 
 **Decisions**
 1. Adarsh writes `analyzer/driftguard/config.py` (pydantic boundary model) and `corpus/corpus.yaml` with the three delivery repos and pinned SHAs from PLAN §2, the n8n exclusions (D2) and the first module-group maps.
-2. Anmol owns the file from then on: adds the robustness corpus (D5) and the n8n backup repo, and verifies sizes.
+2. Anmol owns the file from then on, including the robustness corpus (D5) and the n8n contingency (D2).
 
 ---
 

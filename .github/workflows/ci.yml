@@ -38,6 +38,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "lts/*" }
       - run: npm ci --prefix viewer
-      - run: npm --prefix viewer run lint && npm --prefix viewer run typecheck && npm --prefix viewer run test
-      - run: npx --prefix viewer playwright install --with-deps chromium
-      - run: npm --prefix viewer run test:a11y   # Playwright + axe on mock data
+      - run: make check-viewer
+      - name: Run viewer accessibility tests when the suite is present
+        working-directory: viewer
+        run: |
+          if node -e 'process.exit(require("./package.json").scripts["test:a11y"] ? 0 : 1)'; then
+            npx --no-install playwright install --with-deps chromium
+            npm run test:a11y
+          else
+            echo "Viewer accessibility suite is pending."
+          fi

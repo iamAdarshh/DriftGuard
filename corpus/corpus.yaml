@@ -150,3 +150,27 @@ repos:
       - name: other
         paths: ["**"]
     why: Created June 2019; 1,726,929 filtered TypeScript code lines; large pnpm workspace.
+
+  - id: spring-petclinic
+    url: https://github.com/spring-projects/spring-petclinic
+    role: robustness
+    snapshots:
+      head: 3aae6ccdd35535054dc972439a461243d41655e2
+    languages: [java]
+    why: Small Spring application for Java resolution and layer roles.
+
+  - id: angular-components
+    url: https://github.com/angular/components
+    role: robustness
+    snapshots:
+      head: ae4e993c906a8ce860049757548895353d954f71
+    languages: [typescript]
+    why: Angular library for TypeScript path aliases, public barrels and re-exports.
+
+  - id: vite
+    url: https://github.com/vitejs/vite
+    role: robustness
+    snapshots:
+      head: 7d0c054f41ba1107a1d7d9ddae23930d9d6b4f8e
+    languages: [typescript]
+    why: pnpm monorepo for workspace package resolution and package exports.

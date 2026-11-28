@@ -56,6 +56,7 @@ from driftguard.parse.resolve.typescript import resolve_typescript
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
+    from driftguard.judge.service import Judge
     from driftguard.model.modules import ModuleMap
     from driftguard.model.types import Language, ParsedFile, ResolvedRef
     from driftguard.parse.config import ConfigIndex
@@ -132,6 +133,7 @@ def analyze(
     parse_cache: Path | None = CACHE / "parse",
     workers: int | None = None,
     analyse: Analyse = no_findings,
+    judge: Judge | None = None,
 ) -> Run:
     """Analyse a corpus repo at a pinned snapshot (clone reused across runs)."""
     start = time.perf_counter()
@@ -148,7 +150,7 @@ def analyze(
         configs=index_configs(snapshot_sources(checkout, sha, include.config)),
         history=read_history(checkout, sha, since=since, include=include),
     )
-    return _analyze(repo, inputs, time.perf_counter() - start, parse_cache, workers, analyse)
+    return _analyze(repo, inputs, time.perf_counter() - start, parse_cache, workers, analyse, judge)
 
 
 def analyze_directory(
@@ -206,6 +208,7 @@ def _analyze(
     parse_cache: Path | None,
     workers: int | None,
     analyse: Analyse,
+    judge: Judge | None = None,
 ) -> Run:
     """Stages 2-7 on loaded inputs."""
     stages: dict[str, float] = {"git": git_seconds}
@@ -296,6 +299,8 @@ def _analyze(
         stages=stages, total=total, lines_per_second=lines / total if total else 0.0
     )
     analysis = analysis.model_copy(update={"meta": meta.model_copy(update={"timings": timings})})
+    if judge is not None:
+        analysis = judge.enrich(analysis, references, sources.get, history)
     return Run(analysis, references, graph, parsed.cache_hits, stages)
 
 
