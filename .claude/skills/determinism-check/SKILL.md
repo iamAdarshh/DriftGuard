@@ -6,7 +6,7 @@ description: How to verify and debug determinism of DriftGuard output (byte-iden
 # Determinism check
 
 ## Verify
-- `make determinism REPO=<id>` runs the pipeline 3× with a cold parse cache and compares SHA-256 of `analysis.json` without `generated_at`, `meta.timings`, `judgement`, `intent`.
+- `make determinism REPO=<id>` runs the pipeline 3× with a cold parse cache and compares SHA-256 of `analysis.json` without `HASH_EXCLUDED` in `schema.py`: `generated_at`, `meta.timings`, `findings[].judgement`, `summary`, `ai_ledger`.
 - Cross-machine: a second teammate runs the same command; compare the printed hash.
 - Metamorphic: `make metamorphic REPO=<id>` applies reformat / comment insertion / private-method rename / path relocation and reports the top-10 Jaccard overlap (target ≥ 0.9) and whether drift classes changed.
 
