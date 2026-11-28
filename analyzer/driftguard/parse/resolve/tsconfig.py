@@ -46,9 +46,15 @@ class Workspace:
         for pkg in configs.packages:  # sorted by path
             if pkg.name and pkg.error is None:
                 self.by_name.setdefault(pkg.name, []).append(pkg)
-        self.ng_entry: dict[str, str] = {
-            posixpath.dirname(ng.path): ng.entry_file for ng in configs.ng_packages if ng.entry_file
+        # Declared library entry per package directory: ng-packagr first, then Vite.
+        self.lib_entry: dict[str, str] = {
+            posixpath.dirname(v.path): v.entry_file for v in configs.vite_libs if v.entry_file
         }
+        self.lib_entry.update(
+            (posixpath.dirname(ng.path), ng.entry_file)
+            for ng in configs.ng_packages
+            if ng.entry_file
+        )
         self.dirs: list[tuple[str, PackageJson]] = sorted(
             ((posixpath.dirname(p.path), p) for ps in self.by_name.values() for p in ps),
             key=lambda d: (-len(d[0]), d[0]),

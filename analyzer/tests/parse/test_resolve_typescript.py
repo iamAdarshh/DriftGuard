@@ -86,13 +86,23 @@ let u: Undeclared;
     # @n8n/utils style: `./*` -> `./dist/*.d.mts`, outDir without rootDir
     "packages/utils/package.json": b'{"name": "@acme/utils",'
     b' "exports": {"./*": {"types": "./dist/*.d.mts"}}}',
-    "packages/utils/tsconfig.json": b'{"compilerOptions": {"outDir": "dist"}}',
+    "packages/utils/tsconfig.json": b'{"include": ["src/**/*.ts"], "compilerOptions":'
+    b' {"outDir": "dist"}}',
+    "packages/utils/scripts/gen.ts": b"export const gen = 1;\n",  # outside `include`
     "packages/utils/src/is-record.ts": b"export const isRecord = 1;\n",
     "packages/utils/src/errors/ensure-error.ts": b"export const ensureError = 1;\n",
     "src/app/uses-packages.ts": b"""import { Workflow } from 'n8n-workflow';
 import { isRecord } from '@acme/utils/is-record';
 import { ensureError } from '@acme/utils/errors/ensure-error';
+import { useAlerts } from '@acme/shared';
 """,
+    # Keycloak ui-shared style: Vite bundles src/main.ts into one dist file
+    "packages/shared/package.json": b'{"name": "@acme/shared", "main": "./dist/shared.js",'
+    b' "exports": {".": {"types": "./dist/shared.d.ts"}}}',
+    "packages/shared/vite.config.ts": b"export default defineConfig({ build: { lib: {"
+    b' entry: path.resolve(__dirname, "src/main.ts") } } });\n',
+    "packages/shared/src/main.ts": b"export * from './alerts';\n",
+    "packages/shared/src/alerts.ts": b"export const useAlerts = 1;\n",
     "packages/broken/src/b.ts": b"import { X } from './nope';\nexport class B { f( { }\n",
 }
 
@@ -187,6 +197,7 @@ def test_type_uses_bind_through_imports_and_follow_barrels() -> None:
         ("n8n-workflow", "packages/workflow/src/index.ts"),  # dist/esm -> src (build.esm config)
         ("@acme/utils/is-record", "packages/utils/src/is-record.ts"),  # rootDir = common root
         ("@acme/utils/errors/ensure-error", "packages/utils/src/errors/ensure-error.ts"),
+        ("@acme/shared", "packages/shared/src/alerts.ts"),  # Vite lib entry, then its barrel
     ],
 )
 def test_build_output_maps_back_to_source(spec: str, target: str) -> None:

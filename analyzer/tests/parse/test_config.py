@@ -8,6 +8,7 @@ from driftguard.parse.config import (
     parse_package_json,
     parse_pnpm_workspace,
     parse_tsconfig,
+    parse_vite_config,
 )
 from driftguard.parse.jsonc import JsoncError, loads_jsonc, strip_jsonc
 
@@ -143,6 +144,10 @@ def test_index_routes_by_basename_and_sorts() -> None:
         ("package.json", "package"),
         ("pnpm-workspace.yaml", "pnpm"),
         ("packages/ui/ng-package.json", "ng-package"),
+        ("server/pom.xml", "manifest"),
+        ("build.gradle", "manifest"),
+        ("app/build.gradle.kts", "manifest"),
+        ("js/libs/ui/vite.config.ts", "vite"),
         ("src/app.ts", None),
         ("jsconfig.json", None),
     ],
@@ -157,3 +162,20 @@ def test_path_filter_selects_configs_and_honours_excludes() -> None:
     assert not include.config("node_modules/lib/package.json")
     assert not include.config("src/main/resources/templates/javascript/exercise/package.json")
     assert not include.config("src/app/a.ts")
+
+
+@pytest.mark.parametrize(
+    ("source", "entry"),
+    [
+        (
+            b'build: { lib: { entry: path.resolve(__dirname, "src/main.ts"), formats: ["es"] } }',
+            "src/main.ts",
+        ),
+        (b"build: {\n  lib: {\n    entry: './src/index.ts',\n  },\n}", "src/index.ts"),
+        (b"build: { lib: { entry: entries } }", None),  # computed: never guessed
+        (b"lib: { entry: 'a.ts' }, other: { lib: { entry: 'b.ts' } }", None),  # two libs
+        (b"export default defineConfig({ plugins: [] })", None),  # an app, not a library
+    ],
+)
+def test_vite_library_entry(source: bytes, entry: str | None) -> None:
+    assert parse_vite_config("vite.config.ts", source).entry_file == entry

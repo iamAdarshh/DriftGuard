@@ -2,12 +2,14 @@
 
 Raw facts only, per file: tsconfig `extends` / `baseUrl` / `paths` / `rootDir` /
 `outDir`, workspace package names with `exports` / `main` / `types`, pnpm and npm
-workspace globs, and ng-packagr entry files. Interpreting them (extends chains,
+workspace globs, and library entry files (ng-packagr `entryFile`, Vite
+`build.lib.entry` when written as one literal path). Interpreting them (extends chains,
 nearest tsconfig, dist -> src) is pass 2's job. Malformed files are recorded
 with `error`, never fatal.
 """
 
 import posixpath
+import re
 from typing import cast
 
 import msgspec
@@ -16,6 +18,13 @@ from driftguard.parse.jsonc import Json, JsoncError, loads_jsonc
 
 # Preferred `exports` conditions for resolving source, most specific first.
 EXPORT_CONDITIONS: tuple[str, ...] = ("types", "import", "module", "default", "require", "node")
+
+VITE_CONFIGS = frozenset({"vite.config.ts", "vite.config.mts", "vite.config.js", "vite.config.mjs"})
+_VITE_LIB = re.compile(rb"\blib\s*:\s*\{")
+_VITE_ENTRY = re.compile(
+    rb"\bentry\s*:\s*(?:path\.(?:resolve|join)\(\s*__dirname\s*,\s*)?([\"'])([^\"'\n]+)\1"
+)
+_VITE_LIB_WINDOW = 400  # bytes after `lib: {` searched for `entry:`
 
 
 class _Struct(msgspec.Struct, frozen=True, kw_only=True):
@@ -35,6 +44,7 @@ class TsConfig(_Struct, frozen=True):
     root_dir: str | None = None
     out_dir: str | None = None
     references: tuple[str, ...] = ()  # project references, as written
+    include: tuple[str, ...] = ()  # as written (globs allowed)
     error: str | None = None
 
 
@@ -66,11 +76,18 @@ class NgPackage(_Struct, frozen=True):
     error: str | None = None
 
 
+class ViteLib(_Struct, frozen=True):
+    path: str
+    entry_file: str | None = None  # `build.lib.entry`, relative to the file's directory
+
+
 class ConfigIndex(_Struct, frozen=True):
     tsconfigs: tuple[TsConfig, ...] = ()  # each sorted by path
     packages: tuple[PackageJson, ...] = ()
     pnpm_workspaces: tuple[PnpmWorkspace, ...] = ()
     ng_packages: tuple[NgPackage, ...] = ()
+    vite_libs: tuple[ViteLib, ...] = ()
+    manifests: tuple[str, ...] = ()  # Maven / Gradle build files (module boundaries only)
 
 
 def config_kind(path: str) -> str | None:
@@ -78,10 +95,15 @@ def config_kind(path: str) -> str | None:
     name = posixpath.basename(path)
     if name.startswith("tsconfig") and name.endswith(".json"):
         return "tsconfig"
+    if name in VITE_CONFIGS:
+        return "vite"
     return {
         "package.json": "package",
         "pnpm-workspace.yaml": "pnpm",
         "ng-package.json": "ng-package",
+        "pom.xml": "manifest",
+        "build.gradle": "manifest",
+        "build.gradle.kts": "manifest",
     }.get(name)
 
 
@@ -94,6 +116,8 @@ def index_configs(sources: list[tuple[str, bytes]]) -> ConfigIndex:
     packages: list[PackageJson] = []
     pnpm: list[PnpmWorkspace] = []
     ng: list[NgPackage] = []
+    vite: list[ViteLib] = []
+    manifests: list[str] = []
     for path, data in sorted(sources):
         match config_kind(path):
             case "tsconfig":
@@ -104,6 +128,10 @@ def index_configs(sources: list[tuple[str, bytes]]) -> ConfigIndex:
                 pnpm.append(parse_pnpm_workspace(path, data))
             case "ng-package":
                 ng.append(parse_ng_package(path, data))
+            case "vite":
+                vite.append(parse_vite_config(path, data))
+            case "manifest":
+                manifests.append(path)
             case _:
                 continue
     return ConfigIndex(
@@ -111,6 +139,8 @@ def index_configs(sources: list[tuple[str, bytes]]) -> ConfigIndex:
         packages=tuple(packages),
         pnpm_workspaces=tuple(pnpm),
         ng_packages=tuple(ng),
+        vite_libs=tuple(vite),
+        manifests=tuple(manifests),
     )
 
 
@@ -164,6 +194,7 @@ def parse_tsconfig(path: str, data: bytes) -> TsConfig:
         root_dir=_str(opts.get("rootDir")),
         out_dir=_str(opts.get("outDir")),
         references=references,
+        include=_str_list(obj.get("include")),
     )
 
 
@@ -233,3 +264,15 @@ def parse_ng_package(path: str, data: bytes) -> NgPackage:
     lib = obj.get("lib")
     entry = lib.get("entryFile") if isinstance(lib, dict) else None
     return NgPackage(path=path, entry_file=_str(entry))
+
+
+def parse_vite_config(path: str, data: bytes) -> ViteLib:
+    """The library entry only when unambiguous: one `lib: {` with a literal `entry`."""
+    libs = list(_VITE_LIB.finditer(data))
+    if len(libs) != 1:
+        return ViteLib(path=path)
+    start = libs[0].end()
+    entry = _VITE_ENTRY.search(data, start, start + _VITE_LIB_WINDOW)
+    if entry is None:
+        return ViteLib(path=path)
+    return ViteLib(path=path, entry_file=entry.group(2).decode().removeprefix("./"))
