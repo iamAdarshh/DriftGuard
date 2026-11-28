@@ -638,7 +638,7 @@ function DriftView({
   const appearedKept = drift.mutual.appeared.filter((p) => !p.withNewModule);
   const appearedNew = drift.mutual.appeared.filter((p) => p.withNewModule);
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <div className="grid gap-1">
         <h1 className="text-xl font-bold tracking-tight">
           {displayName(repo)} since March 2025

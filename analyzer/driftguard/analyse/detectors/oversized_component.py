@@ -133,8 +133,8 @@ class OversizedComponentDetector:
                 dimension="structure",
                 level="class",
                 title=(
-                    f"{node.name} has {node.metrics.loc} lines and "
-                    f"{int(exposure[key])} outside-module references"
+                    f"{node.name} has {node.metrics.loc:,} lines and "
+                    f"{int(exposure[key]):,} references from other modules"
                 ),
                 group=modules[module].group,
                 nodes=(key,),

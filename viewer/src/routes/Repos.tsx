@@ -1,8 +1,9 @@
 import { ArrowRight, CircleAlert, CircleCheck, History } from "lucide-react";
 import { Link } from "react-router";
+import { VerdictPair } from "../components/VerdictBadge";
 import { EmptyState, ErrorState, Loading } from "../components/states";
 import { useIndex } from "../lib/data";
-import type { SnapshotSummary } from "../lib/index-types";
+import { DIMENSION_NAMES, type SnapshotSummary } from "../lib/index-types";
 import {
   languageLabel,
   languageName,
@@ -80,8 +81,17 @@ function RepoRow({ repo }: { repo: RepoSummary }) {
     <li className="border-t border-border first:border-t-0">
       <Link
         to={`/${encodeURIComponent(repo.repo)}`}
-        aria-label={`${repo.name}: ${formatLines(lines)} lines, ${s.groups.length} groups`}
-        className="group grid grid-cols-[minmax(180px,1.2fr)_minmax(240px,2fr)_minmax(150px,1fr)_minmax(150px,1fr)_auto] items-center gap-6 px-6 py-4 text-text no-underline transition-colors duration-(--duration-fast) hover:bg-surface-2 max-lg:grid-cols-2 max-lg:gap-4"
+        aria-label={`${repo.name}: ${formatLines(lines)} lines, ${s.groups.length} groups${
+          s.verdicts
+            ? `; since March 2025 ${s.verdicts
+                .map(
+                  (v) =>
+                    `${DIMENSION_NAMES[v.dimension].toLowerCase()} ${v.verdict}`,
+                )
+                .join(", ")}`
+            : ""
+        }`}
+        className="group grid grid-cols-[minmax(215px,1.1fr)_minmax(200px,1.6fr)_minmax(110px,0.7fr)_minmax(170px,1fr)_minmax(150px,1fr)_auto] items-center gap-6 px-6 py-4 text-text no-underline transition-colors duration-(--duration-fast) hover:bg-surface-2 max-lg:grid-cols-2 max-lg:gap-4"
       >
         <span className="grid gap-1">
           <span className="text-lg font-semibold tracking-tight">
@@ -101,13 +111,21 @@ function RepoRow({ repo }: { repo: RepoSummary }) {
           <span className="font-mono text-sm font-medium">
             {formatLines(lines)} lines
           </span>
-          {repo.hasPreAi ? (
-            <span className="inline-flex items-center gap-1 text-xs text-text-2">
-              <History aria-hidden="true" className="size-3.5" />
-              Since March 2025 available
-            </span>
-          ) : (
+          {!repo.hasPreAi && (
             <span className="text-xs text-text-2">Current snapshot only</span>
+          )}
+        </span>
+        <span className="grid gap-1">
+          <span className="inline-flex items-center gap-1 text-xs text-text-2">
+            <History aria-hidden="true" className="size-3.5" />
+            Since March 2025
+          </span>
+          {repo.current.verdicts ? (
+            <VerdictPair verdicts={repo.current.verdicts} />
+          ) : (
+            <span className="text-xs text-text-2">
+              {repo.hasPreAi ? "not compared yet" : "no earlier snapshot"}
+            </span>
           )}
         </span>
         <span className="grid gap-1">

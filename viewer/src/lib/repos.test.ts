@@ -20,6 +20,7 @@ const s = (
   findings: 0,
   matches: [],
   drifts: [],
+  verdicts: null,
   languages: [
     { language: "typescript", files: 1, lines: 10 },
     { language: "java", files: 1, lines: 20 },

@@ -140,17 +140,16 @@ def _order(finding: Finding) -> tuple[int, float, str]:
 
 
 def _merge(primary: Finding, members: Sequence[Finding]) -> Finding:
-    facts: dict[tuple[str, str, float, float], Fact] = {}
+    # The same measurement from two detectors (file churn from the hotspot and
+    # from the oversized card) is one fact; keep the copy with a percentile.
+    facts: dict[tuple[str, str, float], Fact] = {}
     evidence: dict[tuple[str, int, int], Evidence] = {}
     for member in members:
         for fact in member.facts:
-            key = (
-                fact.name,
-                fact.unit,
-                fact.value,
-                -1.0 if fact.percentile is None else fact.percentile,
-            )
-            facts[key] = fact
+            key = (fact.name, fact.unit, fact.value)
+            kept = facts.get(key)
+            if kept is None or (kept.percentile is None and fact.percentile is not None):
+                facts[key] = fact
         for item in member.evidence:
             evidence[(item.file, item.start_line, item.end_line)] = item
     individual_scores = [member.score for member in members if member.score is not None]

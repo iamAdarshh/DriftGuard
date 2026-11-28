@@ -125,3 +125,14 @@ def test_hotspot_suggests_cohesion_only_in_an_oversized_class() -> None:
     big = _card("same", "g", "oversized_component", 0.9).model_copy(update={"id": "big"})
     tactics = {f.id: f.tactics for f in with_cohesion_tactic((hot, lone, big))}
     assert tactics == {"same": ("increase_cohesion",), "lone": (), "big": ()}
+
+
+def test_merged_card_keeps_one_copy_of_a_shared_fact() -> None:
+    churn = Fact(name="file_churn", value=1504, unit="lines changed")
+    hot = _card("same", "g", "hotspot", 0.9).model_copy(update={"facts": (churn,)})
+    big = _card("same", "g", "oversized_component", 0.95).model_copy(
+        update={"id": "big", "facts": (churn.model_copy(update={"percentile": 0.99}),)}
+    )
+    findings, _ = rank_findings((hot, big))
+    card = next(f for f in findings if f.id == "big")
+    assert [(f.name, f.percentile) for f in card.facts] == [("file_churn", 0.99)]

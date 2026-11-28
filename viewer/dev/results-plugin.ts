@@ -87,6 +87,18 @@ export function resultsPlugin(resultsDir: string, repoRoot: string): Plugin {
         .sort();
     const matches = older(MATCH);
     const drifts = older(DRIFT);
+    // the verdicts only, so the Repos page needs no extra request per repo
+    const verdicts =
+      drifts.length > 0
+        ? (
+            JSON.parse(
+              readFileSync(
+                path.join(path.dirname(file), `drift-${drifts[0]}.json`),
+                "utf8",
+              ),
+            ).verdicts as { dimension: string; verdict: string }[]
+          ).map(({ dimension, verdict }) => ({ dimension, verdict }))
+        : null;
     const a = JSON.parse(readFileSync(file, "utf8"));
     const lines = new Map<string, number>();
     let modules = 0;
@@ -129,6 +141,7 @@ export function resultsPlugin(resultsDir: string, repoRoot: string): Plugin {
       findings: a.findings.length,
       matches,
       drifts,
+      verdicts: verdicts as SnapshotSummary["verdicts"],
     };
   };
 

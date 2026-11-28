@@ -1,3 +1,5 @@
+import { VerdictBadge } from "../components/VerdictBadge";
+import { DIMENSION_NAMES, type SnapshotVerdict } from "../lib/index-types";
 import {
   Check,
   ExternalLink,
@@ -70,11 +72,11 @@ function FactStrip({ analysis }: { analysis: Analysis }) {
         label="Findings"
         note={
           analysis.findings.length === 0
-            ? "detectors have not run on this snapshot"
-            : "ranked below"
+            ? "no detector found anything to report"
+            : `the top ${analysis.ranking.length} are under “Fix first”`
         }
       >
-        {analysis.findings.length}
+        {analysis.findings.length.toLocaleString("en-US")}
       </Cell>
       <Cell
         small
@@ -257,12 +259,45 @@ function GroupDetails({
   );
 }
 
+function VerdictStrip({
+  repo,
+  verdicts,
+}: {
+  repo: string;
+  verdicts: SnapshotVerdict[];
+}) {
+  return (
+    <section
+      aria-labelledby="verdict-title"
+      className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-card border border-border bg-surface px-4 py-3"
+    >
+      <h2 id="verdict-title" className="text-base font-semibold">
+        Since March 2025
+      </h2>
+      {verdicts.map((v) => (
+        <span key={v.dimension} className="inline-flex items-center gap-2">
+          <span className="text-text-2">{DIMENSION_NAMES[v.dimension]}</span>
+          <VerdictBadge verdict={v.verdict} />
+        </span>
+      ))}
+      <Link
+        to={`/${encodeURIComponent(repo)}/drift`}
+        className="ml-auto max-sm:ml-0"
+      >
+        What changed and why
+      </Link>
+    </section>
+  );
+}
+
 function Overview({
   analysis,
   hasPreAi,
+  verdicts,
 }: {
   analysis: Analysis;
   hasPreAi: boolean;
+  verdicts: SnapshotVerdict[] | null;
 }) {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "list" ? "list" : "map";
@@ -382,6 +417,10 @@ function Overview({
           </span>
         </div>
       </div>
+
+      {verdicts && snapshot === "head" && (
+        <VerdictStrip repo={m.repo} verdicts={verdicts} />
+      )}
 
       <FactStrip analysis={analysis} />
 
@@ -572,5 +611,16 @@ export function RepoOverview() {
         retry={analysis.retry}
       />
     );
-  return <Overview analysis={analysis.data} hasPreAi={found.hasPreAi} />;
+  return (
+    <Overview
+      analysis={analysis.data}
+      hasPreAi={found.hasPreAi}
+      verdicts={
+        found.others.length > 0 || found.hasPreAi
+          ? ([found.current, ...found.others].find((s) => s.snapshot === "head")
+              ?.verdicts ?? null)
+          : null
+      }
+    />
+  );
 }

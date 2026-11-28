@@ -34,6 +34,7 @@ function snap(snapshot: string, sha: string, lines: number) {
     findings: 0,
     matches: [],
     drifts: [],
+    verdicts: null,
   };
 }
 
@@ -98,7 +99,7 @@ describe("Repos page", () => {
     });
     expect(row).toHaveAttribute("href", "/artemis");
     expect(row).toHaveTextContent("d8fc451");
-    expect(row).toHaveTextContent("Since March 2025 available");
+    expect(row).toHaveTextContent("Since March 2025not compared yet");
     expect(row).toHaveTextContent("Java 99.8%");
     expect(screen.getAllByRole("link", { name: /^Artemis/ })).toHaveLength(1);
   });

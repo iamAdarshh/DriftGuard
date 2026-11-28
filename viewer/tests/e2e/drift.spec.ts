@@ -36,3 +36,32 @@ test("drift shows the analyzer's verdicts and classified changes", async ({
     .click();
   await expect(page).toHaveURL(/\/acme-drift\/findings\/cycle%3A/);
 });
+
+test("the overview and repos page show the drift verdicts", async ({
+  page,
+}) => {
+  await page.goto("/acme-drift");
+  const strip = page.getByRole("region", { name: "Since March 2025" });
+  await expect(strip).toContainText("Structure");
+  await expect(strip).toContainText("Change risk");
+  await strip.getByRole("link", { name: "What changed and why" }).click();
+  await expect(page).toHaveURL(/\/acme-drift\/drift$/);
+
+  await page.goto("/");
+  await expect(
+    page.getByRole("link", {
+      name: /^acme-drift:.*since March 2025 structure/,
+    }),
+  ).toBeVisible();
+});
+
+for (const path of ["/", "/acme-drift", "/acme-drift/drift"])
+  test(`no sideways scrolling on ${path}`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.getByRole("main")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });

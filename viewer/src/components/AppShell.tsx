@@ -1,6 +1,7 @@
 import { Moon, Search, Sun } from "lucide-react";
 import { KBarProvider, useKBar } from "kbar";
 import { Link, Outlet, useMatches } from "react-router";
+import { cn } from "../lib/utils";
 import { CommandPalette } from "./CommandPalette";
 import { useTheme } from "../lib/theme";
 import { Button } from "./ui/button";
@@ -25,7 +26,7 @@ function Wordmark() {
         <path d="M8 3v18M16 3v18" strokeDasharray="2 2.5" />
         <path d="M8 9h8M16 15H8" />
       </svg>
-      DriftGuard
+      <span className="max-sm:sr-only">DriftGuard</span>
     </Link>
   );
 }
@@ -37,21 +38,37 @@ function Breadcrumbs() {
   });
   if (crumbs.length === 0) return null;
   return (
-    <nav aria-label="Breadcrumb">
-      <ol className="flex items-center gap-2 text-shell-muted">
+    <nav aria-label="Breadcrumb" className="min-w-0">
+      <ol className="flex min-w-0 items-center gap-2 text-shell-muted">
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
           return (
-            <li key={`${c.label}-${i}`} className="flex items-center gap-2">
+            <li
+              key={`${c.label}-${i}`}
+              // phones keep the parent and the current page on one line
+              className={cn(
+                "flex min-w-0 items-center gap-2 whitespace-nowrap",
+                i < crumbs.length - 2 && "max-sm:hidden",
+                last && "truncate",
+              )}
+            >
               {i > 0 && (
-                <span aria-hidden="true" className="text-shell-muted/60">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "text-shell-muted/60",
+                    i === crumbs.length - 2 && "max-sm:hidden",
+                  )}
+                >
                   /
                 </span>
               )}
               {last || !c.to ? (
                 <span
                   aria-current={last ? "page" : undefined}
-                  className={last ? "font-semibold text-shell-ink" : ""}
+                  className={
+                    last ? "truncate font-semibold text-shell-ink" : ""
+                  }
                 >
                   {c.label}
                 </span>
