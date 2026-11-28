@@ -16,6 +16,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+import msgspec
+import orjson
+
 from driftguard import __version__, schema
 from driftguard.config import RepoConfig, Snapshots
 from driftguard.emit.writer import (
@@ -33,15 +36,17 @@ from driftguard.git.repo import (
     ensure_clone,
     last_commit_before,
     months_before,
+    renamed_paths,
     snapshot,
     snapshot_sources,
 )
 from driftguard.model.activity import node_activity
 from driftguard.model.graph import build_graph
 from driftguard.model.layout import LAYOUT_VERSION, compute_layout
+from driftguard.model.match import SnapshotMatch, match_snapshots
 from driftguard.model.modules import build_modules, group_coverage, module_coverage
 from driftguard.model.roles import ROLE_RULES_VERSION
-from driftguard.model.types import History, Snapshot
+from driftguard.model.types import History, ModelGraph, Snapshot
 from driftguard.parse.config import index_configs
 from driftguard.parse.driver import BRANCH_RULES, parse_sources, parser_fingerprint
 from driftguard.parse.resolve.common import coverage
@@ -52,7 +57,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from driftguard.model.modules import ModuleMap
-    from driftguard.model.types import Language, ModelGraph, ParsedFile, ResolvedRef
+    from driftguard.model.types import Language, ParsedFile, ResolvedRef
     from driftguard.parse.config import ConfigIndex
 
 ROOT = Path(__file__).resolve().parents[2]  # the repository checkout
@@ -60,6 +65,7 @@ CORPUS = ROOT / "corpus" / "corpus.yaml"
 RESULTS = ROOT / "results"
 CACHE = ROOT / ".cache"
 FIXTURES = ROOT / "fixtures"
+JSON_OPTIONS = orjson.OPT_SORT_KEYS | orjson.OPT_INDENT_2
 FIXTURE_DATE = "2026-01-01T00:00:00+00:00"  # fixtures have no git history
 COVERAGE_TARGETS: dict[Language, float] = {"java": 0.95, "typescript": 0.90}  # D1
 # One clone serves both snapshots: pre_ai's window starts 12 months before 2025-03-01.
@@ -98,6 +104,7 @@ def no_findings(context: AnalysisContext) -> tuple[Sequence[schema.Finding], Seq
 class Run:
     analysis: schema.Analysis
     references: schema.ReferenceTable
+    graph: ModelGraph  # internal model, for snapshot matching (D6)
     parse_cache_hits: int
     stages: dict[str, float] = field(default_factory=dict[str, float])
 
@@ -289,7 +296,7 @@ def _analyze(
         stages=stages, total=total, lines_per_second=lines / total if total else 0.0
     )
     analysis = analysis.model_copy(update={"meta": meta.model_copy(update={"timings": timings})})
-    return Run(analysis, references, parsed.cache_hits, stages)
+    return Run(analysis, references, graph, parsed.cache_hits, stages)
 
 
 def write(run: Run, results: Path = RESULTS) -> Path:
@@ -297,6 +304,53 @@ def write(run: Run, results: Path = RESULTS) -> Path:
     out = results / run.analysis.meta.repo / run.analysis.meta.sha
     write_results(out, run.analysis, run.references)
     return out
+
+
+@dataclass(frozen=True, slots=True)
+class Comparison:
+    """D6 bonus input: both snapshots analysed alike, and how their nodes match."""
+
+    pre_ai: Run
+    head: Run
+    match: SnapshotMatch
+
+
+def compare(
+    repo: RepoConfig,
+    *,
+    clones: Path = CACHE / "repos",
+    parse_cache: Path | None = CACHE / "parse",
+    workers: int | None = None,
+    analyse: Analyse = no_findings,
+) -> Comparison:
+    """Analyse `pre_ai` and `head` with the same code and settings (equally long
+    history windows, each anchored to its own snapshot), then match their nodes
+    with renames followed."""
+    runs = {
+        name: analyze(
+            repo,
+            snapshot_name=name,
+            clones=clones,
+            parse_cache=parse_cache,
+            workers=workers,
+            analyse=analyse,
+        )
+        for name in ("pre_ai", "head")
+    }
+    old, new = runs["pre_ai"], runs["head"]
+    renames = renamed_paths(
+        clones / repo.id, old.analysis.meta.sha, new.analysis.meta.sha, PathFilter(repo.exclude)
+    )
+    return Comparison(old, new, match_snapshots(old.graph, new.graph, renames))
+
+
+def write_match(comparison: Comparison, results: Path = RESULTS) -> Path:
+    """`results/<repo>/<head sha>/match-<pre_ai sha>.json`, for the drift stage."""
+    meta = comparison.head.analysis.meta
+    path = results / meta.repo / meta.sha / f"match-{comparison.match.old_sha}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(orjson.dumps(msgspec.to_builtins(comparison.match), option=JSON_OPTIONS))
+    return path
 
 
 # ------------------------------------------------------------------ internals

@@ -6,14 +6,16 @@ import pytest
 from driftguard.git.paths import PathFilter
 from driftguard.git.repo import (
     ensure_clone,
+    has_commit,
     last_commit_before,
     list_files,
     months_before,
     read_blobs,
+    renamed_paths,
     snapshot,
     snapshot_sources,
 )
-from driftguard.git.run import GitError
+from driftguard.git.run import GitError, git_text
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -126,3 +128,22 @@ def test_ensure_clone_and_pinned_commits(scripted: Scripted, tmp_path: Path) -> 
 )
 def test_build_output_dirs_only_before_src(path: str, kept: bool) -> None:
     assert PathFilter()(path) is kept
+
+
+def test_ensure_clone_deepens_a_clone_that_is_too_shallow(
+    scripted: Scripted, tmp_path: Path
+) -> None:
+    url = scripted.path.as_uri()
+    dest = ensure_clone(url, tmp_path / "clone", shallow_since=date(2025, 5, 1))
+    shallow = int(git_text(dest, "rev-list", "--count", "HEAD"))
+    ensure_clone(url, dest, shallow_since=date(2025, 5, 1))  # deep enough: no fetch
+    assert int(git_text(dest, "rev-list", "--count", "HEAD")) == shallow
+    ensure_clone(url, dest, shallow_since=date(2024, 1, 1))  # the pre_ai window needs more
+    assert int(git_text(dest, "rev-list", "--count", "HEAD")) > shallow
+    assert has_commit(dest, scripted.shas[0])
+
+
+def test_renamed_paths_between_snapshots(scripted: Scripted) -> None:
+    renames = renamed_paths(scripted.path, scripted.shas[1], scripted.shas[4], PathFilter())
+    assert renames == {"src/a/A.java": "src/core/A.java"}  # moved and edited
+    assert renamed_paths(scripted.path, scripted.shas[3], scripted.shas[4], PathFilter()) == {}
