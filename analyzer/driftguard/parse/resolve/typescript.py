@@ -15,7 +15,9 @@ the file's imports. Barrels are not followed yet: a use whose name the target
 file does not declare itself is flagged `via_barrel` (D1 fallback).
 """
 
+import itertools
 import posixpath
+import re
 from typing import TYPE_CHECKING
 
 from driftguard.git.paths import OUTPUT_DIRS
@@ -82,6 +84,8 @@ ASSET_EXTENSIONS: frozenset[str] = frozenset(
     }
 )
 
+_GLOB = re.compile(r"[*?\[{]")  # a path segment that is a glob
+
 
 class _Module:
     __slots__ = ("candidates", "path", "status")
@@ -115,7 +119,7 @@ class TsResolver:
         self._configs_in: dict[str, list[str]] = {}
         for config_path in sorted(self.tsconfigs.by_path):
             self._configs_in.setdefault(posixpath.dirname(config_path), []).append(config_path)
-        self._roots: dict[str, str | None] = {}
+        self._roots: dict[tuple[str, tuple[str, ...]], str | None] = {}
         self._followed: dict[tuple[str, str], _Followed] = {}
 
     # ----------------------------------------------------------- modules
@@ -186,7 +190,7 @@ class TsResolver:
                     captured = wanted[len(prefix) : len(wanted) - len(suffix)]
                     return [export.target.replace("*", captured), subpath]
             return [subpath]
-        ordered = [self.workspace.ng_entry.get(pkg_dir)]
+        ordered = [self.workspace.lib_entry.get(pkg_dir)]
         ordered += [e.target for e in pkg.exports if e.subpath == "."]
         ordered += [pkg.module, pkg.types, pkg.main, "index"]
         return [c for c in ordered if c]
@@ -196,12 +200,13 @@ class TsResolver:
 
         Every `tsconfig*.json` in the package counts (`tsconfig.build.esm.json` ...),
         longest `outDir` first. Without `rootDir`, TypeScript uses the common root
-        directory of the package's source files: so do we.
+        directory of the files the config includes: so do we (the static prefix of
+        each `include` entry; the whole package when the config has none).
         """
         pairs: list[tuple[str, str]] = []
         for config_path in self._configs_in.get(pkg_dir, []):
             eff = self.tsconfigs.effective(config_path)
-            root = eff.root_dir or self._common_root(pkg_dir)
+            root = eff.root_dir or self._common_root(pkg_dir, self._included(config_path))
             if eff.out_dir and root:
                 pairs.append((eff.out_dir, root))
         for out_dir, root in sorted(set(pairs), key=lambda p: (-len(p[0]), p)):
@@ -209,15 +214,28 @@ class TsResolver:
                 return join(root, path[len(out_dir) + 1 :])
         return path
 
-    def _common_root(self, pkg_dir: str) -> str | None:
-        if pkg_dir not in self._roots:
+    def _included(self, config_path: str) -> tuple[str, ...]:
+        """Directories a tsconfig's `include` covers: each entry's static prefix."""
+        config = self.tsconfigs.by_path.get(config_path)
+        here = posixpath.dirname(config_path)
+        prefixes: set[str] = set()
+        for entry in config.include if config else ():
+            static = itertools.takewhile(lambda part: not _GLOB.search(part), entry.split("/"))
+            prefixes.add(join(here, *static))
+        return tuple(sorted(prefixes))
+
+    def _common_root(self, pkg_dir: str, included: tuple[str, ...] = ()) -> str | None:
+        key = (pkg_dir, included)
+        if key not in self._roots:
+            scope = included or (pkg_dir,)
             dirs = [
                 posixpath.dirname(p)
                 for p in self.by_path
-                if p.startswith(f"{pkg_dir}/") and not p.endswith(DECLARATION_EXTENSIONS)
+                if not p.endswith(DECLARATION_EXTENSIONS)
+                and any(p.startswith(f"{d}/") for d in scope)
             ]
-            self._roots[pkg_dir] = posixpath.commonpath(dirs) if dirs else None
-        return self._roots[pkg_dir]
+            self._roots[key] = posixpath.commonpath(dirs) if dirs else None
+        return self._roots[key]
 
     def file_for(self, base: str) -> str | None:
         """The analysed source file `base` refers to, TypeScript-style."""
