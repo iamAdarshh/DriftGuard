@@ -17,7 +17,7 @@ Check the diff (`git diff main...HEAD -- analyzer/`) for:
 - reading excluded paths before filtering them out
 - unbounded memory: whole-repo file contents or full diffs kept in memory
 
-Then run `make bench REPO=<smallest Tier 1 or a mid-size corpus repo>` and compare with `results/bench/<id>.json`.
+Then run `make bench REPO=<a robustness-corpus repo or the smallest delivery repo>` and compare with `results/bench/<id>.json`.
 
 Output: **blocking issues** (file:line, why it's slow, concrete fix), **warnings**, then the benchmark table (stage → before / after / Δ%).
 '''

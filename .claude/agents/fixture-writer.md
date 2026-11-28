@@ -1,6 +1,6 @@
 ---
 name: fixture-writer
-description: Creates Tier 0 fixture mini-repos (static issues or drift before/after) with expected.json and tests. Use when a new detector or drift rule is added, or a bug is found that needs a regression fixture.
+description: Creates fixture mini-repos (graph, resolver, rule or before/after cases) with expected.json and tests. Use when a new detector or drift rule is added, or a bug is found that needs a regression fixture.
 tools: Read, Write, Edit, Grep, Glob, Bash
 ---
 

@@ -31,7 +31,7 @@
 1. live in `analyse/detectors/<name>.py` and implement the `Detector` protocol: `run(graph, history, calibration) -> list[Finding]`
 2. map to exactly one catalogue tactic and one dimension (`structure` | `change_risk`)
 3. attach evidence (file + line range) to every finding
-4. have a Tier 0 fixture in `fixtures/<name>/` with `expected.json`, plus a test in `tests/detectors/`
+4. have a fixture in `fixtures/<name>/` with `expected.json`, plus a test in `tests/detectors/`
 
 - Thresholds are repo-relative percentiles from `analyse/calibration.yaml`. No magic numbers in detectors.
 - Ranking is pure and deterministic: `score = impact × likelihood × severity × confidence`, ties broken by finding id.
