@@ -15,9 +15,18 @@ repos:
     snapshots:
       head: d8fc4519563de28366e80edd77d2020a2c7a5157
     languages: [java, typescript]
+    # Not product code (D9), checked at the pinned SHA: no reference in either
+    # direction between these folders and the server or client, so excluding them
+    # changes no module arrow; it removes a noise box and their churn.
+    exclude:
+      - "documentation/**"  # Docusaurus docs site: 37 TS files, 3,229 lines (0.58%)
+      - "supporting_scripts/**"  # course-setup and semgrep helpers: 8 files, 278 lines
     why: Required shared repository; Java server and Angular client together.
     # A single Gradle project: modules are the feature directories (PLAN 3.3).
     modules:
+      # Patched third-party classes (org.apache.commons.lang, uk.ac.ox.ctl.lti13):
+      # their references to the rest of the library are unresolved by design.
+      - "src/main/java"
       - "src/main/java/de/tum/cit/aet/artemis"  # application root (ArtemisApp, ...)
       - "src/main/java/de/tum/cit/aet/artemis/*"
       - "src/main/webapp/app"
@@ -91,7 +100,7 @@ repos:
         ]
       - name: "client · other"
         paths: ["src/main/webapp/**"]
-      - name: other  # docs site, supporting scripts, build scripts
+      - name: other  # root build and tooling scripts
         paths: ["**"]
 
   - id: keycloak
