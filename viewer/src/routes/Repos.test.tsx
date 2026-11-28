@@ -81,10 +81,36 @@ describe("repo route", () => {
     expect(await screen.findByText("No results for “nope”")).toBeInTheDocument();
   });
 
-  it("opens a known repo", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => json({ results: "/r", snapshots: [snap("head", "d8fc451", 10)] })));
+  it("opens a known repo: facts, empty findings, map and list twin", async () => {
+    const analysis = {
+      meta: {
+        repo: "artemis", sha: "d8fc451".padEnd(40, "0"), snapshot: "head", committed_at: "2026-11-27T14:07:06+01:00",
+        url: "https://github.com/ls1intum/Artemis", languages: [{ language: "java", files: 1, lines: 10 }],
+        coverage: [{ language: "java", target: 0.95, coverage: { ratio: 0.99844, resolved: 999, unresolved: 1, ambiguous: 0, external: 5, parse_error: 0 } }],
+        history: { commits: 1233, excluded_bot: 0, excluded_bulk: 274, since: "2025-11-27" },
+        timings: { total: 11.1, lines_per_second: 1, stages: {} },
+      },
+      nodes: [
+        { id: "group:a", name: "server · core", level: "group", parent: null, path: "", language: "java", position: { x: 0, y: 60 }, metrics: { lines: 9, classes: 1, commits: 3, authors: 2, files: 1, methods: 1, max_branches: 4 } },
+        { id: "group:b", name: "server · exam", level: "group", parent: null, path: "", language: "java", position: { x: 0, y: 400 }, metrics: { lines: 1, classes: 1, commits: 1, authors: 1, files: 1, methods: 1, max_branches: 0 } },
+      ],
+      edges: [{ id: "e1", src: "group:b", dst: "group:a", level: "group", source_files: 7, references: 12, kinds: ["import"], type_only: false }],
+      groups: [], findings: [], ranking: [], generated_at: "",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url.endsWith("index.json") ? json({ results: "/r", snapshots: [snap("head", "d8fc451", 10)] }) : json(analysis),
+      ),
+    );
     renderAt("/artemis");
     expect(await screen.findByRole("heading", { name: "Artemis" })).toBeInTheDocument();
+    expect(screen.getByText("No findings in this analysis")).toBeInTheDocument();
+    expect(screen.getByText("Java 99.8%")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^server · exam: 1 lines/ })).toBeInTheDocument();
+    expect(screen.getByRole("table")).toHaveTextContent("server · exam");
+    await userEvent.click(screen.getByRole("button", { name: /^server · exam/ }));
+    expect(await screen.findByText(/^Uses 1: server · core \(7\)/)).toBeInTheDocument();
   });
 });
 

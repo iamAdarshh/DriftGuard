@@ -27,11 +27,11 @@ export const displayName = (repo: string) => DISPLAY_NAMES[repo] ?? repo;
 export const languageName = (language: string) =>
   LANGUAGE_NAMES[language] ?? language;
 
-export const totalLines = (s: SnapshotSummary) =>
+export const totalLines = (s: Pick<SnapshotSummary, "languages">) =>
   s.languages.reduce((sum, l) => sum + l.lines, 0);
 
 /** "Java + TypeScript", largest language first. */
-export function languageLabel(s: SnapshotSummary): string {
+export function languageLabel(s: Pick<SnapshotSummary, "languages">): string {
   return [...s.languages]
     .sort((a, b) => b.lines - a.lines || a.language.localeCompare(b.language))
     .map((l) => languageName(l.language))
