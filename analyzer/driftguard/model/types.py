@@ -185,7 +185,7 @@ class ModelGraph(_Struct, frozen=True, gc=True):
 
 class Commit(_Struct, frozen=True):
     sha: str
-    timestamp: int  # author time, unix seconds, from git
+    timestamp: int  # commit time, unix seconds, from git (data, not wall clock)
     author: str  # normalised email
     message: str  # subject line; full body only where needed for intent evidence
     files: tuple[str, ...]  # sorted paths touched (after rename resolution)
@@ -221,10 +221,11 @@ class Rename(_Struct, frozen=True):
 class History(_Struct, frozen=True, gc=True):
     """History window ending at `head`. Commits > max-files are already dropped."""
 
-    since: str  # ISO date of the window start
+    since: str  # ISO date: start of the commit / co-change window (24 months before head)
+    churn_since: str  # ISO date: start of the churn window (12 months before head)
     until_sha: str
     commits: tuple[Commit, ...]  # sorted by (timestamp, sha)
-    churn: tuple[FileChurn, ...]  # sorted by path
+    churn: tuple[FileChurn, ...]  # sorted by path; churn window only
     co_change: tuple[CoChange, ...]  # sorted by (a, b)
     renames: tuple[Rename, ...]  # sorted by (sha, old_path)
 

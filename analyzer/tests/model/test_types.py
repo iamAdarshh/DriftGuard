@@ -136,6 +136,7 @@ def test_history_rejects_unsorted_commits() -> None:
     with pytest.raises(ValueError, match="commits"):
         History(
             since="2024-11-01",
+            churn_since="2025-11-01",
             until_sha="abc123",
             commits=(commit(2, "b"), commit(1, "a")),
             churn=(),
