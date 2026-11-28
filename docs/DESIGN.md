@@ -1,6 +1,6 @@
 # DriftGuard design system
 
-Source of truth for the viewer. Owner: P3. If `impeccable` or `design-taste-frontend` suggest something different, this file wins. Change it deliberately, not by accident.
+Source of truth for the viewer. Owner: Abdulla. If `impeccable` or `design-taste-frontend` suggest something different, this file wins. Change it deliberately, not by accident.
 Refine it Fri night with `/impeccable shape` (plan) and freeze tokens by Sat 10:00.
 
 ## 1. Who and what

@@ -40,7 +40,7 @@ corpus-run:
 bench:
 	cd analyzer && uv run driftguard bench $(REPO) --cold --warm
 
-# fixture-medium (P4) is not there yet: smoke-run the pipeline on a fixture that exists.
+# fixture-medium (Anmol) is not there yet: smoke-run the pipeline on a fixture that exists.
 BENCH_FIXTURE ?= clean-chain
 bench-smoke:
 	cd analyzer && uv run driftguard bench fixture-$(BENCH_FIXTURE) --cold --no-warm --compare ../results/bench/fixture-$(BENCH_FIXTURE).json --max-regression 0.30

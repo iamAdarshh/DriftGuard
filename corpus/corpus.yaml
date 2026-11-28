@@ -1,4 +1,4 @@
-# DriftGuard corpus (D10: created by P1; owned by P4 from here on).
+# DriftGuard corpus (D10: created by Adarsh; owned by Anmol from here on).
 # Loaded by analyzer/driftguard/config.py. Default excludes (generated, vendored,
 # templates, tests and fixtures: D9) live in analyzer/driftguard/git/paths.py;
 # `exclude` adds per-repo globs on top. Modules come from build manifests

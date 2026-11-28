@@ -56,10 +56,10 @@ docs/       PLAN.md, decisions.md, TECH_STACK.md, DESIGN.md
 
 | Role | Owns | Also responsible for |
 |---|---|---|
-| **P1 Adarsh** | `git/`, `parse/`, `model/`, `schema.py` | Resolver coverage, snapshots + rename matching, layout precompute, performance budget, n8n early run |
-| **P2** | `analyse/`, `drift/`, ranking config | Detectors, documented-rule detector, tactic mapping, ranking, bonus comparison |
-| **P3 Abdulla** | `viewer/`, `DESIGN.md` | UI quality, demo flow, report page; reviewer in the actionability test |
-| **P4 Anmol** | `fixtures/`, `corpus/`, `judge/`, `.github/` | CI, robustness corpus, test materials, LLM judge + ledger, bonus case study; reviewer in the actionability test |
+| **Adarsh** | `git/`, `parse/`, `model/`, `schema.py` | Resolver coverage, snapshots + rename matching, layout precompute, performance budget, n8n early run |
+| **Iva** | `analyse/`, `drift/`, ranking config | Detectors, documented-rule detector, tactic mapping, ranking, bonus comparison |
+| **Abdulla** | `viewer/`, `DESIGN.md` | UI quality, demo flow, report page; reviewer in the actionability test |
+| **Anmol** | `fixtures/`, `corpus/`, `judge/`, `.github/` | CI, robustness corpus, test materials, LLM judge + ledger, bonus case study; reviewer in the actionability test |
 
 **Working agreements:** trunk-based, small PRs (< 400 lines), one CODEOWNER review, green CI. Checkpoints Sat 10:00 / 14:00 / 20:00, Sun 00:00 / 05:00. Code freeze Sun 07:00. Decisions go into `docs/decisions.md`.
 
@@ -85,7 +85,7 @@ agent-config sync · analyzer (ruff, pyright strict, tests, determinism on fixtu
 
 ---
 
-## 7. UI plan (P3)
+## 7. UI plan (Abdulla)
 
 **Screens:** repos overview → repo overview (verdicts + Top 5 + module map) → explore (drill-down, breadcrumbs, list/table twin) → finding detail (facts → interpretation → action → graph → source) → bonus before/after → report (print-friendly, methods, coverage, AI ledger).
 

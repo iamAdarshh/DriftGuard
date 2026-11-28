@@ -63,7 +63,7 @@ def analyze_command(
     corpus: CorpusOpt = CORPUS,
 ) -> None:
     """Run the pipeline and write results/<repo>/<sha>/{analysis,references}.json."""
-    del no_judge  # the judge (P4) is not wired in yet; findings are never changed by it
+    del no_judge  # the judge (Anmol) is not wired in yet; findings are never changed by it
     repo = _repo(corpus, repo_id)
     run = analyze(
         repo,
