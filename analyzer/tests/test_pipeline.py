@@ -9,7 +9,7 @@ import pytest
 from driftguard import schema
 from driftguard.config import ModuleGroup, RepoConfig, Snapshots
 from driftguard.emit.writer import analysis_hash
-from driftguard.pipeline import Run, analyze, write
+from driftguard.pipeline import FIXTURES, Run, analyze, analyze_directory, write
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -161,3 +161,15 @@ def test_hash_ignores_only_the_excluded_fields(run: Run) -> None:
     assert analysis_hash(clock_only) == analysis_hash(a)
     renamed = a.model_copy(update={"meta": a.meta.model_copy(update={"url": "elsewhere"})})
     assert analysis_hash(renamed) != analysis_hash(a)
+
+
+def test_fixture_url_is_repo_relative(tmp_path: Path) -> None:
+    """No absolute local path in the output: identical on every machine (non-negotiable 1)."""
+    assert (
+        analyze_directory(FIXTURES / "clean-chain", "clean-chain").analysis.meta.url
+        == "fixtures/clean-chain"
+    )
+    outside = tmp_path / "loose"
+    outside.mkdir()
+    (outside / "A.java").write_text("class A {}\n")
+    assert analyze_directory(outside, "loose").analysis.meta.url == "loose"
