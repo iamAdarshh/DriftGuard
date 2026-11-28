@@ -89,11 +89,11 @@ The analyzer pipeline (git → parse → resolve → model → emit) runs end to
 
 ## Team
 
-| | Area |
+| Name | Area |
 |---|---|
-| **P1 Adarsh** | git history, parsing and resolution, graph model, `schema.py`, performance |
-| **P2** | detectors, ranking, drift analysis |
-| **P3 Abdulla** | viewer and design |
-| **P4 Anmol** | corpus, fixtures, CI, LLM judge |
+| **Adarsh** | git history, parsing and resolution, graph model, `schema.py`, performance |
+| **Iva** | detectors, ranking, drift analysis |
+| **Abdulla** | viewer and design |
+| **Anmol** | corpus, fixtures, CI, LLM judge |
 
 Contributor rules (for people and coding agents) are in [`AGENTS.md`](AGENTS.md). Tool setup is in [`SETUP.md`](SETUP.md).
