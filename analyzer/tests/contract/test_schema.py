@@ -33,10 +33,10 @@ def test_examples_validate() -> None:
     # every edge's references live in the reference table (PLAN 3.3: on demand)
     known = {r.id for r in refs.references}
     assert all(set(ids) <= known for ids in refs.edge_references.values())
-    # the Keycloak spot check (PLAN 3.2): import on line 9, use on line 26
+    # the Keycloak spot check (PLAN 3.2): import on line 9, use on line 25
     assert [(r.kind, r.evidence.start_line) for r in refs.references] == [
         ("import", 9),
-        ("type_ref", 26),
+        ("type_ref", 25),
     ]
 
 

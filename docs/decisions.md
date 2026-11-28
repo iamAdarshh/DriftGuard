@@ -33,7 +33,7 @@ Format: what was decided, why, who acts.
 **Tests**
 - **Fixtures** (P4 with `fixture-writer`): java-wildcard, java-static, ts-paths-extends, ts-barrel (2 levels + loop), ts-workspace-exports, ts-type-only, ts-dynamic-import, unresolved, external.
 - **Real spot checks:**
-  - Keycloak `services/.../vault/FilesKeystoreVaultProviderFactory.java`: import on **line 9**, use on **line 26** (the original plan said 25; line 25 is `@Override`) → `services` → `server-spi`
+  - Keycloak `services/.../vault/FilesKeystoreVaultProviderFactory.java`: import on **line 9**, use on **line 25** (line 24 is `@Override`; the earlier "26" correction was off by one, checked against the pinned blob on Sat 28 Nov) → `services` → `server-spi`
   - one Artemis `app/...` import
   - one n8n `@/...` and one `@n8n/...` import
   - ~20 random references per language, checked by hand
@@ -184,7 +184,7 @@ No size requirement (not delivered).
 **Why:** PLAN §3.1 spelled out test exclusion only for n8n, but the eligibility count (cloc) excluded common test and fixture paths for all three repos, and hotspots count production files only. Keeping tests elsewhere would also add test → production arrows to the module map.
 
 **Decisions**
-1. Default excludes for all repos (`analyzer/driftguard/git/paths.py`, listed in the report's methods section): `**/src/test/**`, `**/test/**`, `**/tests/**`, `**/testsuite/**`, `**/__tests__/**`, `**/__mocks__/**`, `**/fixtures/**`, `**/__fixtures__/**`, `**/e2e/**`, `*.spec.ts(x)`, `*.test.ts(x)`. Generated, vendored and template code (`node_modules`, `dist`, `build`, `target`, `vendor`, `generated`, `resources/templates`, `*.min.js`) stays excluded too.
+1. Default excludes for all repos (`analyzer/driftguard/git/paths.py`, listed in the report's methods section): `**/src/test/**`, `**/test/**`, `**/tests/**`, `**/testsuite/**`, `**/__tests__/**`, `**/__mocks__/**`, `**/fixtures/**`, `**/__fixtures__/**`, `**/e2e/**`, `*.spec.ts(x)`, `*.test.ts(x)`. Generated, vendored and template code (`node_modules`, `vendor`, `generated`, `resources/templates`, `*.min.js`) stays excluded too, and so do build-output folders (`build`, `dist`, `out`, `target`) when they appear before any `src` segment. A plain `**/build/**` glob would also drop Java packages named `build` (Artemis `programming.domain.build`).
 2. No `*Test.java` pattern: production classes such as Artemis's `SeededStructuralTests` exist.
 3. `.d.ts` files stay in, because relative imports must resolve to them (D1).
 4. Per-repo additions go in `corpus.yaml`.
