@@ -149,3 +149,30 @@ No size requirement (not delivered).
 7. **View:** a simple before/after table plus highlights on the module map. (P3)
 
 **Timing:** only after all three current-state reports pass their checks. ≈ 3–4 h spread across the team.
+
+---
+
+## D7: Booking people for the reviewer and newcomer tests, Sat 28 Nov 01:02
+
+**Why:** the actionability test needs 2 reviewers and the understandability test needs 3 newcomers. Without booking, neither happens.
+
+**Decisions**
+1. **Reviewers (2): Abdulla (P3) and Anmol (P4).** They didn't build the ranking, so P2 can't review. Each gets the shuffled candidates without scores, picks the first three to investigate and explains why. Compare with our ranking and with a "most frequently changed" baseline, and record disagreements. **When:** right after ranking is frozen at the **Sat 20:00 checkpoint**, ≈ 20 min per repo per person.
+2. **Newcomers (3): people from other teams** (a CHECK24 mentor is a welcome bonus, but don't rely on it). **When:** **Sat ~21:00**, combined with the hallway usability test from the UI plan. ≈ 5 min each, timed: name two modules, explain one arrow in the correct direction, open its source. **Recruit by Sat afternoon** via Discord and neighbouring tables.
+3. **Materials (P4, ≈ 30 min):** a one-page task sheet per test, plus a CSV form (participant, task, time, success, where stuck).
+4. **If fewer than 3 newcomers:** run with whoever we get and report the real number honestly (e.g., "2 of 2 completed in under 2 minutes"). Never quietly swap in teammates.
+
+---
+
+## D8: Ranking follows the original plan (no noisy-OR), Sat 28 Nov 01:02
+
+**Decisions**
+1. **Order:** verified project-rule breaches first. All other candidates are ranked by the **average of two repo-relative percentiles: change activity and structural exposure**. Raw measurements on every card. Ties broken by stable ID. Up to five findings shown. Thresholds and ranking frozen before the reviewer evaluation (Sat 20:00).
+2. **One card per entity:** if several findings hit the same entity, the card takes the **highest** single score and lists all facts. The D2 variety rule (max 2 of the Top 5 from one module group) still applies.
+3. **Definitions per finding type:**
+   | Finding | Activity | Exposure |
+   |---|---|---|
+   | Cycle | Distinct commits touching its witness files | Number of outside modules referencing the component |
+   | Hotspot | File activity (qualifying commits) | The current method's branch count relative to its language |
+   | Oversized component (D3) | File churn | Incoming references from outside its module |
+4. The earlier noisy-OR card-score idea is dropped.
