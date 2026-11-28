@@ -111,35 +111,57 @@ function defaultThreshold(repo) {
   return Math.max(1, fs[Math.min(fs.length - 1, 22)] || 1);
 }
 
-function buildGraph(repo, { drill, threshold, hideHub, only, diff }) {
+function buildGraph(repo, { drill, threshold, hideHub, only, diff, ego }) {
+  if (ego) {
+    const G = groupMap(repo), set = new Set(ego);
+    const es = repo.groupEdges.filter(([s, d]) => s !== d && (set.has(s) || set.has(d))).sort((a, b) => b[2] - a[2]).slice(0, ego.length > 3 ? 10 : 7);
+    const ids = new Set([...ego, ...es.flatMap(([s, d]) => [s, d])]);
+    const max = Math.max(...repo.groups.map((g) => g.lines));
+    const nodes = [...ids].filter((id) => G[id]).map((id) => {
+      const g = G[id], k = Math.sqrt(g.lines / max);
+      return { id, kind: set.has(id) ? "group" : "ext", g, lane: "shared", w: Math.round(230 + 80 * k), h: Math.round(90 + 24 * k) };
+    });
+    const pairs = new Set(es.map(([s, d]) => `${s}|${d}`));
+    const edges = es.map(([s, d, f]) => ({ s, d, f, fault: pairs.has(`${d}|${s}`) }));
+    return { nodes, edges, hubIn: {}, hidden: 0, shown: edges.length, hubs: new Set() };
+  }
   const G = groupMap(repo), MG = modGroup(repo);
   const nodes = [], edges = [], hubIn = {};
   if (!drill) {
     const hubs = hideHub ? hubsOf(repo) : new Set();
-    const ids = repo.groups.filter((g) => !only || only.has(g.id)).map((g) => g.id);
+    const totalLines = repo.groups.reduce((a, g) => a + g.lines, 0);
+    const ids = repo.groups.filter((g) => (!only || only.has(g.id)) && g.lines / totalLines >= 0.015).map((g) => g.id);
     const max = Math.max(...repo.groups.map((g) => g.lines));
     for (const id of ids) {
       const g = G[id], k = Math.sqrt(g.lines / max);
-      nodes.push({ id, kind: "group", g, lane: g.lane || "shared", w: Math.round(150 + 150 * k), h: Math.round(68 + 46 * k) });
+      nodes.push({ id, kind: "group", g, lane: g.lane || "shared", w: Math.round(230 + 170 * k), h: Math.round(96 + 56 * k) });
     }
     const keep = new Set(ids), pairs = new Set();
     let hidden = 0, shown = 0;
     for (const [s, d, f] of repo.groupEdges) {
       if (s === d || !keep.has(s) || !keep.has(d)) continue;
-      if (hubs.has(d) && G[s].lane === G[d].lane) { hubIn[d] = (hubIn[d] || 0) + f; continue; }
+      if (hubs.has(d) && G[s].lane === G[d].lane) { hubIn[d] = (hubIn[d] || 0) + f; edges.push({ s, d, f, hub: true }); continue; }
       if (f < threshold) { hidden++; continue; }
       shown++; pairs.add(`${s}|${d}`);
       edges.push({ s, d, f });
     }
-    for (const e of edges) e.fault = pairs.has(`${e.d}|${e.s}`);
-    return { nodes, edges, hubIn, hidden, shown, hubs };
+    // A pair drawn in both directions is one two-headed "fault" edge, so cycles read at a glance.
+    const merged = [];
+    for (const e of edges) {
+      if (e.hub) { merged.push(e); continue; }
+      const back = edges.find((x) => !x.hub && x.s === e.d && x.d === e.s);
+      if (!back) { merged.push(e); continue; }
+      if (e.f >= back.f && !(e.f === back.f && e.s > e.d)) merged.push({ ...e, fault: true, back: back.f });
+    }
+    const small = repo.groups.filter((g) => !ids.includes(g.id) && (!only || only.has(g.id))).length;
+    return { nodes, edges: merged, hubIn, hidden, shown: merged.filter((e) => !e.hub).length, hubs, small };
   }
   // Drill into one group: its modules, plus neighbouring groups as dashed boxes.
   const g = G[drill], mods = new Set(g.modules.map((m) => m.id));
   const max = Math.max(...g.modules.map((m) => m.lines), 1);
   for (const m of g.modules) {
     const k = Math.sqrt(m.lines / max);
-    nodes.push({ id: m.id, kind: "module", m, g, lane: "shared", w: Math.round(150 + 110 * k), h: Math.round(58 + 30 * k) });
+    nodes.push({ id: m.id, kind: "module", m, g, lane: "shared", w: Math.round(220 + 120 * k), h: Math.round(88 + 30 * k) });
   }
   const agg = {}; let hidden = 0;
   const t = Math.max(1, Math.round(threshold / 4));
@@ -155,7 +177,7 @@ function buildGraph(repo, { drill, threshold, hideHub, only, diff }) {
     if (f < t * 3) { hidden++; continue; }
     edges.push({ s, d, f, ext: true }); ext.add(mods.has(s) ? d : s);
   }
-  for (const id of ext) nodes.push({ id, kind: "ext", g: G[id], lane: "shared", w: 150, h: 52 });
+  for (const id of ext) nodes.push({ id, kind: "ext", g: G[id], lane: "shared", w: 220, h: 64 });
   const pairs = new Set(edges.map((e) => `${e.s}|${e.d}`));
   for (const e of edges) e.fault = pairs.has(`${e.d}|${e.s}`);
   return { nodes, edges, hubIn, hidden, shown: edges.length, hubs: new Set() };
@@ -170,14 +192,14 @@ async function layout(model) {
       id: "root",
       layoutOptions: {
         "elk.algorithm": "layered", "elk.direction": "DOWN", "elk.edgeRouting": "ORTHOGONAL",
-        "elk.layered.spacing.nodeNodeBetweenLayers": "64", "elk.spacing.nodeNode": "34",
+        "elk.layered.spacing.nodeNodeBetweenLayers": "80", "elk.spacing.nodeNode": "40",
         "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF", "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
         "elk.separateConnectedComponents": "true", "elk.spacing.componentComponent": "40",
       },
       children: ns.map((n) => ({ id: n.id, width: n.w, height: n.h })),
       edges: model.edges.filter((e) => ids.has(e.s) && ids.has(e.d)).map((e, i) => ({ id: `e${i}`, sources: [e.s], targets: [e.d] })),
     });
-    for (const c of res.children) pos[c.id] = { x: c.x + x0, y: c.y + 40 };
+    for (const c of res.children) pos[c.id] = { x: c.x + x0, y: c.y + 64 };
     laneBoxes.push({ lane, x: x0, w: res.width });
     x0 += res.width + 110;
   }
@@ -205,26 +227,26 @@ function GroupNode({ data }) {
   </div>`;
 }
 function LaneNode({ data }) {
-  return html`<div class="lbl" style=${{ width: data.w, borderBottom: "1px solid var(--rule)", paddingBottom: 6 }}>${data.lane}</div>`;
+  return html`<div class="lane-label" style=${{ width: data.w }}>${data.lane}</div>`;
 }
-function DGEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, markerEnd, style }) {
+function DGEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, markerEnd, markerStart, style }) {
   const [path, lx, ly] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 12, offset: 18 });
   return html`<${React.Fragment}>
-    <${BaseEdge} id=${id} path=${path} markerEnd=${markerEnd} style=${style} />
+    <${BaseEdge} id=${id} path=${path} markerEnd=${markerEnd} markerStart=${markerStart} style=${style} />
     ${data.showLabel ? html`<${EdgeLabelRenderer}>
       <div class=${`edge-label ${data.fault ? "fault" : ""}`} style=${{ position: "absolute", transform: `translate(-50%,-50%) translate(${lx}px,${ly}px)` }}>
         ${data.text}
       </div></${EdgeLabelRenderer}>` : null}
   </${React.Fragment}>`;
 }
-const nodeTypes = { group: GroupNode, lane: LaneNode };
+const nodeTypes = { sheet: GroupNode, lane: LaneNode };
 const edgeTypes = { dg: DGEdge };
 
-function SheetMap({ repo, drill, onDrill, selected, onSelect, focus, pulseKey, threshold, hideHub, only, diff, list, compact }) {
+function SheetMap({ repo, ego, drill, onDrill, selected, onSelect, focus, pulseKey, threshold, hideHub, only, diff, list, compact }) {
   const [model, setModel] = useState(null);
   const [hover, setHover] = useState(null);
   const rf = useReactFlow();
-  const built = useMemo(() => buildGraph(repo, { drill, threshold, hideHub, only, diff }), [repo, drill, threshold, hideHub, only, diff]);
+  const built = useMemo(() => buildGraph(repo, { drill, threshold, hideHub, only, diff, ego }), [repo, drill, threshold, hideHub, only, diff, ego]);
 
   useEffect(() => {
     let live = true;
@@ -259,7 +281,7 @@ function SheetMap({ repo, drill, onDrill, selected, onSelect, focus, pulseKey, t
   const near = new Set();
   if (active) { near.add(active); for (const e of model.edges) { if (e.s === active) near.add(e.d); if (e.d === active) near.add(e.s); } }
   const focusSet = new Set(focus || []);
-  const maxF = Math.max(...model.edges.map((e) => e.f), 1);
+  const maxF = Math.max(...model.edges.filter((e) => !e.hub).map((e) => e.f), 1);
 
   const nodes = model.nodes.map((n) => {
     const p = model.pos[n.id];
@@ -275,7 +297,7 @@ function SheetMap({ repo, drill, onDrill, selected, onSelect, focus, pulseKey, t
     }
     const dim = (active && !near.has(n.id)) || (focusSet.size && !focusSet.has(n.id) && !(n.kind === "module" && focusSet.has(n.m.id)));
     return {
-      id: n.id, type: "group", position: p, width: n.w, height: n.h, className: dim ? "dim" : "",
+      id: n.id, type: "sheet", position: p, width: n.w, height: n.h, className: dim ? "dim" : "",
       data: { n, hubIn: model.hubIn[n.id], badges, delta, picked: selected === n.id, pulse: focusSet.has(n.id) && pulseKey },
       selectable: true,
     };
@@ -287,16 +309,17 @@ function SheetMap({ repo, drill, onDrill, selected, onSelect, focus, pulseKey, t
     const dd = diff ? diffEdges[`${e.s}|${e.d}`] : null;
     const isNew = diff && !preEdge.has(`${e.s}|${e.d}`);
     const red = diff ? dd?.c > 0 : e.fault;
-    const w = 1 + 3.2 * Math.log10(1 + e.f) / Math.log10(1 + maxF);
-    const color = red ? "var(--fault)" : on ? "var(--ink)" : "#7d8890";
-    let text = `${fmt(e.f)} files${e.fault && !diff ? " · both ways" : ""}`;
+    const w = e.hub ? 1.2 : 1 + 3.2 * Math.log10(1 + e.f) / Math.log10(1 + maxF);
+    const color = red ? "var(--fault)" : on ? "var(--ink)" : e.hub ? "#c3cace" : "#7d8890";
+    let text = e.back ? `${fmt(e.f)} → · ← ${fmt(e.back)} files` : `${fmt(e.f)} files`;
     if (diff && dd) text = `${dd.a ? `+${dd.a}` : ""}${dd.a && dd.r ? " / " : ""}${dd.r ? `−${dd.r}` : ""} module arrows${dd.c ? ` · ${dd.c} into a cycle` : ""}`;
     return {
       id: `e${i}`, source: e.s, target: e.d, type: "dg",
       className: active && !on ? "dim" : "",
       markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
-      style: { stroke: color, strokeWidth: on ? w + 0.8 : w, strokeDasharray: isNew ? "6 4" : undefined },
-      data: { showLabel: on || (diff && dd && (dd.c || dd.a > 3)), text, fault: red },
+      markerStart: e.back ? { type: MarkerType.ArrowClosed, color, width: 14, height: 14, orient: "auto-start-reverse" } : undefined,
+      style: { stroke: color, strokeWidth: on ? w + 0.8 : w, strokeDasharray: isNew || e.hub ? "6 4" : undefined },
+      data: { showLabel: on || (ego && true) || (diff && dd && (dd.c || dd.a > 3)), text, fault: red },
     };
   });
 
@@ -304,9 +327,9 @@ function SheetMap({ repo, drill, onDrill, selected, onSelect, focus, pulseKey, t
 
   return html`<${ReactFlow} nodes=${nodes} edges=${edges} nodeTypes=${nodeTypes} edgeTypes=${edgeTypes}
       minZoom=${0.15} maxZoom=${2.2} nodesDraggable=${!compact} nodesConnectable=${false} elementsSelectable=${true}
-      onNodeMouseEnter=${(_, n) => n.type === "group" && setHover(n.id)} onNodeMouseLeave=${() => setHover(null)}
-      onNodeClick=${(_, n) => n.type === "group" && onSelect?.(n.id)}
-      onNodeDoubleClick=${(_, n) => n.type === "group" && n.data.n.kind === "group" && onDrill?.(n.id)}
+      onNodeMouseEnter=${(_, n) => n.type === "sheet" && setHover(n.id)} onNodeMouseLeave=${() => setHover(null)}
+      onNodeClick=${(_, n) => n.type === "sheet" && onSelect?.(n.id)}
+      onNodeDoubleClick=${(_, n) => n.type === "sheet" && n.data.n.kind === "group" && onDrill?.(n.id)}
       onPaneClick=${() => onSelect?.(null)} proOptions=${{ hideAttribution: true }}
       ariaLabelConfig=${undefined}>
     ${!compact && html`<${Controls} showInteractive=${false} position="bottom-right" />`}
@@ -427,13 +450,13 @@ function Overview({ r, q }) {
       <div class="map-tools">
         <div class="map-crumb">${drill
           ? html`<button onClick=${() => { setDrill(null); setSel(drill); }}>All groups</button><${ChevronRight} size=${13} /><b>${gname(G[drill])}</b><span class="meta">modules</span>`
-          : html`<b>${r.groups.length} module groups</b><span class="meta">double-click to open</span>`}</div>
+          : html`<b>${r.groups.length} module groups</b><span class="meta">double-click one to open its modules</span>`}</div>
         <div class="seg" role="group" aria-label="Map or list">
           <button aria-pressed=${!list} onClick=${() => setList(false)}><${Network} size=${13} style=${{ verticalAlign: -2 }} /> Map</button>
           <button aria-pressed=${list} onClick=${() => setList(true)}><${List} size=${13} style=${{ verticalAlign: -2 }} /> List</button></div>
         <label class="thresh">Arrows ≥ <span class="mono">${thr}</span> files
           <input type="range" min="1" max=${Math.max(2, Math.round(maxF / 3))} value=${thr} onInput=${(e) => setThr(+e.target.value)} aria-label="Minimum files per arrow" /></label>
-        ${!drill && lanes.length > 0 && html`<label class="thresh"><input type="checkbox" checked=${hideHub} onChange=${(e) => setHideHub(e.target.checked)} style=${{ width: "auto" }} />Count arrows into core instead of drawing them</label>`}
+        ${!drill && lanes.length > 0 && html`<label class="thresh"><input type="checkbox" checked=${hideHub} onChange=${(e) => setHideHub(e.target.checked)} style=${{ width: "auto" }} />Fade arrows into core</label>`}
       </div>
       <${SheetMap} repo=${r} drill=${drill} onDrill=${(id) => { setDrill(id); setSel(null); }} selected=${sel} onSelect=${setSel}
         focus=${focus} pulseKey=${pulseKey} threshold=${thr} hideHub=${hideHub} list=${list} />
@@ -441,6 +464,7 @@ function Overview({ r, q }) {
         <span><span class="unit" style=${{ background: "#e8cf7a" }}>Co</span>group, size = lines</span>
         <span><svg width="26" height="8"><path d="M1 4h20" stroke="#7d8890" stroke-width="2"/><path d="M20 1l5 3-5 3z" fill="#7d8890"/></svg>uses, width = files</span>
         <span><svg width="26" height="8"><path d="M1 4h20" stroke="#b8251a" stroke-width="2.5"/><path d="M20 1l5 3-5 3z" fill="#b8251a"/></svg>fault: both directions (cycle)</span>
+        <span><svg width="26" height="8"><path d="M1 4h24" stroke="#c3cace" stroke-width="1.5" stroke-dasharray="5 3"/></svg>into core</span>
         <span><span class="badge" style=${{ display: "inline-grid", width: 18, height: 18, fontSize: 11 }}>1</span>fix number</span>
       </div>
     </section>
@@ -472,12 +496,18 @@ function Overview({ r, q }) {
   </main>`;
 }
 
+const KW = /\b(import|export|from|public|private|protected|static|final|class|interface|return|if|else|for|while|const|let|new|this|async|await|void|extends|implements|try|catch|throw|switch|case|default)\b/;
+const TOK = new RegExp(String.raw`(\/\/.*$|\/\*.*?(?:\*\/|$)|^\s*\*.*$|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|` + "`[^`]*`" + String.raw`)|` + KW.source, "g");
+const esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function highlight(line) {
-  const esc = line.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  if (/^\s*(\/\/|\*|\/\*|#)/.test(line)) return `<span class="tok-c">${esc}</span>`;
-  return esc
-    .replace(/(&quot;|"[^"]*"|'[^']*'|`[^`]*`)/g, '<span class="tok-s">$1</span>')
-    .replace(/\b(import|export|from|public|private|protected|static|final|class|interface|return|if|else|for|while|const|let|new|this|async|await|void|extends|implements|try|catch|throw|switch|case)\b/g, '<span class="tok-k">$1</span>');
+  let out = "", last = 0;
+  for (const m of line.matchAll(TOK)) {
+    out += esc(line.slice(last, m.index));
+    const cls = m[1] ? (/^(\/|\s*\*)/.test(m[1]) ? "tok-c" : "tok-s") : "tok-k";
+    out += `<span class="${cls}">${esc(m[0])}</span>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(line.slice(last));
 }
 
 function Finding({ r, arg }) {
@@ -561,7 +591,7 @@ function Finding({ r, arg }) {
             <div class="fd-tags">${(t.tactics.length ? t.tactics : ["inspect first"]).map((x) => html`<span class="chip" key=${x}>${TACTIC[x] || x}</span>`)}</div></section>
           <section class="sect"><h2>Effort</h2><${Placeholder} title="Effort estimate · placeholder" lines=${1} body="Small, medium or large, with one sentence of reasoning, once the judge runs." /></section>
           <section class="sect" aria-labelledby="where-h"><h2 id="where-h">Where it sits</h2>
-            <div class="mini"><${ReactFlowProvider}><${SheetMap} repo=${r} only=${only} focus=${t.groups} pulseKey=${rank} threshold=${1} hideHub=${false} compact=${true} onSelect=${() => {}} /></${ReactFlowProvider}></div>
+            <div class="mini"><${ReactFlowProvider}><${SheetMap} repo=${r} ego=${t.groups} pulseKey=${rank} threshold=${1} hideHub=${false} compact=${true} onSelect=${() => {}} /></${ReactFlowProvider}></div>
             <p class="meta" style=${{ marginTop: 6 }}><a href=${`#/${r.id}`}>Open on the full map</a></p></section>
         </div>
       </div>

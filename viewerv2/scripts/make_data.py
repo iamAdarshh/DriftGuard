@@ -1,6 +1,6 @@
-"""Build data.js for the v2 mockup from real analyzer output in results/.
+"""Build public/data/repos.json for viewerv2 from real analyzer output in results/.
 
-Run from the repo root: python3 docs/mockups/v2/make_data.py
+Run: npm --prefix viewerv2 run data (or python3 viewerv2/scripts/make_data.py)
 LLM judgements and summaries are deliberately left out: the mockup shows
 placeholders for them.
 """
@@ -11,22 +11,51 @@ import re
 import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-OUT = Path(__file__).with_name("data.js")
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "viewerv2" / "public" / "data" / "repos.json"
 CORPUS = ROOT / "corpus" / "corpus.yaml"
-REPOS = ["artemis", "keycloak", "n8n"]
 TINTS = [
     "#8fb8d9", "#a6cf8a", "#e8cf7a", "#d9a3b8", "#c7d8a8", "#b9c4cc",
     "#cdb8dc", "#f0b48a", "#9fd0c8", "#d6c3a0", "#a9b6e0", "#e3a9a1",
 ]
 
 
-def snapshots(repo: str) -> tuple[str, str]:
-    text = CORPUS.read_text()
-    block = text[text.index(f"id: {repo}") :]
-    head = re.search(r"head:\s*([0-9a-f]{40})", block).group(1)
+def corpus() -> dict[str, dict[str, str]]:
+    """Role and pinned head per repo id, read from corpus/corpus.yaml (same parse as viewer/dev/results-plugin.ts)."""
+    out: dict[str, dict[str, str]] = {}
+    cur: str | None = None
+    for line in CORPUS.read_text().splitlines():
+        if m := re.match(r"^  - id:\s*(\S+)", line):
+            cur = m.group(1)
+            out[cur] = {}
+        elif cur and (m := re.match(r"^ {4}role:\s*([a-z]+)", line)):
+            out[cur]["role"] = m.group(1)
+        elif cur and (m := re.match(r"^\s+head:\s*([0-9a-f]{40})", line)):
+            out[cur].setdefault("head", m.group(1))
+    return out
+
+
+CORPUS_INFO = corpus()
+
+
+def repos_in_results() -> list[str]:
+    """Every repo with at least one analysed snapshot; delivery repos first, in corpus order."""
+    found = sorted({Path(f).parts[-3] for f in glob.glob(str(ROOT / "results" / "*" / "*" / "analysis.json"))})
+    order = list(CORPUS_INFO)
+    return sorted(found, key=lambda r: (CORPUS_INFO.get(r, {}).get("role") != "delivery",
+                                        order.index(r) if r in order else len(order), r))
+
+
+def snapshots(repo: str) -> tuple[str, str | None]:
+    """The pinned head (or the newest analysed commit), and the pre-AI snapshot when a drift file exists."""
+    shas = [Path(f).parent.name for f in glob.glob(str(ROOT / "results" / repo / "*" / "analysis.json"))]
+    pinned = CORPUS_INFO.get(repo, {}).get("head")
+    if pinned in shas:
+        head = pinned
+    else:
+        head = max(shas, key=lambda s: json.loads((ROOT / "results" / repo / s / "analysis.json").read_text())["meta"].get("committed_at", ""))
     drift = sorted(glob.glob(str(ROOT / "results" / repo / head / "drift-*.json")))
-    pre = Path(drift[0]).stem.removeprefix("drift-")
+    pre = Path(drift[0]).stem.removeprefix("drift-") if drift else None
     return head, pre
 
 
@@ -106,10 +135,10 @@ def module_of(node_id: str, nodes: dict) -> str | None:
 def build(repo: str) -> dict:
     head, pre = snapshots(repo)
     d = load(repo, head)
-    p = load(repo, pre)
+    p = load(repo, pre) if pre else None
     nodes = {n["id"]: n for n in d["nodes"]}
     groups, gedges = group_block(d)
-    pgroups, pgedges = group_block(p)
+    pgroups, pgedges = group_block(p) if p else ([], [])
     mod_group = {m["id"]: g["id"] for g in groups for m in g["modules"]}
 
     size = {}
@@ -149,6 +178,7 @@ def build(repo: str) -> dict:
             "activity": f.get("activity_percentile"), "exposure": f.get("exposure_percentile"),
             "evidence": snips, "evidenceCount": len(f["evidence"]), "commits": commits,
             "cycleSize": len(f["nodes"]) if f["type"] == "dependency_cycle" else None,
+            "judgement": judgement(f.get("judgement")),
         })
 
     drift_file = next(iter(glob.glob(str(ROOT / "results" / repo / head / f"drift-{pre}.json"))), None)
@@ -208,13 +238,50 @@ def build(repo: str) -> dict:
                                    for k, v in group_arrows.items()]),
         }
 
+    # Every hotspot, ranked by the same two percentiles the Top 5 uses.
+    mod_of = {n["id"]: module_of(n["id"], nodes) for n in d["nodes"] if n["level"] == "class"}
+    hotspots = []
+    for f in d["findings"]:
+        if f["type"] != "hotspot":
+            continue
+        fx = {x["name"]: x["value"] for x in f["facts"]}
+        n = nodes[f["nodes"][0]]
+        hotspots.append({
+            "id": f["id"], "name": n["name"], "path": n.get("path"), "lang": n["language"],
+            "group": mod_group.get(mod_of.get(n["id"]) or ""), "commits": fx.get("qualifying_commits"),
+            "branches": fx.get("method_branches"), "churn": fx.get("file_churn"),
+            "act": f.get("activity_percentile"), "exp": f.get("exposure_percentile"),
+            "score": round(((f.get("activity_percentile") or 0) + (f.get("exposure_percentile") or 0)) / 2, 6),
+            "rank": next((t["rank"] for t in top if t["id"] == f["id"]), None),
+        })
+    hotspots.sort(key=lambda h: (-h["score"], h["id"]))
+    # Background for the scatter: every analysed file, as (commits, branches) counts per language.
+    scatter: dict[str, dict] = {}
+    seen: set[str] = set()
+    for n in d["nodes"]:
+        if n["level"] != "class" or not n.get("path") or n["path"] in seen:
+            continue
+        seen.add(n["path"])
+        lang = scatter.setdefault(n["language"], {"pts": {}, "files": 0})
+        lang["files"] += 1
+        k = (n["metrics"]["commits"], n["metrics"]["max_branches"])
+        lang["pts"][k] = lang["pts"].get(k, 0) + 1
+    for lang, v in scatter.items():
+        hs = [h for h in hotspots if h["lang"] == lang]
+        v["pts"] = sorted([a, b, c] for (a, b), c in v["pts"].items())
+        v["cut"] = {"commits": min((h["commits"] for h in hs), default=None),
+                    "branches": min((h["branches"] for h in hs), default=None), "count": len(hs)}
+
     stab_path = ROOT / "results" / repo / head / "stability.json"
     stab = json.loads(stab_path.read_text()) if stab_path.exists() else None
     meta = d["meta"]
     return {
         "id": repo, "name": meta["repo"] if isinstance(meta["repo"], str) else repo,
+        "role": CORPUS_INFO.get(repo, {}).get("role"),
         "url": meta.get("url"), "sha": head, "preSha": pre,
-        "committed": str(meta.get("committed_at", ""))[:10], "preCommitted": str(p["meta"].get("committed_at", ""))[:10],
+        "committed": str(meta.get("committed_at", ""))[:10],
+        "preCommitted": str(p["meta"].get("committed_at", ""))[:10] if p else None,
+        "modules": sum(1 for n in d["nodes"] if n["level"] == "module"),
         "languages": meta["languages"], "coverage": [{"language": c["language"], "ratio": c["coverage"]["ratio"],
                                                        "target": c["target"]} for c in meta["coverage"]],
         "history": meta["history"], "seconds": meta["timings"]["total"],
@@ -222,15 +289,36 @@ def build(repo: str) -> dict:
                       "top5": stab["top5_identical"]} if stab else None,
         "groups": groups, "groupEdges": gedges, "moduleEdges": medges,
         "pre": {"groups": [{k: g[k] for k in ("id", "lines", "files", "commits")} for g in pgroups],
-                "groupEdges": pgedges, "lines": sum(x["lines"] for x in p["meta"]["languages"])},
-        "findingCounts": by_type, "findingTotal": len(d["findings"]), "top": top, "drift": drift,
+                "groupEdges": pgedges, "lines": sum(x["lines"] for x in p["meta"]["languages"])} if p else None,
+        "hotspots": hotspots, "scatter": scatter, "findingCounts": by_type, "findingTotal": len(d["findings"]), "top": top, "drift": drift,
+        # LLM output, excluded from the determinism hash; shown labelled, never as a measurement.
+        "summary": {"text": d["summary"]["text"], "findingIds": d["summary"]["finding_ids"], "model": d["summary"]["model"]}
+        if d.get("summary") else None,
+        "ledger": [{"purpose": e["purpose"], "findingId": e.get("finding_id"), "model": e["model"], "in": e["input_tokens"],
+                    "out": e["output_tokens"], "cost": e["cost_eur"], "cached": e["cached"]} for e in d.get("ai_ledger") or []],
     }
 
 
+
+def judgement(j: dict | None) -> dict | None:
+    """The judge's reading of one Top-5 finding; cited spans are `span:<file>:<start>-<end>`."""
+    if not j:
+        return None
+    spans = []
+    for e in j.get("evidence_ids", []):
+        if e.startswith("span:"):
+            file, _, rng = e[5:].rpartition(":")
+            start, _, end = rng.partition("-")
+            if start.isdigit():
+                spans.append({"file": file, "start": int(start), "end": int(end or start)})
+    return {"task": j["maintenance_task"], "interpretation": j["interpretation"], "firstInspection": j["first_inspection"],
+            "uncertainty": j["uncertainty"], "tactic": j["tactic"], "effort": j.get("effort"),
+            "effortReason": j.get("effort_reason"), "spans": spans, "model": j["model"]}
+
 def main() -> None:
-    data = [build(r) for r in REPOS]
-    OUT.write_text("/* Generated by make_data.py from results/ (real analyzer output; LLM text omitted). */\n"
-                   "window.DG = " + json.dumps(data, separators=(",", ":")) + ";\n")
+    data = [build(r) for r in repos_in_results()]
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(data, separators=(",", ":")))
     print(OUT, OUT.stat().st_size)
 
 
