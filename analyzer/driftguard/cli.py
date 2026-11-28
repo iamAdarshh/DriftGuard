@@ -274,7 +274,10 @@ def _report(run: Run) -> None:
     typer.echo(f"{meta.repo} @ {meta.sha[:12]} ({meta.snapshot})")
     for c in meta.coverage:
         ratio = c.coverage.ratio
-        verdict = "ok" if ratio is not None and ratio >= c.target else "BELOW TARGET"
+        if ratio is None:
+            verdict = "n/a: no references between repo files"
+        else:
+            verdict = "ok" if ratio >= c.target else "BELOW TARGET"
         typer.echo(f"  coverage {c.language}: {ratio} (target {c.target}, {verdict})")
     if meta.timings is not None:
         stages = " ".join(f"{k}={v:.1f}s" for k, v in meta.timings.stages.items())
