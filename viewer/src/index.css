@@ -163,3 +163,16 @@
     scroll-behavior: auto !important;
   }
 }
+
+@keyframes group-details-change {
+  from {
+    background-color: var(--color-accent-soft);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+.group-details-change {
+  animation: group-details-change var(--duration-base) var(--ease-out);
+}

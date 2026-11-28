@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -227,6 +227,13 @@ describe("repo route", () => {
           : json(analysis),
       ),
     );
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
     renderAt("/artemis");
     expect(
       await screen.findByRole("heading", { name: "Artemis" }),
@@ -242,9 +249,14 @@ describe("repo route", () => {
     await userEvent.click(
       screen.getByRole("button", { name: /^server · exam/ }),
     );
+    const details = await screen.findByRole("complementary", {
+      name: "server · exam",
+    });
     expect(
-      await screen.findByText(/^Uses 1: server · core \(7\)/),
+      within(details).getByRole("heading", { name: "Uses (1)" }),
     ).toBeInTheDocument();
+    expect(within(details).getByText("server · core")).toBeInTheDocument();
+    expect(within(details).getByText("7 source files")).toBeInTheDocument();
   });
 });
 

@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 const PAGES = [
   "/",
   "/dependency-cycle",
+  "/dependency-cycle?group=group%3Acheckout",
   "/dependency-cycle/drift",
   "/acme-drift/drift",
   "/dependency-cycle/explore?node=missing",
