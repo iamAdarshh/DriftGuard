@@ -2,7 +2,8 @@
 
 - **Class nodes** are the resolver's entities: one per top-level Java type
   (`class:<fqn>`, `@<path>` when the FQN is declared twice) and one per TS/Vue
-  file (`class:<path>`). Their metrics come from the pass-1 index.
+  file (`class:<path>`). Their metrics come from the pass-1 index, their layer
+  role from `model/roles.py`.
 - **Package, module and group nodes** come from the `ModuleMap`; their metrics
   are the sums of their children.
 - **Edges:** every resolved reference becomes one class-level arrow and is
@@ -19,6 +20,7 @@ import posixpath
 from collections import Counter
 from typing import TYPE_CHECKING
 
+from driftguard.model.roles import java_role, ts_role
 from driftguard.model.types import Edge, Evidence, ModelGraph, Node, NodeMetrics, Span
 from driftguard.parse.resolve.common import class_entity_id
 
@@ -45,10 +47,8 @@ def build_graph(
     files: Sequence[ParsedFile],
     refs: Iterable[ResolvedRef],
     modules: ModuleMap,
-    roles: Mapping[str, Role] | None = None,
 ) -> ModelGraph:
-    """`roles` maps class node ids to layer roles (default "other")."""
-    classes = _class_nodes(files, modules, roles or {})
+    classes = _class_nodes(files, modules)
     nodes = _with_parents(classes, modules)
     parent = {n.id: n.parent for n in nodes}
     edges = _edges(refs, {c.id for c in classes}, parent)
@@ -62,9 +62,7 @@ def build_graph(
 # ---------------------------------------------------------------------- nodes
 
 
-def _class_nodes(
-    files: Sequence[ParsedFile], modules: ModuleMap, roles: Mapping[str, Role]
-) -> list[Node]:
+def _class_nodes(files: Sequence[ParsedFile], modules: ModuleMap) -> list[Node]:
     declared = Counter(d.fqn for f in files if f.language == "java" for d in f.types)
     nodes: list[Node] = []
     for f in sorted(files, key=lambda f: f.path):
@@ -76,11 +74,11 @@ def _class_nodes(
                 # lines, and the file is counted once (on the first)
                 loc = f.loc if len(f.types) == 1 else decl.span.end - decl.span.start + 1
                 metrics = _metrics(loc, [decl], files=int(i == 0))
-                nodes.append(_class(eid, package, decl.name, f, metrics, roles))
+                nodes.append(_class(eid, package, decl.name, f, metrics, java_role(f, decl)))
         else:
             eid = class_entity_id(f.path, f.path, duplicated=False)
             name = posixpath.basename(f.path)
-            nodes.append(_class(eid, package, name, f, _metrics(f.loc, f.types), roles))
+            nodes.append(_class(eid, package, name, f, _metrics(f.loc, f.types), ts_role(f)))
     return nodes
 
 
@@ -90,7 +88,7 @@ def _class(
     name: str,
     f: ParsedFile,
     metrics: NodeMetrics,
-    roles: Mapping[str, Role],
+    role: Role,
 ) -> Node:
     return Node(
         id=eid,
@@ -99,7 +97,7 @@ def _class(
         name=name,
         path=f.path,
         language=f.language,
-        role=roles.get(eid, "other"),
+        role=role,
         metrics=metrics,
     )
 

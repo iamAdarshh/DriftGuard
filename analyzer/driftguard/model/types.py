@@ -30,17 +30,21 @@ Language = Literal["java", "typescript"]
 Level = Literal["group", "module", "package", "class"]
 SnapshotName = Literal["head", "pre_ai"]
 
-# Layer role of a class-level node, from annotations/decorators and naming.
+# Layer role of a class-level node (rules in `model/roles.py`); the same values
+# as `NodeRole` in schema.py.
 Role = Literal[
-    "controller",  # @RestController / @Controller
-    "service",  # @Service, Angular @Injectable service
-    "repository",  # @Repository, Spring Data interfaces
-    "entity",  # @Entity, @Document
-    "dto",  # *DTO, records used as DTOs
-    "config",  # @Configuration
-    "ui_component",  # Angular @Component / @Directive / @Pipe
-    "http_client",  # Angular HttpClient usage site (component -> HttpClient bypass)
-    "test",
+    "controller",
+    "service",
+    "repository",
+    "entity",
+    "dto",
+    "config",
+    "component",  # Spring @Component bean, Angular / Vue UI component
+    "handler",
+    "command",
+    "factory",
+    "migration",
+    "persistence",
     "other",
 ]
 
