@@ -122,3 +122,30 @@ No size requirement (not delivered).
 - **Minimal version:** 3–4 additional real repos (Java and TS, different styles). For each, 2 people label the top 5 findings blind (*valid & actionable / valid but minor / wrong*). Report precision@5 and agreement between the two labellers. ≈ 15 min labelling per repo, plus run time.
 - **Rules:** never tune thresholds or ranking on these repos, since ranking is frozen before evaluation. Reuse the robustness-corpus repos if they fit, to save clone and run time.
 - **If skipped:** the report says the evaluation covers the three delivery repos plus the reviewer and newcomer tests, and lists the evaluation corpus under next steps.
+
+---
+
+## D6: Bonus = overall before/after comparison + one case study, Sat 28 Nov 01:01
+
+**Why:** CHECK24 asks "better or worse after AI?". A single case study (the original plan) doesn't answer it overall. All detectors are deterministic, so re-running them on the March 2025 snapshot is nearly free.
+
+**Decisions**
+1. **Re-run stages 1–5 on `pre_ai`** (last default-branch commit before 2025-03-01 UTC), with identical detector versions, equally long history windows anchored to each snapshot, and renamed files matched. Disclose coverage changes between snapshots. (P1)
+2. **Overall changes, per 1k analysed lines** (the repos grew):
+   - module arrows added/removed
+   - cycles appeared/broken
+   - hotspots entering/leaving the top 10%
+   - oversized components
+   - documented-rule violations: Artemis EntityManager, and the n8n TypeORM baseline count at both snapshots ("baseline shrinking" trend). (P2)
+3. **"Drift isn't automatically bad", with fixed rules:**
+   - **Improvement:** cycle broken · rule violations down · oversized component split
+   - **Erosion:** new cycle · rule violations up · oversized component grew further
+   - **Neutral:** new arrows following the existing direction between modules
+
+   Verdict **Better / Worse / Mixed** per dimension (Structure, Change risk), each linked to its changes. (P2)
+4. **Case study (deep dive), as in the original plan:** one documented Artemis change with a maintainer-written rationale. Show *observed structural change*, *documented intent* and *observed consequence* separately. The consequence stays open if follow-up evidence is missing. (P4)
+5. **AI involvement only with explicit provenance:** AI co-author trailers or bot authors. Report the counts and whether those commits touch eroded areas. No further claims. (P4)
+6. **Scope:** Artemis first. Keycloak and n8n if time allows (re-runs only).
+7. **View:** a simple before/after table plus highlights on the module map. (P3)
+
+**Timing:** only after all three current-state reports pass their checks. ≈ 3–4 h spread across the team.
