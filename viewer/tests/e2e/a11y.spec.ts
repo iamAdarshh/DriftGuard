@@ -4,11 +4,11 @@ import { expect, test } from "@playwright/test";
 const PAGES = [
   "/",
   "/dependency-cycle",
+  "/dependency-cycle/report",
   "/dependency-cycle?group=group%3Acheckout",
   "/dependency-cycle/drift",
   "/acme-drift/drift",
   "/acme-drift/report",
-  "/dependency-cycle/report",
   "/dependency-cycle/explore?node=missing",
   `/dependency-cycle/findings/${encodeURIComponent("cycle:module:catalog+module:checkout+module:pricing")}`,
   "/no-such-repo",
@@ -21,6 +21,11 @@ for (const path of PAGES) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(path);
     await expect(page.getByRole("main")).toBeVisible();
+    if (path.endsWith("/report")) {
+      await expect(
+        page.getByText("DriftGuard maintainability report"),
+      ).toBeVisible();
+    }
     for (const theme of ["light", "dark"]) {
       await page.evaluate(
         (t) => (document.documentElement.dataset.theme = t),

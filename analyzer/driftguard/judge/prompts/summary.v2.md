@@ -1,0 +1,1 @@
+Write at most three one-sentence takeaways from the supplied validated judgements, in rank order. Return claims with one distinct supplied finding_id per claim. Focus on what to inspect first. Preserve uncertainty and use only claims supported by the cited judgement. The report supplies ranking, measurements and links.

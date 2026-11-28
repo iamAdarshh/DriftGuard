@@ -7,7 +7,8 @@
 
 export type DriftGuard = Analysis | ReferenceTable;
 export type Cached = boolean;
-export type CostEur = number;
+export type CostEur = number | null;
+export type CostUsd = number | null;
 export type FindingId = string | null;
 export type InputTokens = number;
 export type Model = string;
@@ -197,7 +198,8 @@ export interface Analysis {
 }
 export interface LedgerEntry {
   cached: Cached;
-  cost_eur: CostEur;
+  cost_eur?: CostEur;
+  cost_usd?: CostUsd;
   finding_id: FindingId;
   input_tokens: InputTokens;
   model: Model;

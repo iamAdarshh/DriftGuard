@@ -57,8 +57,9 @@ test.describe("repo overview", () => {
     ).toBeVisible();
     await expect(first).toBeFocused();
 
-    const scrollY = await page.evaluate(() => window.scrollY);
     const second = map.getByRole("button").nth(1);
+    await second.scrollIntoViewIfNeeded();
+    const scrollY = await page.evaluate(() => window.scrollY);
     await second.click();
     const secondName = (await second.getAttribute("aria-label"))!.split(":")[0];
     await expect(

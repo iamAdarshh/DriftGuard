@@ -1,0 +1,3 @@
+# make types owns the byte-for-byte output checked by CI.
+/viewer/src/types/analysis.ts
+/viewer/src/types/analysis.schema.json

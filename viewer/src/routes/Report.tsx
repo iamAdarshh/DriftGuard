@@ -1,13 +1,18 @@
-import { Printer } from "lucide-react";
-import type { ReactNode } from "react";
+import { Download, Printer } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { RepoData } from "../components/RepoData";
+import { ReportJudgements } from "../components/ReportJudgements";
 import { Button } from "../components/ui/button";
 import { VerdictBadge } from "../components/VerdictBadge";
+import { sourceLink } from "../lib/citations";
 import { useDriftFile } from "../lib/data";
 import type { DriftFile } from "../lib/drift-file";
 import { factText, findingUrl, LABELS, TACTICS, TYPES } from "../lib/findings";
 import { DIMENSION_NAMES } from "../lib/index-types";
+import { PROMPT_LABELS, type Mode } from "../lib/prompts";
+import { downloadReport } from "../lib/report-export";
+import type { Answer } from "../lib/report-judgements";
 import {
   displayName,
   languageLabel,
@@ -23,12 +28,28 @@ import type { Analysis, Finding } from "../types/analysis";
    source). Measured facts and LLM text stay visibly apart (§9). */
 
 const fmt = (n: number) => n.toLocaleString("en-US");
-const euro = (n: number) =>
-  n.toLocaleString("en-US", {
+const money = (amount: number, currency: "USD" | "EUR") =>
+  amount.toLocaleString("en-US", {
     style: "currency",
-    currency: "EUR",
-    maximumFractionDigits: 4,
+    currency,
+    maximumFractionDigits: 6,
   });
+
+type LiveUsage = {
+  finding_id: string;
+  mode: Mode;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+};
+
+function costLabel(entry: {
+  cost_usd?: number | null;
+  cost_eur?: number | null;
+}) {
+  if (entry.cost_usd != null) return money(entry.cost_usd, "USD");
+  return entry.cost_eur != null ? money(entry.cost_eur, "EUR") : "—";
+}
 
 function Section({
   id,
@@ -63,6 +84,9 @@ function FindingBlock({
 }) {
   const m = analysis.meta;
   const j = finding.judgement;
+  const path =
+    findingUrl(m.repo, finding.id) +
+    (m.snapshot === "pre_ai" ? "?snapshot=pre_ai" : "");
   const tactics =
     j && j.tactic !== "none" ? [j.tactic] : (finding.tactics ?? []);
   return (
@@ -72,7 +96,7 @@ function FindingBlock({
         {finding.group.replace("group:", "")}
       </p>
       <h3 className="text-base font-semibold">
-        <Link to={findingUrl(m.repo, finding.id)}>{finding.title}</Link>
+        <Link to={path}>{finding.title}</Link>
       </h3>
       <div className="grid gap-1">
         <h4 className="text-xs font-semibold text-text-2">Measured facts</h4>
@@ -82,35 +106,10 @@ function FindingBlock({
           ))}
         </ul>
       </div>
-      {j ? (
-        <div className="grid gap-1 rounded-control bg-surface-2 p-3 text-sm">
-          <h4 className="text-xs font-semibold text-text-2">
-            LLM judgement ({j.model})
-          </h4>
-          <p>
-            <span className="font-semibold">Harder task: </span>
-            {j.maintenance_task}
-          </p>
-          <p>{j.interpretation}</p>
-          {j.effort && (
-            <p>
-              <span className="font-semibold">Effort: </span>
-              {j.effort}
-              {j.effort_reason ? ` (${j.effort_reason})` : ""}
-            </p>
-          )}
-          <p>
-            <span className="font-semibold">Uncertainty: </span>
-            {j.uncertainty}
-          </p>
-        </div>
-      ) : (
-        <p className="text-sm text-text-2">
-          No LLM judgement for this finding.
-        </p>
-      )}
       <p className="text-sm [overflow-wrap:anywhere]">
-        <span className="font-semibold">First step: </span>
+        <span className="font-semibold">
+          {j ? "First step (LLM)" : "First step"}{" "}
+        </span>
         {j?.first_inspection ?? finding.first_inspection}
       </p>
       {tactics.length > 0 && (
@@ -130,7 +129,7 @@ function FindingBlock({
               className="[overflow-wrap:anywhere]"
             >
               <a
-                href={`${m.url}/blob/${m.sha}/${e.file}#L${e.start_line}-L${e.end_line}`}
+                href={sourceLink(m, e) ?? path + "#evidence-title"}
                 className="inline-flex min-h-6 items-center"
               >
                 {e.file}:{e.start_line}
@@ -184,6 +183,21 @@ function ReportView({
   repo: RepoSummary;
 }) {
   const m = analysis.meta;
+  const [answers, setAnswers] = useState<Answer[]>();
+  const [liveUsage, setLiveUsage] = useState<LiveUsage[]>([]);
+  const hasRankedFindings = analysis.ranking.length > 0;
+  useEffect(() => {
+    if (!hasRankedFindings) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ repo: m.repo, sha: m.sha });
+    void fetch(`/api/explain/usage?${query}`, { signal: controller.signal })
+      .then(async (response) => (response.ok ? await response.json() : null))
+      .then((value: unknown) => {
+        if (Array.isArray(value)) setLiveUsage(value as LiveUsage[]);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [answers, hasRankedFindings, m.repo, m.sha]);
   const head = [repo.current, ...repo.others].find(
     (s) => s.snapshot === "head",
   );
@@ -204,7 +218,37 @@ function ReportView({
     .sort((a, b) => b.metrics.lines - a.metrics.lines);
   const modulesIn = (g: string) =>
     analysis.nodes.filter((n) => n.level === "module" && n.parent === g).length;
-  const ledger = analysis.ai_ledger ?? [];
+  const ranks = new Map(ranked.map(({ id }, index) => [id, index + 1]));
+  const ledger = [
+    ...(analysis.ai_ledger ?? []).map((entry) => ({
+      ...entry,
+      label:
+        entry.purpose === "summary"
+          ? "Summary"
+          : `Judgement #${ranks.get(entry.finding_id ?? "") ?? "—"}`,
+    })),
+    ...liveUsage.map((entry) => ({
+      ...entry,
+      label: `${PROMPT_LABELS[entry.mode]} · #${ranks.get(entry.finding_id) ?? "—"}`,
+      model: null,
+      cached: false,
+      cost_eur: null,
+    })),
+  ];
+  const totals = (["USD", "EUR"] as const).flatMap((currency) => {
+    const amounts = ledger.flatMap((entry) => {
+      const amount = currency === "USD" ? entry.cost_usd : entry.cost_eur;
+      return amount == null ? [] : [amount];
+    });
+    return amounts.length
+      ? [
+          money(
+            amounts.reduce((sum, amount) => sum + amount, 0),
+            currency,
+          ),
+        ]
+      : [];
+  });
   const stability = (head ?? repo.current).stability;
 
   return (
@@ -219,10 +263,29 @@ function ReportView({
               {displayName(m.repo)}
             </h1>
           </div>
-          <Button onClick={() => window.print()} className="print:hidden">
-            <Printer aria-hidden="true" />
-            Print or save as PDF
-          </Button>
+          <div className="flex flex-wrap gap-2 print:hidden">
+            <Button
+              onClick={() =>
+                downloadReport(
+                  analysis,
+                  ranked,
+                  answers,
+                  drift.status === "ready" ? drift.data : undefined,
+                  ledger.map(
+                    (entry) =>
+                      `${entry.label} · ${fmt(entry.input_tokens)} input tokens · ${fmt(entry.output_tokens)} output tokens · ${costLabel(entry)} · ${entry.cached ? "Cache hit" : "Generation"}`,
+                  ),
+                )
+              }
+            >
+              <Download aria-hidden="true" />
+              Download Markdown
+            </Button>
+            <Button onClick={() => window.print()}>
+              <Printer aria-hidden="true" />
+              Print or save as PDF
+            </Button>
+          </div>
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-sm">
           <dt className="text-text-2">Repository</dt>
@@ -242,31 +305,6 @@ function ReportView({
           <dd className="font-mono text-xs">{m.tool_version}</dd>
         </dl>
       </header>
-
-      {analysis.summary && (
-        <Section id="summary" title="Summary (LLM)">
-          <ul className="grid gap-2 rounded-control bg-surface-2 p-3">
-            {summaryClaims(analysis).map((c, i) => (
-              <li key={i} className="[overflow-wrap:anywhere]">
-                {c.text}{" "}
-                {c.rank !== null && c.id && (
-                  <Link
-                    to={findingUrl(m.repo, c.id)}
-                    className="whitespace-nowrap"
-                    aria-label={`Finding number ${c.rank}`}
-                  >
-                    #{c.rank}
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-text-2">
-            Written by {analysis.summary.model} from the validated judgements;
-            every claim cites a finding below.
-          </p>
-        </Section>
-      )}
 
       {drift.status === "ready" && (
         <Section id="drift" title="Since March 2025">
@@ -293,6 +331,8 @@ function ReportView({
           </div>
         )}
       </Section>
+
+      <ReportJudgements analysis={analysis} onAnswers={setAnswers} />
 
       <Section id="modules" title="Module groups">
         <table className="w-full border-collapse text-sm">
@@ -438,19 +478,16 @@ function ReportView({
             </thead>
             <tbody>
               {ledger.map((e, i) => (
-                <tr
-                  key={`${e.purpose}-${e.finding_id ?? "summary"}-${i}`}
-                  className="border-t border-border"
-                >
+                <tr key={`${e.label}-${i}`} className="border-t border-border">
                   <th scope="row" className="py-1 text-left font-normal">
-                    {e.purpose === "judge" ? "Judgement" : "Summary"}
+                    {e.label}
                   </th>
-                  <td className="py-1 font-mono text-xs">{e.model}</td>
+                  <td className="py-1 font-mono text-xs">{e.model ?? "—"}</td>
                   <td className="py-1 text-right font-mono text-xs">
                     {fmt(e.input_tokens)} / {fmt(e.output_tokens)}
                   </td>
                   <td className="py-1 text-right font-mono text-xs">
-                    {euro(e.cost_eur)}
+                    {costLabel(e)}
                   </td>
                   <td className="py-1 text-right text-xs">
                     {e.cached ? "yes" : "no"}
@@ -469,7 +506,7 @@ function ReportView({
                   {fmt(ledger.reduce((s, e) => s + e.output_tokens, 0))}
                 </td>
                 <td className="py-1 text-right font-mono text-xs">
-                  {euro(ledger.reduce((s, e) => s + e.cost_eur, 0))}
+                  {totals.length ? totals.join(" · ") : "—"}
                 </td>
                 <td />
               </tr>
@@ -479,25 +516,6 @@ function ReportView({
       </Section>
     </article>
   );
-}
-
-/** Summary lines are "claim [finding id]"; show the finding as its rank. */
-function summaryClaims(analysis: Analysis) {
-  const ranks = new Map(
-    (analysis.ranking as string[]).map((id, i) => [id, i + 1] as const),
-  );
-  return (analysis.summary?.text ?? "")
-    .split("\n")
-    .filter((line) => line.trim())
-    .map((line) => {
-      const cited = /\s*\[([^\]]+)\]\s*$/.exec(line);
-      const id = cited?.[1] ?? null;
-      return {
-        text: cited ? line.slice(0, cited.index) : line,
-        id,
-        rank: id ? (ranks.get(id) ?? null) : null,
-      };
-    });
 }
 
 function coverageRatio(c: {
@@ -512,7 +530,13 @@ function coverageRatio(c: {
 export function Report() {
   return (
     <RepoData>
-      {(analysis, repo) => <ReportView analysis={analysis} repo={repo} />}
+      {(analysis, repo) => (
+        <ReportView
+          key={`${analysis.meta.repo}:${analysis.meta.sha}`}
+          analysis={analysis}
+          repo={repo}
+        />
+      )}
     </RepoData>
   );
 }
