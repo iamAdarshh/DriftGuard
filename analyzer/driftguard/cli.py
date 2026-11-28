@@ -10,6 +10,7 @@ import typer
 from driftguard import __version__
 from driftguard.config import load_corpus
 from driftguard.emit.writer import dumps
+from driftguard.judge.service import Judge
 from driftguard.pipeline import (
     CACHE,
     CORPUS,
@@ -56,6 +57,7 @@ def version() -> None:
 
 @app.command("analyze")
 def analyze_command(
+    ctx: typer.Context,
     repo_id: RepoArg,
     snapshot: Annotated[str, typer.Option(help="head or pre_ai.")] = "head",
     workers: WorkersOpt = None,
@@ -65,13 +67,14 @@ def analyze_command(
     corpus: CorpusOpt = CORPUS,
 ) -> None:
     """Run the pipeline and write results/<repo>/<sha>/{analysis,references}.json."""
-    del no_judge  # the judge (Anmol) is not wired in yet; findings are never changed by it
     repo = _repo(corpus, repo_id)
+    judge = None if no_judge else ctx.find_object(Judge)
     run = analyze(
         repo,
         snapshot_name=_snapshot(snapshot),
         workers=workers,
         parse_cache=None if no_cache else CACHE / "parse",
+        judge=judge,
     )
     path = write(run, out)
     _report(run)

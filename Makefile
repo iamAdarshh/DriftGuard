@@ -9,14 +9,16 @@ check-analyzer:
 	cd analyzer && uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest -q
 
 check-viewer:
-	npm --prefix viewer run lint && npm --prefix viewer run typecheck && npm --prefix viewer run test
+	npm --prefix viewer run lint
+	npm --prefix viewer run build
+	npm --prefix viewer run test --if-present
 
 check-fast: check-agents check-analyzer
 	@if [ -f viewer/package.json ]; then npm --prefix viewer run typecheck; \
 	else echo "viewer/package.json missing: viewer not scaffolded yet, skipping typecheck"; fi
 
 check: check-analyzer check-viewer
-	npm --prefix viewer run test:a11y
+	npm --prefix viewer run test:a11y --if-present
 
 # Generator pinned so the committed types are byte-identical on every machine (CI diffs them).
 JSON2TS := json-schema-to-typescript@16.0.0

@@ -39,7 +39,7 @@ From CHECK24's deep-dive slides ("Visualise and judge a codebase"):
 | n8n | [71e12b4b1283](https://github.com/n8n-io/n8n/tree/71e12b4b1283a464b860f467b92a8029400d0759) | Created June 2019. 1,726,929 filtered TypeScript code lines. A large pnpm workspace with many packages. |
 
 - The eligibility check used cloc 2.06 and excluded blanks, comments, assets, common test and fixture paths, vendor directories and generated files. Keep the counting configuration with the results.
-- **n8n backup (D2):** by Sat 10:00, Anmol pre-verifies one backup TypeScript repo (2+ years, 300k+ lines, same cloc filters). Switch if n8n can't produce a correct report by the 14:00 checkpoint.
+- **n8n contingency (D2):** n8n stays in the delivery set. Reopen the backup search only if n8n has a repo-specific blocker at the 14:00 report checkpoint. A replacement still needs two years of history and 300k+ lines under the same cloc filters.
 - **Robustness corpus (D5):** three extra repos, not delivered and with no size requirement, used only for determinism, runtime and resolver coverage: `spring-projects/spring-petclinic` (small Java sanity check), `angular/components` (tsconfig paths, barrels, re-exports), `vitejs/vite` (pnpm workspace, `exports` fields). Anmol verifies them and pins SHAs in `corpus/corpus.yaml`.
 
 ---
@@ -198,6 +198,15 @@ Starts only after the three current-state reports pass their checks.
 4. Bonus (§8). Then protect time for fixes and rehearse the demo on local artifacts: show an unfamiliar module, open a finding, follow an arrow to the source, and display measured runtime, repeatability and spend.
 
 **Adarsh's timeline (D1):** now → ~04:00 index + Java resolver · Sat 08–12 TS core (relative, paths + extends, workspaces) · 12–14 barrels, dynamic imports, coverage · 14:00 all three repos.
+
+### Anmol’s implementation order
+
+1. **Corpus and evidence.** Keep the six snapshots pinned in `corpus.yaml`. Run the robustness repos individually with `analyze --no-judge`, `determinism --runs 3`, and `bench`. Audit delivery references against the pinned Git blobs and compare the n8n TypeORM baseline with Iva’s detections when they are available.
+2. **Judge.** Validate the evidence, fallback, cache, usage ledger, and summary with the offline gateway tests. Enable live calls after CHECK24 confirms the API, model, token accounting, pricing, and daily reset. The factual CLI path is available from `analyze --no-judge`.
+3. **Detector acceptance.** Use the four merged fixtures. Adarsh’s source reader must expose pinned rule documents to Iva’s production detectors. Once the production path is wired, assert the clean and cyclic cases and the positive and negative cases for each rule. Add the history fixture for an introduced and removed cycle after these checks pass.
+4. **Review and demo.** Run deterministic checks again after the ranking freeze, audit published findings, and do the blind review with Abdulla. Check the clean-chain viewer links before running the newcomer test. Start the Artemis bonus after the three current reports pass, and decide on the stretch evaluation at Sun 00:00.
+
+See the [P4 verification record](p4/verification.md) and the [reviewer](p4/reviewer.md) and [newcomer](p4/newcomer.md) task sheets.
 
 **Never cut:** traceability links, Top 5 with first inspections, the robustness check, fixtures.
 **Cut first, in order:** evaluation corpus → bonus beyond Artemis → TS "Should" resolver items → print export.
