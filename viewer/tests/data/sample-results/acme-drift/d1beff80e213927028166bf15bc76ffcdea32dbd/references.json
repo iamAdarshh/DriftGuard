@@ -1,0 +1,153 @@
+{
+  "edge_references": {
+    "class:acme.a.A->class:acme.b.B": [
+      "r-869c544efdf3",
+      "r-b2fb57e5e5d3"
+    ],
+    "class:acme.b.B->class:acme.c.C": [
+      "r-1d3e0645275c",
+      "r-4e8b4422eb14"
+    ],
+    "class:acme.c.C->class:acme.b.B": [
+      "r-4eb7dd50aebb",
+      "r-79572e74b875"
+    ],
+    "module:a->module:b": [
+      "r-869c544efdf3",
+      "r-b2fb57e5e5d3"
+    ],
+    "module:b->module:c": [
+      "r-1d3e0645275c",
+      "r-4e8b4422eb14"
+    ],
+    "module:c->module:b": [
+      "r-4eb7dd50aebb",
+      "r-79572e74b875"
+    ],
+    "package:acme.a->package:acme.b": [
+      "r-869c544efdf3",
+      "r-b2fb57e5e5d3"
+    ],
+    "package:acme.b->package:acme.c": [
+      "r-1d3e0645275c",
+      "r-4e8b4422eb14"
+    ],
+    "package:acme.c->package:acme.b": [
+      "r-4eb7dd50aebb",
+      "r-79572e74b875"
+    ]
+  },
+  "references": [
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 3,
+        "file": "b/src/main/java/acme/b/B.java",
+        "start_line": 3
+      },
+      "id": "r-1d3e0645275c",
+      "kind": "import",
+      "source": "class:acme.b.B",
+      "status": "resolved",
+      "target": "class:acme.c.C",
+      "target_text": "acme.c.C",
+      "type_only": false,
+      "usage": null,
+      "via_barrel": false
+    },
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 6,
+        "file": "b/src/main/java/acme/b/B.java",
+        "start_line": 6
+      },
+      "id": "r-4e8b4422eb14",
+      "kind": "type_ref",
+      "source": "class:acme.b.B",
+      "status": "resolved",
+      "target": "class:acme.c.C",
+      "target_text": "C",
+      "type_only": false,
+      "usage": "type_ref",
+      "via_barrel": false
+    },
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 3,
+        "file": "c/src/main/java/acme/c/C.java",
+        "start_line": 3
+      },
+      "id": "r-4eb7dd50aebb",
+      "kind": "import",
+      "source": "class:acme.c.C",
+      "status": "resolved",
+      "target": "class:acme.b.B",
+      "target_text": "acme.b.B",
+      "type_only": false,
+      "usage": null,
+      "via_barrel": false
+    },
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 6,
+        "file": "c/src/main/java/acme/c/C.java",
+        "start_line": 6
+      },
+      "id": "r-79572e74b875",
+      "kind": "type_ref",
+      "source": "class:acme.c.C",
+      "status": "resolved",
+      "target": "class:acme.b.B",
+      "target_text": "B",
+      "type_only": false,
+      "usage": "type_ref",
+      "via_barrel": false
+    },
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 3,
+        "file": "a/src/main/java/acme/a/A.java",
+        "start_line": 3
+      },
+      "id": "r-869c544efdf3",
+      "kind": "import",
+      "source": "class:acme.a.A",
+      "status": "resolved",
+      "target": "class:acme.b.B",
+      "target_text": "acme.b.B",
+      "type_only": false,
+      "usage": null,
+      "via_barrel": false
+    },
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 6,
+        "file": "a/src/main/java/acme/a/A.java",
+        "start_line": 6
+      },
+      "id": "r-b2fb57e5e5d3",
+      "kind": "type_ref",
+      "source": "class:acme.a.A",
+      "status": "resolved",
+      "target": "class:acme.b.B",
+      "target_text": "B",
+      "type_only": false,
+      "usage": "type_ref",
+      "via_barrel": false
+    }
+  ],
+  "repo": "acme-drift",
+  "schema_version": "1.0.0",
+  "sha": "d1beff80e213927028166bf15bc76ffcdea32dbd"
+}

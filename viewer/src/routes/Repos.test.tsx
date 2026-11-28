@@ -33,6 +33,7 @@ function snap(snapshot: string, sha: string, lines: number) {
     edges: 96,
     findings: 0,
     matches: [],
+    drifts: [],
   };
 }
 

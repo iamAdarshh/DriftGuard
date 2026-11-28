@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Literal
 
 from driftguard.analyse.evidence import publish
 from driftguard.analyse.ranking import percentile_of, rank_findings
+from driftguard.analyse.registry import with_cohesion_tactic
 from driftguard.pipeline import FIXTURES, analyze_directory
 from driftguard.schema import Evidence, Fact, Finding
 
@@ -32,6 +33,12 @@ def _n8n_fixture(tmp_path: Path) -> Path:
         "import { Entity } from './index';\n\nexport class EntityFactory {\n"
         "    make = () => new Entity();\n}\n"
     )
+    # the maintainers' baseline knows about the direct import only
+    (root / ".code-health-baseline.json").write_text(
+        '{"version": 1, "violations": {"packages/api/src/direct-typeorm.service.ts": '
+        '[{"rule": "typeorm-persistence-boundary", "line": 1, "message": "m", "hash": "h"}],'
+        ' "packages/api/package.json": [{"rule": "catalog-violations", "line": 2}]}}'
+    )
     (root / "packages/api/src/two-names.service.ts").write_text(
         "import { Entity, In } from '@n8n/typeorm';\n\n"
         "export class TwoNamesService {\n    used = [Entity, In];\n}\n"
@@ -54,6 +61,12 @@ def test_n8n_rule_follows_reexports_and_merges_names_on_one_line(tmp_path: Path)
     assert len(two.reference_ids) == 2  # one card for the one import line
     assert {f.name: f.value for f in two.facts}["forbidden_uses"] == 2
     assert "repository-backed.service.ts" not in " ".join(rules)
+    # PLAN 4.1: matches with the maintainers' baseline are labelled as known
+    direct = rules["packages/api/src/direct-typeorm.service.ts"]
+    assert direct.title.endswith("(known, baselined by maintainers)")
+    assert {f.name: f.value for f in direct.facts}["in_maintainer_baseline"] == 1
+    assert {f.name: f.value for f in two.facts}["in_maintainer_baseline"] == 0
+    assert "baselined" not in two.title
 
 
 def test_percentile_of_uses_the_midrank_convention() -> None:
@@ -104,3 +117,11 @@ def test_a_finding_that_fails_its_check_is_left_out() -> None:
 
     assert publish(failing, card) is None
     assert publish(passing, card) is card
+
+
+def test_hotspot_suggests_cohesion_only_in_an_oversized_class() -> None:
+    hot = _card("same", "g", "hotspot", 0.9)
+    lone = _card("lone", "g", "hotspot", 0.9)
+    big = _card("same", "g", "oversized_component", 0.9).model_copy(update={"id": "big"})
+    tactics = {f.id: f.tactics for f in with_cohesion_tactic((hot, lone, big))}
+    assert tactics == {"same": ("increase_cohesion",), "lone": (), "big": ()}

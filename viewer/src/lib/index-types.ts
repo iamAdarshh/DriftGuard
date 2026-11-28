@@ -16,6 +16,8 @@ export type SnapshotSummary = {
   findings: number;
   /** older snapshots (SHAs) with a match file mapping their nodes onto this one */
   matches: string[];
+  /** older snapshots with an analyzer drift file (`drift-<sha>.json`) */
+  drifts: string[];
 };
 
 export type ResultsIndex = {

@@ -19,6 +19,7 @@ from driftguard.analyse.evidence import (
     validate_spans,
 )
 from driftguard.analyse.ranking import percentile_of
+from driftguard.model.graph import class_types
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -157,6 +158,7 @@ class DependencyCycleDetector:
             activity_pct[key] = percentile_of(activity[key], file_activity)
             exposure_pct[key] = percentile_of(exposure[key], module_exposure)
         refs_by_id = {ref.id: ref for ref in context.refs}
+        kinds = {node_id: f.types[i].kind for node_id, f, i in class_types(context.files) if i >= 0}
         findings: list[schema.Finding] = []
         for component in components:
             key = "+".join(component)
@@ -192,7 +194,17 @@ class DependencyCycleDetector:
             commits = tuple(
                 sorted({sha for path in files for sha in commits_by_path.get(path, set())})
             )
-            first = witnesses[0][1]
+            first_edge, first = witnesses[0]
+            targets = {
+                ref.target
+                for ref_id in first_edge.reference_ids
+                if (ref := refs_by_id.get(ref_id)) is not None
+                and ref.file == first.file
+                and ref.line == first.start_line
+            }
+            # PLAN 4.3: dependency inversion only when the witness points at one
+            # concrete class (an interface is already the abstraction).
+            concrete = len(targets) == 1 and kinds.get(next(iter(targets)) or "") == "class"
             title = f"Dependency cycle between {len(component)} modules"
             if type_only_hops:
                 title += f" ({type_only_hops} type-only hops)"
@@ -228,7 +240,11 @@ class DependencyCycleDetector:
                         percentile=activity_pct[key],
                     ),
                 ),
-                tactics=("restrict_dependencies",),
+                tactics=(
+                    ("restrict_dependencies", "abstract_common_services")
+                    if concrete
+                    else ("restrict_dependencies",)
+                ),
                 activity_percentile=activity_pct[key],
                 exposure_percentile=exposure_pct[key],
                 first_inspection=(
