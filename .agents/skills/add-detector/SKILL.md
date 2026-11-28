@@ -12,7 +12,8 @@ description: Step-by-step procedure for adding or changing a DriftGuard detector
    - the facts it emits (named metrics) and the evidence it attaches (node ids + file + line range + pinned SHA)
 2. **Fixture first:** use the `fixture-writer` agent to create `fixtures/<type>/` with `expected.json`, plus a negative twin if false positives are likely.
 3. **Implement** `analyzer/driftguard/analyse/detectors/<type>.py`:
-   - implement the `Detector` protocol; read only resolved references (never ambiguous or unresolved ones)
+   - implement the `Detector` protocol, `detect(context: AnalysisContext) -> tuple[Finding, ...]`; read only resolved references (never ambiguous or unresolved ones)
+   - write a `validate_<type>_finding` evidence check and publish each finding through `analyse.evidence.publish(check, ...)`, so a finding without valid evidence is left out
    - thresholds are repo-relative percentiles from config, no magic numbers
    - sort findings by id before returning; evidence sorted by (file, start_line)
 4. **Register** it in `analyse/registry.py`.

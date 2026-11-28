@@ -1,0 +1,651 @@
+{
+  "ai_ledger": [],
+  "edges": [
+    {
+      "dst": "class:acme.b.B",
+      "id": "class:acme.a.A->class:acme.b.B",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "class",
+      "references": 2,
+      "source_files": 1,
+      "src": "class:acme.a.A",
+      "type_only": false
+    },
+    {
+      "dst": "class:acme.a.A",
+      "id": "class:acme.b.B->class:acme.a.A",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "class",
+      "references": 2,
+      "source_files": 1,
+      "src": "class:acme.b.B",
+      "type_only": false
+    },
+    {
+      "dst": "class:acme.c.C",
+      "id": "class:acme.b.B->class:acme.c.C",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "class",
+      "references": 2,
+      "source_files": 1,
+      "src": "class:acme.b.B",
+      "type_only": false
+    },
+    {
+      "dst": "class:acme.a.A",
+      "id": "class:acme.d.D->class:acme.a.A",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "class",
+      "references": 2,
+      "source_files": 1,
+      "src": "class:acme.d.D",
+      "type_only": false
+    },
+    {
+      "dst": "module:b",
+      "id": "module:a->module:b",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "module",
+      "references": 2,
+      "source_files": 1,
+      "src": "module:a",
+      "type_only": false
+    },
+    {
+      "dst": "module:a",
+      "id": "module:b->module:a",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "module",
+      "references": 2,
+      "source_files": 1,
+      "src": "module:b",
+      "type_only": false
+    },
+    {
+      "dst": "module:c",
+      "id": "module:b->module:c",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "module",
+      "references": 2,
+      "source_files": 1,
+      "src": "module:b",
+      "type_only": false
+    },
+    {
+      "dst": "module:a",
+      "id": "module:d->module:a",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "module",
+      "references": 2,
+      "source_files": 1,
+      "src": "module:d",
+      "type_only": false
+    },
+    {
+      "dst": "package:acme.b",
+      "id": "package:acme.a->package:acme.b",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "package",
+      "references": 2,
+      "source_files": 1,
+      "src": "package:acme.a",
+      "type_only": false
+    },
+    {
+      "dst": "package:acme.a",
+      "id": "package:acme.b->package:acme.a",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "package",
+      "references": 2,
+      "source_files": 1,
+      "src": "package:acme.b",
+      "type_only": false
+    },
+    {
+      "dst": "package:acme.c",
+      "id": "package:acme.b->package:acme.c",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "package",
+      "references": 2,
+      "source_files": 1,
+      "src": "package:acme.b",
+      "type_only": false
+    },
+    {
+      "dst": "package:acme.a",
+      "id": "package:acme.d->package:acme.a",
+      "kinds": [
+        "import",
+        "type_ref"
+      ],
+      "level": "package",
+      "references": 2,
+      "source_files": 1,
+      "src": "package:acme.d",
+      "type_only": false
+    }
+  ],
+  "findings": [
+    {
+      "activity_percentile": 0.75,
+      "commits": [
+        "9cc643247410747388460df2bb2ef5850f4e8228",
+        "d1beff80e213927028166bf15bc76ffcdea32dbd"
+      ],
+      "dimension": "structure",
+      "evidence": [
+        {
+          "end_line": 3,
+          "file": "a/src/main/java/acme/a/A.java",
+          "start_line": 3
+        },
+        {
+          "end_line": 3,
+          "file": "b/src/main/java/acme/b/B.java",
+          "start_line": 3
+        }
+      ],
+      "exposure_percentile": 0.5,
+      "facts": [
+        {
+          "name": "module_count",
+          "percentile": null,
+          "unit": "modules",
+          "value": 2.0
+        },
+        {
+          "name": "outside_modules",
+          "percentile": 0.5,
+          "unit": "modules",
+          "value": 1.0
+        },
+        {
+          "name": "type_only_hops",
+          "percentile": null,
+          "unit": "module edges",
+          "value": 0.0
+        },
+        {
+          "name": "witness_file_commits",
+          "percentile": 0.75,
+          "unit": "commits",
+          "value": 2.0
+        }
+      ],
+      "first_inspection": "Inspect the module:b to module:a reference at b/src/main/java/acme/b/B.java:3.",
+      "group": "group:all",
+      "id": "cycle:module:a+module:b",
+      "judgement": null,
+      "label": "structural_observation",
+      "level": "module",
+      "nodes": [
+        "module:a",
+        "module:b"
+      ],
+      "reference_ids": [
+        "r-869c544efdf3",
+        "r-f0595b063694"
+      ],
+      "rule_id": null,
+      "score": 0.625,
+      "tactics": [
+        "restrict_dependencies",
+        "abstract_common_services"
+      ],
+      "title": "Dependency cycle between 2 modules",
+      "type": "dependency_cycle"
+    }
+  ],
+  "generated_at": "2026-11-28T13:43:37+00:00",
+  "groups": [
+    {
+      "collapsed": false,
+      "id": "group:all",
+      "modules": [
+        "module:a",
+        "module:b",
+        "module:c",
+        "module:d"
+      ],
+      "name": "all"
+    }
+  ],
+  "meta": {
+    "branch_rules": {
+      "java": "java-1",
+      "typescript": "typescript-1"
+    },
+    "committed_at": "2025-06-10T12:00:00Z",
+    "coverage": [
+      {
+        "coverage": {
+          "ambiguous": 0,
+          "external": 0,
+          "parse_error": 0,
+          "ratio": 1.0,
+          "resolved": 8,
+          "unresolved": 0
+        },
+        "language": "java",
+        "target": 0.95
+      }
+    ],
+    "excludes": [
+      "**/*.min.js",
+      "**/*.spec.ts",
+      "**/*.spec.tsx",
+      "**/*.spec.vue",
+      "**/*.test.ts",
+      "**/*.test.tsx",
+      "**/__fixtures__/**",
+      "**/__mocks__/**",
+      "**/__tests__/**",
+      "**/e2e/**",
+      "**/fixtures/**",
+      "**/generated-sources/**",
+      "**/generated/**",
+      "**/node_modules/**",
+      "**/resources/templates/**",
+      "**/src/test/**",
+      "**/test/**",
+      "**/tests/**",
+      "**/testsuite/**",
+      "**/vendor/**"
+    ],
+    "history": {
+      "commits": 2,
+      "excluded_bot": 0,
+      "excluded_bulk": 0,
+      "since": "2024-06-10"
+    },
+    "languages": [
+      {
+        "files": 4,
+        "language": "java",
+        "lines": 20
+      }
+    ],
+    "parser_fingerprint": "rev=6;java=java-1;typescript=typescript-1;driftguard=0.1.0;tree-sitter=0.27.0;tree-sitter-java=0.23.5;tree-sitter-typescript=0.23.2",
+    "repo": "acme-drift",
+    "sha": "9cc643247410747388460df2bb2ef5850f4e8228",
+    "snapshot": "head",
+    "timings": {
+      "lines_per_second": 255.897232,
+      "stages": {
+        "analyse": 0.00022,
+        "emit": 0.001003,
+        "git": 0.075185,
+        "model": 0.000264,
+        "parse": 0.001411,
+        "resolve": 0.000074
+      },
+      "total": 0.078156
+    },
+    "tool_version": "0.1.0+roles-1+layered-2",
+    "url": "https://example.invalid/acme-drift"
+  },
+  "nodes": [
+    {
+      "collapsed": false,
+      "coverage": null,
+      "id": "class:acme.a.A",
+      "language": "java",
+      "level": "class",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 1,
+        "files": 1,
+        "lines": 5,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "A",
+      "parent": "package:acme.a",
+      "path": "a/src/main/java/acme/a/A.java",
+      "position": null,
+      "role": "other"
+    },
+    {
+      "collapsed": false,
+      "coverage": null,
+      "id": "class:acme.b.B",
+      "language": "java",
+      "level": "class",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 2,
+        "files": 1,
+        "lines": 7,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "B",
+      "parent": "package:acme.b",
+      "path": "b/src/main/java/acme/b/B.java",
+      "position": null,
+      "role": "other"
+    },
+    {
+      "collapsed": false,
+      "coverage": null,
+      "id": "class:acme.c.C",
+      "language": "java",
+      "level": "class",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 2,
+        "files": 1,
+        "lines": 3,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "C",
+      "parent": "package:acme.c",
+      "path": "c/src/main/java/acme/c/C.java",
+      "position": null,
+      "role": "other"
+    },
+    {
+      "collapsed": false,
+      "coverage": null,
+      "id": "class:acme.d.D",
+      "language": "java",
+      "level": "class",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 1,
+        "files": 1,
+        "lines": 5,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "D",
+      "parent": "package:acme.d",
+      "path": "d/src/main/java/acme/d/D.java",
+      "position": null,
+      "role": "other"
+    },
+    {
+      "collapsed": false,
+      "coverage": {
+        "ambiguous": 0,
+        "external": 0,
+        "parse_error": 0,
+        "ratio": 1.0,
+        "resolved": 8,
+        "unresolved": 0
+      },
+      "id": "group:all",
+      "language": "java",
+      "level": "group",
+      "metrics": {
+        "authors": 1,
+        "classes": 4,
+        "commits": 2,
+        "files": 4,
+        "lines": 20,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "all",
+      "parent": null,
+      "path": "",
+      "position": {
+        "x": 120.0,
+        "y": 240.0
+      },
+      "role": null
+    },
+    {
+      "collapsed": false,
+      "coverage": {
+        "ambiguous": 0,
+        "external": 0,
+        "parse_error": 0,
+        "ratio": 1.0,
+        "resolved": 2,
+        "unresolved": 0
+      },
+      "id": "module:a",
+      "language": "java",
+      "level": "module",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 1,
+        "files": 1,
+        "lines": 5,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "a",
+      "parent": "group:all",
+      "path": "a",
+      "position": {
+        "x": 120.0,
+        "y": 180.0
+      },
+      "role": null
+    },
+    {
+      "collapsed": false,
+      "coverage": {
+        "ambiguous": 0,
+        "external": 0,
+        "parse_error": 0,
+        "ratio": 1.0,
+        "resolved": 4,
+        "unresolved": 0
+      },
+      "id": "module:b",
+      "language": "java",
+      "level": "module",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 2,
+        "files": 1,
+        "lines": 7,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "b",
+      "parent": "group:all",
+      "path": "b",
+      "position": {
+        "x": 120.0,
+        "y": 300.0
+      },
+      "role": null
+    },
+    {
+      "collapsed": false,
+      "coverage": {
+        "ambiguous": 0,
+        "external": 0,
+        "parse_error": 0,
+        "ratio": null,
+        "resolved": 0,
+        "unresolved": 0
+      },
+      "id": "module:c",
+      "language": "java",
+      "level": "module",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 2,
+        "files": 1,
+        "lines": 3,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "c",
+      "parent": "group:all",
+      "path": "c",
+      "position": {
+        "x": 120.0,
+        "y": 420.0
+      },
+      "role": null
+    },
+    {
+      "collapsed": false,
+      "coverage": {
+        "ambiguous": 0,
+        "external": 0,
+        "parse_error": 0,
+        "ratio": 1.0,
+        "resolved": 2,
+        "unresolved": 0
+      },
+      "id": "module:d",
+      "language": "java",
+      "level": "module",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 1,
+        "files": 1,
+        "lines": 5,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "d",
+      "parent": "group:all",
+      "path": "d",
+      "position": {
+        "x": 120.0,
+        "y": 60.0
+      },
+      "role": null
+    },
+    {
+      "collapsed": false,
+      "coverage": null,
+      "id": "package:acme.a",
+      "language": "java",
+      "level": "package",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 1,
+        "files": 1,
+        "lines": 5,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "acme.a",
+      "parent": "module:a",
+      "path": "a/src/main/java/acme/a",
+      "position": null,
+      "role": null
+    },
+    {
+      "collapsed": false,
+      "coverage": null,
+      "id": "package:acme.b",
+      "language": "java",
+      "level": "package",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 2,
+        "files": 1,
+        "lines": 7,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "acme.b",
+      "parent": "module:b",
+      "path": "b/src/main/java/acme/b",
+      "position": null,
+      "role": null
+    },
+    {
+      "collapsed": false,
+      "coverage": null,
+      "id": "package:acme.c",
+      "language": "java",
+      "level": "package",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 2,
+        "files": 1,
+        "lines": 3,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "acme.c",
+      "parent": "module:c",
+      "path": "c/src/main/java/acme/c",
+      "position": null,
+      "role": null
+    },
+    {
+      "collapsed": false,
+      "coverage": null,
+      "id": "package:acme.d",
+      "language": "java",
+      "level": "package",
+      "metrics": {
+        "authors": 1,
+        "classes": 1,
+        "commits": 1,
+        "files": 1,
+        "lines": 5,
+        "max_branches": 0,
+        "methods": 0
+      },
+      "name": "acme.d",
+      "parent": "module:d",
+      "path": "d/src/main/java/acme/d",
+      "position": null,
+      "role": null
+    }
+  ],
+  "ranking": [
+    "cycle:module:a+module:b"
+  ],
+  "references_file": "references.json",
+  "schema_version": "1.0.0",
+  "summary": null
+}

@@ -1,8 +1,10 @@
 """Provenance checks for a use that breaches a documented project rule."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
+
+import orjson
 
 from driftguard import schema
 from driftguard.analyse.evidence import (
@@ -188,6 +190,25 @@ _DOCUMENTS: dict[str, tuple[str, ...]] = {
     ),
     "n8n": ("AGENTS.md",),
 }
+# Maintainers' own record of known violations (n8n `pnpm code-health`), at the
+# same snapshot. A finding in a listed file is "known, baselined by maintainers".
+BASELINES: dict[str, tuple[str, str]] = {
+    "n8n": (".code-health-baseline.json", "typeorm-persistence-boundary"),
+}
+
+
+def baselined_files(repo_id: str, read: Callable[[str], bytes | None]) -> frozenset[str] | None:
+    """Files the maintainers' baseline lists for the repo's rule; None without one."""
+    spec = BASELINES.get(_FIXTURE_RULES.get(repo_id, repo_id))
+    blob = read(spec[0]) if spec is not None else None
+    if spec is None or blob is None:
+        return None
+    entries: dict[str, list[dict[str, object]]] = orjson.loads(blob).get("violations", {})
+    return frozenset(
+        path for path, items in entries.items() if any(x.get("rule") == spec[1] for x in items)
+    )
+
+
 _FIXTURE_RULES = {
     "fixture-artemis-entity-manager": "artemis",
     "fixture-n8n-typeorm-boundary": "n8n",
@@ -195,9 +216,22 @@ _FIXTURE_RULES = {
 
 
 def _documented_rule(context: AnalysisContext, repo_id: str) -> RuleSpec | None:
+    sha = context.graph.snapshot.sha
+    return documented_rule(repo_id, lambda path: context.read_blob(sha, path))
+
+
+def documented_rule(repo_id: str, read: Callable[[str], bytes | None]) -> RuleSpec | None:
+    """The repo's rule, pointing at the line that documents it, or None if no
+    document in the tree states it (then the rule is not checked at all).
+
+    `repo_id` is a corpus id or a rule fixture id; `read(path)` reads one snapshot.
+    """
+    repo_id = _FIXTURE_RULES.get(repo_id, repo_id)
+    if repo_id not in _RULES:
+        return None
     template = _RULES[repo_id]
     for path in _DOCUMENTS[repo_id]:
-        blob = context.read_blob(context.graph.snapshot.sha, path)
+        blob = read(path)
         if blob is None:
             continue
         for line, raw in enumerate(blob.decode("utf-8", "replace").splitlines(), 1):
@@ -300,6 +334,8 @@ class ProjectRuleDetector:
                 continue
             uses.setdefault((ref.source, ref.file, ref.line), []).append(ref)
 
+        sha = context.graph.snapshot.sha
+        known = baselined_files(context.repo.id, lambda path: context.read_blob(sha, path))
         # Every forbidden reference on one source line is one use and one card.
         supported_rule = replace(rule, status=("resolved", "external"))
         findings: list[schema.Finding] = []
@@ -310,13 +346,23 @@ class ProjectRuleDetector:
                 continue
             names = [ref.target_text for ref in refs]
             shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+            facts = [schema.Fact(name="forbidden_uses", value=len(refs), unit="references")]
+            title = f"{node.name} uses {shown} across the documented boundary"
+            if known is not None:
+                facts.append(
+                    schema.Fact(
+                        name="in_maintainer_baseline", value=int(path in known), unit="file"
+                    )
+                )
+                if path in known:
+                    title += " (known, baselined by maintainers)"
             finding = schema.Finding(
                 id=f"rule:{rule.id}:{refs[0].id}",
                 type="project_rule",
                 label="project_rule_violated",
                 dimension="structure",
                 level="class",
-                title=f"{node.name} uses {shown} across the documented boundary",
+                title=title,
                 rule_id=rule.id,
                 group=group,
                 nodes=(node.id,),
@@ -334,7 +380,7 @@ class ProjectRuleDetector:
                     )
                 ),
                 reference_ids=tuple(ref.id for ref in refs),
-                facts=(schema.Fact(name="forbidden_uses", value=len(refs), unit="references"),),
+                facts=tuple(facts),
                 tactics=("use_an_intermediary",),
                 first_inspection=(
                     f"Inspect {path}:{line} against the rule at "

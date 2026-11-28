@@ -20,6 +20,7 @@ from driftguard.pipeline import (
     analyze_directory,
     compare,
     write,
+    write_drift,
     write_match,
 )
 
@@ -88,9 +89,10 @@ def compare_command(
     out: Annotated[Path, typer.Option(help="Results directory.")] = RESULTS,
     corpus: CorpusOpt = CORPUS,
 ) -> None:
-    """D6 bonus: analyse pre_ai and head alike and match their nodes (renames followed).
+    """D6 bonus: analyse pre_ai and head alike, match their nodes (renames followed)
+    and classify the drift.
 
-    Writes both result folders and results/<repo>/<head>/match-<pre_ai>.json.
+    Writes both result folders and results/<repo>/<head>/{match,drift}-<pre_ai>.json.
     """
     result = compare(_repo(corpus, repo_id), workers=workers)
     for run in (result.pre_ai, result.head):
@@ -108,6 +110,12 @@ def compare_command(
     for c in result.head.analysis.meta.coverage:  # D6: disclose coverage changes
         typer.echo(f"  coverage {c.language}: {before.get(c.language)} -> {c.coverage.ratio}")
     typer.echo(f"  wrote {write_match(result, out)}")
+    for v in result.drift.verdicts:  # D6.3
+        rates = ", ".join(
+            f"{m.name} {m.before:g} -> {m.after:g} ({m.unit}) {m.trend}" for m in v.measures
+        )
+        typer.echo(f"  drift {v.dimension}: {v.verdict} ({rates})")
+    typer.echo(f"  wrote {write_drift(result, out)}")
 
 
 @app.command("corpus-run")

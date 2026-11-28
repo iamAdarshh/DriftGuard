@@ -4,6 +4,7 @@
  *   GET /data/index.json                     every analysed repo and snapshot, summarised
  *   GET /data/<repo>/<sha>/analysis.json     the file itself, streamed from results/
  *   GET /data/<repo>/<sha>/match-<old>.json  how the nodes of an older snapshot map onto this one
+ *   GET /data/<repo>/<sha>/drift-<old>.json  the analyzer's classified drift since that snapshot
  *   GET /data/<repo>/<sha>/source?path=&from=&to=   a few lines of a file at that commit
  *       (from the clone in .cache/repos/<repo>, or fixtures/<repo>/ for fixtures)
  *
@@ -31,6 +32,7 @@ type Entry = { mtimeMs: number; summary: SnapshotSummary };
 const FILES = new Set(["analysis.json", "references.json"]);
 const SAFE = /^[A-Za-z0-9._-]+$/;
 const MATCH = /^match-([0-9a-f]{40})\.json$/;
+const DRIFT = /^drift-([0-9a-f]{40})\.json$/;
 
 const CONTEXT = 4; // lines shown around the cited span
 const MAX_LINES = 80;
@@ -77,10 +79,14 @@ export function resultsPlugin(resultsDir: string, repoRoot: string): Plugin {
   const cache = new Map<string, Entry>();
 
   const summarise = (file: string): SnapshotSummary => {
-    const matches = readdirSync(path.dirname(file))
-      .map((f) => MATCH.exec(f)?.[1])
-      .filter((sha): sha is string => sha !== undefined)
-      .sort();
+    const siblings = readdirSync(path.dirname(file));
+    const older = (pattern: RegExp) =>
+      siblings
+        .map((f) => pattern.exec(f)?.[1])
+        .filter((sha): sha is string => sha !== undefined)
+        .sort();
+    const matches = older(MATCH);
+    const drifts = older(DRIFT);
     const a = JSON.parse(readFileSync(file, "utf8"));
     const lines = new Map<string, number>();
     let modules = 0;
@@ -122,6 +128,7 @@ export function resultsPlugin(resultsDir: string, repoRoot: string): Plugin {
       edges: a.edges.length,
       findings: a.findings.length,
       matches,
+      drifts,
     };
   };
 
@@ -221,7 +228,7 @@ export function resultsPlugin(resultsDir: string, repoRoot: string): Plugin {
       parts.length === 3 &&
       SAFE.test(parts[0]) &&
       SAFE.test(parts[1]) &&
-      (FILES.has(parts[2]) || MATCH.test(parts[2]))
+      (FILES.has(parts[2]) || MATCH.test(parts[2]) || DRIFT.test(parts[2]))
     ) {
       const file = path.join(root, ...parts);
       try {
