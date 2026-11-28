@@ -16,6 +16,7 @@ const tokens = {
           "--graph-selection": "#b8a6ef",
           "--graph-issue": "#f4925f",
           "--graph-surface": "#131621",
+          "--graph-node-muted": "#3f434c",
           "--graph-drift-added": "#8ac4f8",
           "--graph-drift-erosion": "#ef9fbb",
           "--graph-drift-healthy": "#8ac4f8",
@@ -128,4 +129,47 @@ it("issue hue overrides node-selection dimming while retaining continuous widths
   } finally {
     cy.destroy();
   }
+});
+
+it("fades unrelated nodes, including drift-marked ones, and draws the selected path above them", () => {
+  // A -> B crosses an unrelated node C. C also has a drift mark; that mark must
+  // not keep it opaque or cover the selected edge. Selecting an edge follows B.
+  const cy = cytoscape({
+    headless: true, styleEnabled: true, layout: { name: "preset" }, style: graphStyle(tokens),
+    elements: [
+      { data: { id: "a", label: "A" }, position: { x: 0, y: 0 }, classes: "directory" },
+      { data: { id: "b", label: "B" }, position: { x: 400, y: 0 }, classes: "directory" },
+      { data: { id: "c", label: "C" }, position: { x: 200, y: 0 }, classes: "directory" },
+      { data: { id: "d", label: "D" }, position: { x: 600, y: 0 }, classes: "directory" },
+      { data: { id: "a-b", source: "a", target: "b", strength: 1 } },
+      { data: { id: "b-d", source: "b", target: "d", strength: 0.5 } },
+    ],
+  });
+  const diff: MapDiff = { edges: new Map(), groups: new Map([["c", "erosion"]]) };
+  const positions = cy.nodes().map((node) => ({ ...node.position() }));
+  const widths = cy.edges().map((edge) => edge.numericStyle("width"));
+  try {
+    for (const selected of ["a", "a-b"]) {
+      highlightConnections(cy, selected);
+      highlightDrift(cy, diff);
+      const crossing = cy.$id("a-b"), unrelated = cy.$id("c");
+      expect(unrelated.numericStyle("opacity")).toBe(0.15);
+      expect(unrelated.style("background-color")).toBe("rgb(63,67,76)");
+      expect(crossing.numericStyle("opacity")).toBe(1);
+      expect(crossing.style("z-index-compare")).toBe("manual");
+      expect(unrelated.style("z-index-compare")).toBe("manual");
+      expect(crossing.numericStyle("z-index")).toBeGreaterThan(unrelated.numericStyle("z-index"));
+      expect(crossing.numericStyle("z-index")).toBeGreaterThan(cy.$id("b").numericStyle("z-index"));
+      expect(cy.$id("a").numericStyle("opacity")).toBe(1);
+      expect(cy.$id("b").numericStyle("opacity")).toBe(1);
+    }
+    highlightIssue(cy, new Set(["b-d"]));
+    expect(cy.$id("b-d").numericStyle("z-index")).toBeGreaterThan(cy.$id("c").numericStyle("z-index"));
+    highlightIssue(cy, new Set());
+    highlightConnections(cy, null);
+    expect(cy.$id("c").numericStyle("opacity")).toBe(1);
+    expect(cy.$id("c").style("background-color")).toBe("rgb(32,36,54)");
+    expect(cy.edges().map((edge) => edge.numericStyle("width"))).toEqual(widths);
+    expect(cy.nodes().map((node) => node.position())).toEqual(positions);
+  } finally { cy.destroy(); }
 });

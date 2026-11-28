@@ -4,6 +4,10 @@ export const graphStyle = (
   tokens: CSSStyleDeclaration,
 ): cytoscape.StylesheetStyle[] => [
   {
+    selector: "node, edge",
+    style: { "z-index-compare": "manual" },
+  },
+  {
     selector: "node",
     style: {
       shape: "round-rectangle",
@@ -21,6 +25,7 @@ export const graphStyle = (
       "text-halign": "center",
       "text-wrap": "wrap",
       "overlay-opacity": 0,
+      "z-index": 20,
     },
   },
   {
@@ -50,6 +55,7 @@ export const graphStyle = (
       "source-arrow-shape": "none",
       opacity: 1,
       "overlay-padding": 8,
+      "z-index": 0,
     },
   },
   {
@@ -57,20 +63,26 @@ export const graphStyle = (
     style: { visibility: "hidden" },
   },
   {
-    selector: ".connection-dimmed",
-    style: { opacity: 0.15 },
+    selector: "node.connection-focused",
+    style: { "z-index": 30 },
+  },
+  {
+    selector: "edge.connection-focused",
+    style: { "z-index": 40 },
   },
   {
     selector: "node.connection-selected",
     style: {
       "border-color": tokens.getPropertyValue("--graph-selection").trim(),
       "border-width": 3,
+      "z-index": 100,
     },
   },
   {
     selector: "edge.connection-selected",
     style: {
       visibility: "visible",
+      "z-index": 45,
       "underlay-color": tokens.getPropertyValue("--graph-selection").trim(),
       "underlay-opacity": 0.3,
       "underlay-padding": 4,
@@ -105,6 +117,18 @@ export const graphStyle = (
     },
   },
   {
+    selector: ".connection-dimmed",
+    style: { opacity: 0.15 },
+  },
+  {
+    selector: "node.connection-dimmed:not(.issue-node)",
+    style: {
+      "background-color": tokens.getPropertyValue("--graph-node-muted").trim(),
+      "border-color": tokens.getPropertyValue("--graph-node-muted").trim(),
+      "z-index": 5,
+    },
+  },
+  {
     selector: "edge.issue-highlighted",
     style: {
       "line-color": tokens.getPropertyValue("--graph-issue").trim(),
@@ -114,6 +138,7 @@ export const graphStyle = (
       "line-style": "dashed",
       "underlay-color": tokens.getPropertyValue("--graph-issue").trim(),
       color: tokens.getPropertyValue("--graph-issue").trim(),
+      "z-index": 90,
     },
   },
   {
@@ -122,6 +147,7 @@ export const graphStyle = (
       "border-color": tokens.getPropertyValue("--graph-issue").trim(),
       "border-width": 2.5,
       opacity: 1,
+      "z-index": 80,
     },
   },
 ];

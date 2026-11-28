@@ -84,6 +84,7 @@
     --graph-selection: #b8a6ef;
     --graph-issue: #f4925f;
     --graph-surface: #131621;
+    --graph-node-muted: #3f434c;
     --graph-drift-added: #8ac4f8;
     --graph-drift-erosion: #ef9fbb;
     --graph-drift-healthy: #8ac4f8;
