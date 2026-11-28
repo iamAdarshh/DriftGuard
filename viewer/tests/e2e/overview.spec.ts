@@ -7,7 +7,7 @@ test.describe("repo overview", () => {
     await expect(page).toHaveURL(/\/dependency-cycle$/);
     await expect(page.getByRole("heading", { level: 1, name: "dependency-cycle" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Key facts" })).toContainText("Resolver coverage");
-    await expect(page.getByText("No findings in this analysis")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Ranked findings" }).getByRole("link")).toHaveCount(1);
     if (info.project.name === "phone") {
       // DESIGN.md §8: on phones the map is replaced by its list
       await expect(page.getByRole("table")).toBeVisible();

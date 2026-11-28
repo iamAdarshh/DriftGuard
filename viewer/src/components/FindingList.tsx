@@ -1,13 +1,9 @@
 import { Activity, Box, ClipboardCheck, Inbox, RefreshCw } from "lucide-react";
+import { Link } from "react-router";
+import { factName, factText, findingUrl, LABELS } from "../lib/findings";
 import type { Analysis, Finding } from "../types/analysis";
 
 /* "Fix first": the ranked findings (at most 5), facts first (finding-copy skill). */
-
-const LABELS: Record<Finding["label"], string> = {
-  project_rule_violated: "Project rule violated",
-  structural_observation: "Structural observation",
-  maintenance_hypothesis: "Maintenance hypothesis",
-};
 
 const ICONS: Record<Finding["type"], typeof Activity> = {
   dependency_cycle: RefreshCw,
@@ -53,14 +49,16 @@ export function FindingList({ analysis }: { analysis: Analysis }) {
               {i + 1}
             </span>
             <div className="grid gap-1">
-              <p className="font-semibold">{f.title}</p>
+              <Link
+                to={findingUrl(analysis.meta.repo, f.id)}
+                className="font-semibold"
+              >
+                {f.title}
+              </Link>
               <p className="text-xs text-text-2">
                 {f.facts
                   .slice(0, 2)
-                  .map(
-                    (x) =>
-                      `${x.value.toLocaleString("en-US")} ${x.unit} ${x.name}`,
-                  )
+                  .map((x) => `${factText(x)} ${factName(x.name)}`)
                   .join("; ")}
               </p>
               <span className="inline-flex h-5.5 items-center gap-1 justify-self-start rounded border border-border px-2 text-xs text-text-2">

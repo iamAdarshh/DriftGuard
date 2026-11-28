@@ -106,5 +106,31 @@ export const useAnalysis = (repo: string, sha: string | null) =>
 
 export const matchUrl = (repo: string, sha: string, oldSha: string) =>
   `/data/${encodeURIComponent(repo)}/${encodeURIComponent(sha)}/match-${encodeURIComponent(oldSha)}.json`;
-export const useMatch = (repo: string, sha: string | null, oldSha: string | null) =>
-  useResource<SnapshotMatch>(sha === null || oldSha === null ? null : matchUrl(repo, sha, oldSha));
+export const useMatch = (
+  repo: string,
+  sha: string | null,
+  oldSha: string | null,
+) =>
+  useResource<SnapshotMatch>(
+    sha === null || oldSha === null ? null : matchUrl(repo, sha, oldSha),
+  );
+
+export type SourceExcerpt = { start: number; total: number; lines: string[] };
+export const sourceUrl = (
+  repo: string,
+  sha: string,
+  file: string,
+  from: number,
+  to: number,
+) =>
+  `/data/${encodeURIComponent(repo)}/${encodeURIComponent(sha)}/source?path=${encodeURIComponent(file)}&from=${from}&to=${to}`;
+export const useSource = (
+  repo: string,
+  sha: string,
+  file: string | null,
+  from: number,
+  to: number,
+) =>
+  useResource<SourceExcerpt>(
+    file === null ? null : sourceUrl(repo, sha, file, from, to),
+  );

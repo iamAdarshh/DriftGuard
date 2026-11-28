@@ -107,7 +107,7 @@
     }
   ],
   "findings": [],
-  "generated_at": "2026-11-28T09:12:38+00:00",
+  "generated_at": "2026-11-28T10:58:41+00:00",
   "groups": [
     {
       "collapsed": false,
@@ -194,19 +194,19 @@
     "sha": "13bf8f43f69a6b72c2594b3573ba92541ce83c86",
     "snapshot": "head",
     "timings": {
-      "lines_per_second": 2552.105516,
+      "lines_per_second": 3022.797164,
       "stages": {
-        "analyse": 3e-6,
-        "emit": 0.00098,
-        "git": 0.002438,
-        "model": 0.000163,
-        "parse": 0.00108,
-        "resolve": 0.000039
+        "analyse": 2e-6,
+        "emit": 0.000991,
+        "git": 0.001669,
+        "model": 0.000159,
+        "parse": 0.001109,
+        "resolve": 0.00004
       },
-      "total": 0.004702
+      "total": 0.00397
     },
     "tool_version": "0.1.0+roles-1+layered-2",
-    "url": "file:///Users/adarshchoudhary/Documents/Personal/HackaTUM%202026/driftguard-starter/fixtures/clean-chain"
+    "url": "fixtures/clean-chain"
   },
   "nodes": [
     {

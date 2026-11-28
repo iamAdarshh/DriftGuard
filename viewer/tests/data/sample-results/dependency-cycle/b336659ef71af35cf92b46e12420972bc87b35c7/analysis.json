@@ -158,8 +158,69 @@
       "type_only": false
     }
   ],
-  "findings": [],
-  "generated_at": "2026-11-28T09:12:38+00:00",
+  "findings": [
+    {
+      "activity_percentile": null,
+      "commits": [],
+      "dimension": "structure",
+      "evidence": [
+        {
+          "end_line": 3,
+          "file": "catalog/src/main/java/dev/driftguard/fixture/catalog/CatalogRepository.java",
+          "start_line": 3
+        },
+        {
+          "end_line": 3,
+          "file": "checkout/src/main/java/dev/driftguard/fixture/checkout/CheckoutController.java",
+          "start_line": 3
+        },
+        {
+          "end_line": 3,
+          "file": "pricing/src/main/java/dev/driftguard/fixture/pricing/PricingService.java",
+          "start_line": 3
+        }
+      ],
+      "exposure_percentile": null,
+      "facts": [
+        {
+          "name": "modules_in_cycle",
+          "percentile": null,
+          "unit": "modules",
+          "value": 3.0
+        },
+        {
+          "name": "witness_files",
+          "percentile": null,
+          "unit": "files",
+          "value": 3.0
+        }
+      ],
+      "first_inspection": "Inspect PricingService.java line 3: its import of CatalogRepository closes the loop back to catalog.",
+      "group": "group:catalog",
+      "id": "cycle:module:catalog+module:checkout+module:pricing",
+      "judgement": null,
+      "label": "structural_observation",
+      "level": "module",
+      "nodes": [
+        "module:catalog",
+        "module:checkout",
+        "module:pricing"
+      ],
+      "reference_ids": [
+        "r-228bbc931ee9",
+        "r-261c836e45ae",
+        "r-fbac15527c62"
+      ],
+      "rule_id": null,
+      "score": null,
+      "tactics": [
+        "restrict_dependencies"
+      ],
+      "title": "Dependency cycle between 3 modules: catalog → checkout → pricing",
+      "type": "dependency_cycle"
+    }
+  ],
+  "generated_at": "2026-11-28T10:58:41+00:00",
   "groups": [
     {
       "collapsed": false,
@@ -246,19 +307,19 @@
     "sha": "b336659ef71af35cf92b46e12420972bc87b35c7",
     "snapshot": "head",
     "timings": {
-      "lines_per_second": 533.447136,
+      "lines_per_second": 1403.782372,
       "stages": {
-        "analyse": 3e-6,
-        "emit": 0.001672,
-        "git": 0.020382,
-        "model": 0.000284,
-        "parse": 0.005703,
-        "resolve": 0.000075
+        "analyse": 2e-6,
+        "emit": 0.001316,
+        "git": 0.002319,
+        "model": 0.000255,
+        "parse": 0.006734,
+        "resolve": 0.00006
       },
-      "total": 0.028119
+      "total": 0.010685
     },
     "tool_version": "0.1.0+roles-1+layered-2",
-    "url": "file:///Users/adarshchoudhary/Documents/Personal/HackaTUM%202026/driftguard-starter/fixtures/dependency-cycle"
+    "url": "fixtures/dependency-cycle"
   },
   "nodes": [
     {
@@ -574,7 +635,9 @@
       "role": null
     }
   ],
-  "ranking": [],
+  "ranking": [
+    "cycle:module:catalog+module:checkout+module:pricing"
+  ],
   "references_file": "references.json",
   "schema_version": "1.0.0",
   "summary": null
