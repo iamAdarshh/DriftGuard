@@ -111,3 +111,18 @@ def test_ensure_clone_and_pinned_commits(scripted: Scripted, tmp_path: Path) -> 
     assert again == dest
     with pytest.raises(GitError, match="pinned commits not in"):
         ensure_clone(url, dest, shallow_since=date(2024, 1, 1), need=["0" * 40])
+
+
+@pytest.mark.parametrize(
+    ("path", "kept"),
+    [
+        ("src/main/java/de/tum/programming/domain/build/BuildStatus.java", True),
+        ("packages/core/src/build/plan.ts", True),
+        ("packages/cli/dist/index.ts", False),
+        ("build/generated/src/main/java/A.java", False),
+        ("services/target/classes/A.java", False),
+        ("out/a.ts", False),
+    ],
+)
+def test_build_output_dirs_only_before_src(path: str, kept: bool) -> None:
+    assert PathFilter()(path) is kept

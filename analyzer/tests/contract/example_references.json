@@ -4,7 +4,7 @@
   "sha": "f291cdda9895cc33986290e8dfcf38960c798327",
   "references": [
     {"id": "r-000000000001", "source": "class:org.keycloak.vault.FilesKeystoreVaultProviderFactory", "target": "class:org.keycloak.models.KeycloakSession", "target_text": "org.keycloak.models.KeycloakSession", "kind": "import", "status": "resolved", "evidence": {"file": "services/src/main/java/org/keycloak/vault/FilesKeystoreVaultProviderFactory.java", "start_line": 9, "end_line": 9}},
-    {"id": "r-000000000002", "source": "class:org.keycloak.vault.FilesKeystoreVaultProviderFactory", "target": "class:org.keycloak.models.KeycloakSession", "target_text": "KeycloakSession", "kind": "type_ref", "usage": "type_ref", "status": "resolved", "evidence": {"file": "services/src/main/java/org/keycloak/vault/FilesKeystoreVaultProviderFactory.java", "start_line": 26, "end_line": 26}}
+    {"id": "r-000000000002", "source": "class:org.keycloak.vault.FilesKeystoreVaultProviderFactory", "target": "class:org.keycloak.models.KeycloakSession", "target_text": "KeycloakSession", "kind": "type_ref", "usage": "type_ref", "status": "resolved", "evidence": {"file": "services/src/main/java/org/keycloak/vault/FilesKeystoreVaultProviderFactory.java", "start_line": 25, "end_line": 25}}
   ],
   "edge_references": {
     "class:org.keycloak.vault.FilesKeystoreVaultProviderFactory->class:org.keycloak.models.KeycloakSession": ["r-000000000001", "r-000000000002"]

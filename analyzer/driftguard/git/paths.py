@@ -9,9 +9,6 @@ from driftguard.parse.driver import is_supported
 # `.d.ts` stays in: relative imports must be able to resolve to it (D1).
 GENERATED_EXCLUDES: tuple[str, ...] = (
     "**/node_modules/**",
-    "**/dist/**",
-    "**/build/**",
-    "**/target/**",
     "**/vendor/**",
     "**/generated/**",
     "**/generated-sources/**",
@@ -38,6 +35,20 @@ TEST_EXCLUDES: tuple[str, ...] = (
 )
 DEFAULT_EXCLUDES: tuple[str, ...] = GENERATED_EXCLUDES + TEST_EXCLUDES
 
+# Build output directories. Not globs: `**/build/**` would also drop Java packages
+# named `build` (Artemis `...programming.domain.build`). They count as output only
+# before any `src` segment: `packages/cli/dist/x.ts`, `build/generated/...`.
+OUTPUT_DIRS: frozenset[str] = frozenset({"build", "dist", "out", "target"})
+
+
+def is_build_output(path: str) -> bool:
+    for segment in path.split("/")[:-1]:
+        if segment == "src":
+            return False
+        if segment in OUTPUT_DIRS:
+            return True
+    return False
+
 
 class PathFilter:
     """`**`-aware glob excludes (PurePosixPath.full_match) on repo-relative paths."""
@@ -52,6 +63,8 @@ class PathFilter:
         return self._patterns
 
     def excluded(self, path: str) -> bool:
+        if is_build_output(path):
+            return True
         pure = PurePosixPath(path)
         return any(pure.full_match(pattern) for pattern in self._patterns)
 

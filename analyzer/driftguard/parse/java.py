@@ -135,7 +135,7 @@ def parse_java(path: str, source: bytes) -> ParsedFile:
     package = _package(root)
     decls = _Decls(root, package)
     methods = _methods(captures.get("method", []), captures.get("branch", []), decls)
-    nested = _nested(captures.get("decl", []), decls)
+    nested, local_types = _nested(captures.get("decl", []), decls)
     types = tuple(
         TypeDecl(
             name=d.name,
@@ -146,6 +146,7 @@ def parse_java(path: str, source: bytes) -> ParsedFile:
             annotations=d.annotations,
             methods=methods[i],
             nested=nested[i],
+            locals=local_types[i],
         )
         for i, d in enumerate(decls.items)
     )
@@ -269,9 +270,13 @@ def _signature(node: ts.Node, modifiers: ts.Node | None) -> str:
     return one_line(raw)
 
 
-def _nested(decl_nodes: list[ts.Node], decls: _Decls) -> list[tuple[str, ...]]:
-    """FQNs of nested types per top-level declaration (`p.Outer.Inner`)."""
+def _nested(
+    decl_nodes: list[ts.Node], decls: _Decls
+) -> tuple[list[tuple[str, ...]], list[tuple[str, ...]]]:
+    """Per top-level declaration: nested type FQNs (`p.Outer.Inner`) and the simple
+    names of local types (declared in method bodies, not nameable from outside)."""
     result: list[set[str]] = [set() for _ in decls.items]
+    local_names: list[set[str]] = [set() for _ in decls.items]
     for node in decl_nodes:
         owner = decls.owner(node.start_byte)
         if owner is None or node.id == decls.items[owner].node.id:
@@ -286,9 +291,12 @@ def _nested(decl_nodes: list[ts.Node], decls: _Decls) -> list[tuple[str, ...]]:
             if current.type in _DECL_KINDS and (name := current.child_by_field_name("name")):
                 names.append(text(name))
             current = current.parent
-        if not local:
+        if local:
+            if name := node.child_by_field_name("name"):
+                local_names[owner].add(text(name))
+        else:
             result[owner].add(".".join([decls.items[owner].fqn, *reversed(names)]))
-    return [tuple(sorted(n)) for n in result]
+    return [tuple(sorted(n)) for n in result], [tuple(sorted(n)) for n in local_names]
 
 
 # ---------------------------------------------------------------------- refs
@@ -304,7 +312,7 @@ def _refs(captures: dict[str, list[ts.Node]], decls: _Decls) -> tuple[Ref, ...]:
 
     found: set[tuple[int, Usage, str, str]] = set()
     for node in candidates:
-        target = "".join(text(node).split())
+        target = _type_name(node)
         owner = decls.owner(node.start_byte)
         if owner is None or target in _IGNORED_TYPES or target in type_params:
             continue
@@ -315,6 +323,17 @@ def _refs(captures: dict[str, list[ts.Node]], decls: _Decls) -> tuple[Ref, ...]:
     return tuple(
         Ref(src=src, target=target, usage=usage, line=line)
         for line, usage, target, src in sorted(found)
+    )
+
+
+def _type_name(node: ts.Node) -> str:
+    """`a.b.Outer.Inner` from identifier parts only (skips `Outer.@Nullable Inner`)."""
+    if node.type != "scoped_type_identifier":
+        return text(node)
+    return ".".join(
+        _type_name(part)
+        for part in node.named_children
+        if part.type in ("type_identifier", "scoped_type_identifier")
     )
 
 
