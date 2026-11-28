@@ -26,6 +26,8 @@ from driftguard.judge.store import JudgeStore, Pricing
 
 _BASE = "https://llm.hackatum.check24.de/api/v1/proxy/openai/auto"
 _MODEL = "gpt-6-luna"
+# Models the CHECK24 relay serves; DRIFTGUARD_JUDGE_MODEL picks one, the default stays luna.
+_MODELS = ("gpt-6-luna", "gpt-6-sol")
 _TIMEOUT = 90
 _MAX_BODY = 1_048_576
 
@@ -63,6 +65,7 @@ class _NoRedirect(HTTPRedirectHandler):
 class Check24Gateway:
     executable: str
     key: str = field(repr=False)
+    model_id: str = _MODEL
 
     @property
     def identity(self) -> str:
@@ -70,7 +73,7 @@ class Check24Gateway:
 
     @property
     def model(self) -> str:
-        return _MODEL
+        return self.model_id
 
     def _input(self, request: Request) -> dict[str, object]:
         return {
@@ -150,7 +153,7 @@ class Check24Gateway:
                         raise ValueError("invalid request size")
                     self.connection.settimeout(5)
                     raw = _CodexRequest.model_validate_json(self.rfile.read(length))
-                    if raw.model != _MODEL:
+                    if raw.model != gateway.model:
                         raise ValueError("unexpected Codex request")
                 except ValueError, OSError:
                     self.send_error(400)
@@ -307,11 +310,15 @@ def load_judge(path: Path, dotenv: Path | None = None) -> Judge:
     if not key or not key.isascii() or not key.isprintable() or any(ch.isspace() for ch in key):
         raise GatewayError("The CHECK24 key is missing or invalid.")
 
+    model = os.environ.get("DRIFTGUARD_JUDGE_MODEL", _MODEL).strip()
+    if model not in _MODELS:
+        raise GatewayError(f"DRIFTGUARD_JUDGE_MODEL must be one of {', '.join(_MODELS)}.")
+
     executable = shutil.which("codex")
     if executable is None:
         raise GatewayError("Codex CLI is required for live judging.")
     return Judge(
-        Check24Gateway(executable, key),
+        Check24Gateway(executable, key, model),
         JudgeStore(path),
         Pricing(Decimal("0.12"), Decimal("0.59")),
         budget_zone=timezone(timedelta(hours=1)),
