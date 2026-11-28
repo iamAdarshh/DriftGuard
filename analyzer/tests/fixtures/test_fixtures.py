@@ -1,4 +1,4 @@
-"""Check source-backed module edges in the Java dependency fixtures."""
+"""Check source evidence in the dependency and documented-rule fixtures."""
 
 from collections import Counter
 from pathlib import Path
@@ -34,6 +34,28 @@ class ExpectedModuleEdge(msgspec.Struct, frozen=True):
 
 class ExpectedGraph(msgspec.Struct, frozen=True):
     module_edges: tuple[ExpectedModuleEdge, ...]
+
+
+class ExpectedRuleDocument(msgspec.Struct, frozen=True):
+    file: str
+    line: int
+
+
+class ExpectedRuleService(msgspec.Struct, frozen=True):
+    file: str
+    line: int
+    kind: str
+    target_text: str
+    target_file: str
+    text: str
+    expected_violations: int
+    usage: str | None = None
+
+
+class ExpectedProjectRule(msgspec.Struct, frozen=True):
+    rule_id: str
+    document: ExpectedRuleDocument
+    services: tuple[ExpectedRuleService, ...]
 
 
 def _check_parse_errors(context: AnalysisContext) -> tuple[tuple[Finding, ...], tuple[str, ...]]:
@@ -84,3 +106,50 @@ def test_fixture_module_edges_and_references(name: str, edge_count: int) -> None
     assert Counter(linked_ids) == Counter(
         ref.id for ref in run.references.references if ref.status == "resolved"
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "rule_id"),
+    [
+        ("artemis-entity-manager", "no-direct-entity-manager"),
+        ("n8n-typeorm-boundary", "typeorm-persistence-boundary"),
+    ],
+)
+def test_documented_rule_fixture_references(name: str, rule_id: str) -> None:
+    fixture = FIXTURES / name
+    expected = msgspec.json.decode(
+        (fixture / "expected.json").read_bytes(), type=ExpectedProjectRule
+    )
+    assert expected.rule_id == rule_id
+    assert sorted(service.expected_violations for service in expected.services) == [0, 1]
+    document = (fixture / expected.document.file).read_text(encoding="utf-8").splitlines()
+    assert 1 <= expected.document.line <= len(document)
+    assert document[expected.document.line - 1].strip()
+
+    run = analyze_directory(fixture, f"fixture-{name}", workers=1, analyse=_check_parse_errors)
+    nodes = {node.id: node for node in run.analysis.nodes}
+    service_ids = {
+        node.path: node.id
+        for node in run.analysis.nodes
+        if node.level == "class" and node.role == "service"
+    }
+    assert service_ids.keys() == {service.file for service in expected.services}
+
+    for service in expected.services:
+        references = [
+            ref
+            for ref in run.references.references
+            if ref.source == service_ids[service.file]
+            and ref.kind == service.kind
+            and ref.usage == service.usage
+        ]
+        assert len(references) == 1
+        reference = references[0]
+        assert reference.status == "resolved"
+        assert reference.target_text == service.target_text
+        assert reference.target is not None
+        assert nodes[reference.target].path == service.target_file
+        assert reference.evidence.file == service.file
+        assert reference.evidence.start_line == reference.evidence.end_line == service.line
+        lines = (fixture / service.file).read_text(encoding="utf-8").splitlines()
+        assert lines[service.line - 1].strip() == service.text

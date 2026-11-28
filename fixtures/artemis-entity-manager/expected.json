@@ -1,0 +1,26 @@
+{
+  "rule_id": "no-direct-entity-manager",
+  "document": {"file": "docs/server-guidelines.md", "line": 1},
+  "services": [
+    {
+      "file": "src/main/java/dev/driftguard/fixture/artemis/DirectEntityManagerService.java",
+      "line": 8,
+      "kind": "type_ref",
+      "usage": "injects",
+      "target_text": "EntityManager",
+      "target_file": "src/main/java/jakarta/persistence/EntityManager.java",
+      "text": "public DirectEntityManagerService(EntityManager entityManager) {}",
+      "expected_violations": 1
+    },
+    {
+      "file": "src/main/java/dev/driftguard/fixture/artemis/RepositoryBackedService.java",
+      "line": 8,
+      "kind": "type_ref",
+      "usage": "injects",
+      "target_text": "OrderRepository",
+      "target_file": "src/main/java/dev/driftguard/fixture/artemis/repository/OrderRepository.java",
+      "text": "public RepositoryBackedService(OrderRepository repository) {}",
+      "expected_violations": 0
+    }
+  ]
+}

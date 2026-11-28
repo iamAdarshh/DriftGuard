@@ -1,0 +1,8 @@
+{
+  "name": "@driftguard-fixture/api",
+  "private": true,
+  "dependencies": {
+    "@n8n/db": "workspace:*",
+    "@n8n/typeorm": "workspace:*"
+  }
+}
