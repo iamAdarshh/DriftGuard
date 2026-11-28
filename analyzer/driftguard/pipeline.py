@@ -34,14 +34,16 @@ from driftguard.git.repo import (
     AI_CUTOFF,
     committed_date,
     ensure_clone,
+    is_repo_path,
     last_commit_before,
     months_before,
+    read_path,
     renamed_paths,
     snapshot,
     snapshot_sources,
 )
 from driftguard.model.activity import node_activity
-from driftguard.model.graph import build_graph
+from driftguard.model.graph import build_graph, class_types
 from driftguard.model.layout import LAYOUT_VERSION, compute_layout
 from driftguard.model.match import SnapshotMatch, match_snapshots
 from driftguard.model.modules import build_modules, group_coverage, module_coverage
@@ -58,7 +60,7 @@ if TYPE_CHECKING:
 
     from driftguard.judge.service import Judge
     from driftguard.model.modules import ModuleMap
-    from driftguard.model.types import Language, ParsedFile, ResolvedRef
+    from driftguard.model.types import Language, Method, ParsedFile, ResolvedRef
     from driftguard.parse.config import ConfigIndex
 
 ROOT = Path(__file__).resolve().parents[2]  # the repository checkout
@@ -77,7 +79,12 @@ type ReadBlob = Callable[[str, str], bytes | None]  # (snapshot SHA, repo path)
 
 @dataclass(frozen=True, slots=True)
 class AnalysisContext:
-    """Everything a detector may use (Iva). Read-only."""
+    """Everything a detector may use (Iva). Read-only.
+
+    `read_blob(sha, path)` returns any file at the analysed snapshot, analysed
+    or not (rule documents such as Artemis's guidelines or n8n's `AGENTS.md`,
+    baselines), and None for other SHAs or missing paths.
+    """
 
     repo: RepoConfig
     graph: ModelGraph
@@ -86,6 +93,45 @@ class AnalysisContext:
     refs: Sequence[ResolvedRef]
     history: History
     read_blob: ReadBlob
+    _by_path: dict[str, ParsedFile] = field(init=False, repr=False, compare=False)
+    _by_class: dict[str, tuple[Method, ...]] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_by_path", {f.path: f for f in self.files})
+        by_class: dict[str, tuple[Method, ...]] = {}
+        for node_id, f, i in class_types(self.files):
+            decls = f.types if i < 0 else (f.types[i],)
+            found = [m for decl in decls for m in decl.methods]
+            by_class[node_id] = tuple(sorted(found, key=_method_order))
+        object.__setattr__(self, "_by_class", by_class)
+
+    def file(self, path: str) -> ParsedFile | None:
+        """The parsed file at `path` (a class node's `path`), if it was analysed."""
+        return self._by_path.get(path)
+
+    def methods(self, class_id: str) -> tuple[Method, ...]:
+        """Methods of a class node, sorted by (start line, end line, name).
+
+        A Java node gets its own top-level type's methods (several types may share
+        a file); a TypeScript node gets every function and method in its file.
+        """
+        return self._by_class.get(class_id, ())
+
+    def branchiest_method(self, class_id: str) -> Method | None:
+        """The class node's method with the most branch points (PLAN 4.1 hotspot).
+
+        Its `branches` equals the node's `metrics.complexity_max`. Ties go to the
+        earliest method, so the choice is stable.
+        """
+        return min(
+            self.methods(class_id),
+            key=lambda m: (-m.branches, *_method_order(m)),
+            default=None,
+        )
+
+
+def _method_order(m: Method) -> tuple[int, int, str]:
+    return (m.span.start, m.span.end, m.name)
 
 
 class Analyse(Protocol):
@@ -123,6 +169,7 @@ class _Inputs:
     sources: dict[str, bytes]
     configs: ConfigIndex
     history: History
+    read_other: Callable[[str], bytes | None]  # a file not analysed, at `snap.sha`
 
 
 def analyze(
@@ -149,6 +196,7 @@ def analyze(
         sources=dict(snapshot_sources(checkout, sha, include)),
         configs=index_configs(snapshot_sources(checkout, sha, include.config)),
         history=read_history(checkout, sha, since=since, include=include),
+        read_other=lambda path: read_path(checkout, sha, path),
     )
     return _analyze(repo, inputs, time.perf_counter() - start, parse_cache, workers, analyse, judge)
 
@@ -203,6 +251,7 @@ def analyze_directory(
             excluded_bulk=0,
             excluded_bot=0,
         ),
+        read_other=lambda rel: _read_in(path, rel),
     )
     return _analyze(repo, inputs, time.perf_counter() - start, parse_cache, workers, analyse)
 
@@ -258,8 +307,16 @@ def _analyze(
     lap("model")
 
     # 4-5. analyse (detectors + ranking, Iva)
+    others: dict[str, bytes | None] = {}
+
     def read_blob(blob_sha: str, path: str) -> bytes | None:
-        return sources.get(path) if blob_sha == sha else None
+        if blob_sha != sha:
+            return None
+        if path in sources:
+            return sources[path]
+        if path not in others:
+            others[path] = inputs.read_other(path)
+        return others[path]
 
     context = AnalysisContext(repo, graph, modules, files, refs, history, read_blob)
     findings, ranking = analyse(context)
@@ -371,6 +428,16 @@ def _snapshot_sha(checkout: Path, repo: RepoConfig, name: schema.SnapshotName) -
     if name == "head":
         return repo.snapshots.head
     return repo.snapshots.pre_ai or last_commit_before(checkout, repo.snapshots.head)
+
+
+def _read_in(root: Path, rel: str) -> bytes | None:
+    """A fixture file by repo-relative path, never outside `root`."""
+    if not is_repo_path(rel):
+        return None
+    target = root / rel
+    if target.is_symlink() or not target.is_file():
+        return None
+    return target.read_bytes()
 
 
 def _language_stats(files: Sequence[ParsedFile]) -> tuple[schema.LanguageStats, ...]:

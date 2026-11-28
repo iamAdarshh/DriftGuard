@@ -7,10 +7,12 @@ from driftguard.git.paths import PathFilter
 from driftguard.git.repo import (
     ensure_clone,
     has_commit,
+    is_repo_path,
     last_commit_before,
     list_files,
     months_before,
     read_blobs,
+    read_path,
     renamed_paths,
     snapshot,
     snapshot_sources,
@@ -72,6 +74,35 @@ def test_path_filter_without_defaults() -> None:
 )
 def test_months_before(day: date, months: int, expected: date) -> None:
     assert months_before(day, months) == expected
+
+
+def test_read_path_reads_any_file_at_a_commit(scripted: Scripted) -> None:
+    """Rule documents are not analysed sources, yet detectors cite them (PLAN 4.1)."""
+    first = scripted.shas[0]
+    assert read_path(scripted.path, first, "docs.md") == b"# docs\n"
+    assert read_path(scripted.path, first, "src/a/A.java") is not None
+    assert read_path(scripted.path, first, "src/core/A.java") is None  # moved later
+    assert read_path(scripted.path, scripted.shas[4], "src/core/A.java") is not None
+    assert read_path(scripted.path, first, "src/a") is None  # a tree, not a file
+    assert read_path(scripted.path, first, "missing.md") is None
+
+
+@pytest.mark.parametrize(
+    ("path", "ok"),
+    [
+        ("docs/guide.md", True),
+        ("AGENTS.md", True),
+        ("", False),
+        ("/etc/passwd", False),
+        ("../secret", False),
+        ("docs/../AGENTS.md", False),
+        ("./AGENTS.md", False),
+        ("docs//guide.md", False),
+        ("docs/\nx", False),
+    ],
+)
+def test_is_repo_path(path: str, ok: bool) -> None:
+    assert is_repo_path(path) is ok
 
 
 def test_snapshots(scripted: Scripted) -> None:

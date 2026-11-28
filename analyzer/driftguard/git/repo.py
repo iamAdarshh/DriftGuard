@@ -144,6 +144,34 @@ def read_blobs(repo: Path, oids: Sequence[str]) -> list[bytes]:
     return blobs
 
 
+def is_repo_path(path: str) -> bool:
+    """A plain repo-relative POSIX path: no root, no `..`, no `.`, no control characters."""
+    parts = path.split("/")
+    return (
+        bool(path)
+        and not path.startswith("/")
+        and all(p not in ("", ".", "..") for p in parts)
+        and not any(ord(c) < 32 for c in path)
+    )
+
+
+def read_path(repo: Path, sha: str, path: str) -> bytes | None:
+    """One file's bytes at `sha`, analysed or not (rule documents, baselines).
+
+    None when the path is missing, is not a regular file, or is not a plain
+    repo-relative path. Reads git objects, never the working tree.
+    """
+    if not is_repo_path(path):
+        return None
+    out = git(repo, "cat-file", "--batch", stdin=f"{sha}:{path}\n".encode())
+    header_end = out.index(b"\n")
+    header = out[:header_end].split(b" ")
+    if len(header) != 3 or header[1] != b"blob":  # `<name> missing`, or a tree
+        return None
+    size = int(header[2])
+    return out[header_end + 1 : header_end + 1 + size]
+
+
 def snapshot_sources(
     repo: Path, sha: str, include: Callable[[str], bool]
 ) -> list[tuple[str, bytes]]:
