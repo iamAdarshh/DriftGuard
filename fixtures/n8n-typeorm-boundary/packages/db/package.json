@@ -1,0 +1,5 @@
+{
+  "name": "@n8n/db",
+  "private": true,
+  "exports": {".": "./src/index.ts"}
+}

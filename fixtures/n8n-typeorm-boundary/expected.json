@@ -1,0 +1,24 @@
+{
+  "rule_id": "typeorm-persistence-boundary",
+  "document": {"file": "AGENTS.md", "line": 1},
+  "services": [
+    {
+      "file": "packages/api/src/direct-typeorm.service.ts",
+      "line": 1,
+      "kind": "import",
+      "target_text": "@n8n/typeorm#Entity",
+      "target_file": "packages/typeorm/src/index.ts",
+      "text": "import { Entity } from '@n8n/typeorm';",
+      "expected_violations": 1
+    },
+    {
+      "file": "packages/api/src/repository-backed.service.ts",
+      "line": 1,
+      "kind": "import",
+      "target_text": "@n8n/db#OrderRepository",
+      "target_file": "packages/db/src/index.ts",
+      "text": "import { OrderRepository } from '@n8n/db';",
+      "expected_violations": 0
+    }
+  ]
+}
