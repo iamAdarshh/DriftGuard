@@ -24,9 +24,13 @@ P3's overview is served at `/`, `/overview`, and `/<repo>/` (for example `/artem
 
 - `/<repo>/report`: reading view and **Print or save as PDF**, opened by **Export report** on the overview.
 - `/<repo>/findings/<encoded-id>`: facts, judgement (when available), first inspection, and pinned source evidence. Open it through **Fix first** on the overview.
-- `/<repo>/drift`: verdicts, Top 3 improvements/erosions, classification/dimension filters, and before/after tables. The Cytoscape drift overlay is deferred until design review.
+- `/<repo>/drift`: verdicts, Top 3 improvements/erosions, classification/dimension filters, and before/after tables. Its dark Cytoscape graph uses the same weighted fCoSE layout and coupling widths as the overview. **Show drift overlay** toggles change markings without moving nodes; **Graph level** switches between groups and modules (a single-group repo starts at module level).
 
 These pages use P3's navigation and scoped reading-page tokens. Overview and Explore retain P3's design and dark graph panels. Report/finding links preserve `?snapshot=pre_ai`; a cycle's **Highlight cited loop** returns to the existing graph.
+
+All three dependency views share the same layout, graph styles, weight scale, and selection logic in `src/modules/shared/graph/`. Explore displays all module dependencies with continuous thin-gray-to-bold-white coupling, replacing the earlier binary strong/weak grid. Selecting an edge focuses its target's outgoing connections. The overview retains its strongest-connection display cap; hidden edges still affect layout.
+
+The drift graph keeps line intensity and width for coupling. Dashed links labeled “New” are new dependencies; “New · cycle” identifies a new cyclic dependency. Labeled node borders show erosion (pink), improvement (blue), or mixed changes (lavender). Orange is reserved for the selected issue's exact cited loop. Changed and cited edges remain visible below the display cap. Removed edges stay in the before/after tables. A selectable graph list and the group change table provide a text alternative. `?map=plain`, `?mapLevel=module`, `?graphSelection=<id>`, and `?issue=<id>` preserve graph state in shared links alongside event filters.
 
 The overview uses the analyzer's comparison verdicts, not finding-count thresholds. Stability comes from `stability.json` (repeated-run determinism), not the fraction of files without findings. Missing measurements are labeled explicitly. Generate them with `uv run driftguard compare <repo>` and `uv run driftguard determinism <repo>` in `analyzer/`, then reload the viewer.
 

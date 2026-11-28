@@ -19,7 +19,7 @@ function App() {
       <Route element={<DetailLayout />}>
         <Route path="/:repo/report" element={<Report />} />
         <Route path="/:repo/findings/:id" element={<FindingPage />} />
-        <Route path="/:repo/drift" element={<Drift showMap={false} />} />
+        <Route path="/:repo/drift" element={<Drift />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

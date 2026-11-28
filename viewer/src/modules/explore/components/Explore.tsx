@@ -1,291 +1,23 @@
-import cytoscape, { type ElementDefinition } from "cytoscape";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Minus, Plus, ArrowRight, AlertTriangle } from "lucide-react";
-import type { Analysis, Node } from "../../../types/analysis";
 import { Button } from "../../shared/components/shadcn/button";
 import { useRepository } from "../../overview/repositories";
 import Navbar from "../../shared/components/Navbar";
 
+import { dependencyGraph } from "../../shared/graph/dependencyGraph";
+import { useCycleHighlight } from "../../shared/graph/useCycleHighlight";
+import { useDependencyGraph } from "../../shared/graph/useDependencyGraph";
+
 type ViewMode = "map" | "list" | "table";
-
-const moduleStyle: cytoscape.StylesheetJson = [
-  {
-    selector: "node",
-    style: {
-      shape: "round-rectangle",
-      width: 176,
-      height: 58,
-      padding: "8px",
-      "background-color": "#202436",
-      "border-width": 1.5,
-      "border-color": "#454b64",
-      label: "data(label)",
-      color: "#e2e5f0",
-      "font-family": "ui-sans-serif, system-ui, sans-serif",
-      "font-size": 11,
-      "text-valign": "center",
-      "text-halign": "center",
-      "text-wrap": "wrap",
-      "overlay-opacity": 0,
-    },
-  },
-  {
-    selector: "node.cluster",
-    style: {
-      shape: "round-rectangle",
-      label: "data(label)",
-      "background-color": "#29253d",
-      "background-opacity": 0.7,
-      "border-color": "#62568c",
-      "border-width": 1.5,
-      padding: "28px",
-      color: "#c6bbe8",
-      "font-size": 12,
-      "font-weight": 600,
-      "text-valign": "top",
-      "text-halign": "left",
-      "text-margin-x": 12,
-      "text-margin-y": 12,
-      "compound-sizing-wrt-labels": "include",
-    },
-  },
-  {
-    selector: "node.outlier-zone",
-    style: {
-      shape: "round-rectangle",
-      label: "data(label)",
-      "background-color": "#1b1f2d",
-      "background-opacity": 0.45,
-      "border-color": "#454b64",
-      "border-style": "dashed",
-      "border-width": 1.5,
-      padding: "28px",
-      color: "#aeb4c8",
-      "font-size": 12,
-      "font-weight": 600,
-      "text-valign": "top",
-      "text-halign": "left",
-      "text-margin-x": 12,
-      "text-margin-y": 12,
-      "compound-sizing-wrt-labels": "include",
-    },
-  },
-  {
-    selector: "node.selected",
-    style: {
-      "background-color": "#332d52",
-      "border-color": "#a28ae9",
-      "border-width": 2.5,
-      color: "#ffffff",
-    },
-  },
-  {
-    selector: "edge",
-    style: {
-      "curve-style": "straight",
-      "target-arrow-shape": "none",
-      "source-arrow-shape": "none",
-    },
-  },
-  {
-    selector: "edge.strong",
-    style: { "line-color": "#a28ae9", width: 3.2, opacity: 0.92 },
-  },
-  {
-    selector: "edge.weak",
-    style: { "line-color": "#737b95", width: 0.8, opacity: 0.16 },
-  },
-  {
-    selector: "edge.highlighted",
-    style: { width: 3.5, opacity: 1, "line-color": "#c1b5ef" },
-  },
-];
-
-interface ModuleGraph {
-  elements: ElementDefinition[];
-  clusters: number;
-  outliers: number;
-  strongEdges: number;
-  weakEdges: number;
-}
-
-function moduleGraphElements(
-  analysis: Analysis,
-  modules: Node[],
-  selectedId: string,
-): ModuleGraph {
-  const moduleIds = new Set(modules.map((node) => node.id));
-  const edges = analysis.edges
-    .filter(
-      (edge) =>
-        edge.level === "module" &&
-        moduleIds.has(edge.src) &&
-        moduleIds.has(edge.dst),
-    )
-    .sort((a, b) => a.src.localeCompare(b.src) || a.dst.localeCompare(b.dst));
-  const rankedWeights = edges
-    .map((edge) => edge.references)
-    .sort((a, b) => a - b);
-  const strongThreshold = rankedWeights.length
-    ? rankedWeights[Math.floor((rankedWeights.length - 1) * 0.9)]
-    : Number.POSITIVE_INFINITY;
-  const strongEdges = edges.filter(
-    (edge) => edge.references >= strongThreshold && edge.references > 0,
-  );
-  const strongStrengthByModule = new Map(modules.map((node) => [node.id, 0]));
-  strongEdges.forEach((edge) => {
-    strongStrengthByModule.set(
-      edge.src,
-      (strongStrengthByModule.get(edge.src) ?? 0) + edge.references,
-    );
-    if (edge.dst !== edge.src) {
-      strongStrengthByModule.set(
-        edge.dst,
-        (strongStrengthByModule.get(edge.dst) ?? 0) + edge.references,
-      );
-    }
-  });
-  const nonzeroStrengths = [...strongStrengthByModule.values()]
-    .filter((strength) => strength > 0)
-    .sort((a, b) => a - b);
-  const relianceThreshold = nonzeroStrengths.length
-    ? nonzeroStrengths[Math.floor((nonzeroStrengths.length - 1) * 0.75)]
-    : Number.POSITIVE_INFINITY;
-  const clusterCandidates = new Set(
-    [...strongStrengthByModule]
-      .filter(([, strength]) => strength >= relianceThreshold && strength > 0)
-      .map(([id]) => id),
-  );
-
-  const rootById = new Map(
-    [...clusterCandidates].map((moduleId) => [moduleId, moduleId]),
-  );
-  const root = (id: string): string => {
-    let current = id;
-    while (rootById.get(current) !== current) {
-      current = rootById.get(current) ?? current;
-    }
-    let next = id;
-    while (rootById.get(next) !== current) {
-      const parent = rootById.get(next) ?? current;
-      rootById.set(next, current);
-      next = parent;
-    }
-    return current;
-  };
-  strongEdges.forEach((edge) => {
-    if (!clusterCandidates.has(edge.src) || !clusterCandidates.has(edge.dst))
-      return;
-    const sourceRoot = root(edge.src);
-    const targetRoot = root(edge.dst);
-    if (sourceRoot !== targetRoot) {
-      const [first, second] = [sourceRoot, targetRoot].sort();
-      rootById.set(second, first);
-    }
-  });
-  const components = new Map<string, Node[]>();
-  modules
-    .filter((node) => clusterCandidates.has(node.id))
-    .forEach((node) => {
-      const key = root(node.id);
-      components.set(key, [...(components.get(key) ?? []), node]);
-    });
-  const clusters = [...components.values()]
-    .filter((component) => component.length > 1)
-    .map((component) => component.sort((a, b) => a.id.localeCompare(b.id)))
-    .sort((a, b) => b.length - a.length || a[0].id.localeCompare(b[0].id));
-  const clusteredIds = new Set(
-    clusters.flatMap((cluster) => cluster.map((node) => node.id)),
-  );
-  const outliers = modules
-    .filter((node) => !clusteredIds.has(node.id))
-    .sort((a, b) => a.id.localeCompare(b.id));
-
-  const elements: ElementDefinition[] = [];
-  const clusterLaneCount = Math.min(2, clusters.length);
-  const laneHeights = Array.from({ length: clusterLaneCount }, () => 0);
-  clusters.forEach((cluster, index) => {
-    const lane = laneHeights.indexOf(Math.min(...laneHeights));
-    const columns = Math.min(5, Math.ceil(Math.sqrt(cluster.length)));
-    const rows = Math.ceil(cluster.length / columns);
-    const left = 90 + lane * 1600;
-    const top = 90 + laneHeights[lane];
-    const clusterId = `strong-cluster-${index}`;
-    elements.push({
-      data: {
-        id: clusterId,
-        label: `Strongly coupled · ${cluster.length} modules`,
-      },
-      classes: "cluster",
-    });
-    cluster.forEach((node, nodeIndex) => {
-      const column = nodeIndex % columns;
-      const row = Math.floor(nodeIndex / columns);
-      elements.push({
-        data: {
-          id: node.id,
-          parent: clusterId,
-          label: `${node.name}\n${node.metrics.files.toLocaleString()} files · ${node.metrics.lines.toLocaleString()} LOC`,
-        },
-        position: { x: left + 100 + column * 220, y: top + 100 + row * 100 },
-        classes: node.id === selectedId ? "selected" : "",
-      });
-    });
-    laneHeights[lane] += rows * 100 + 150;
-  });
-
-  if (outliers.length) {
-    const columns = Math.min(6, Math.ceil(Math.sqrt(outliers.length * 1.4)));
-    const left = 90 + clusterLaneCount * 1600;
-    elements.push({
-      data: {
-        id: "weak-outlier-zone",
-        label: `Lower reliance · ${outliers.length} outliers`,
-      },
-      classes: "outlier-zone",
-    });
-    outliers.forEach((node, index) => {
-      const column = index % columns;
-      const row = Math.floor(index / columns);
-      elements.push({
-        data: {
-          id: node.id,
-          parent: "weak-outlier-zone",
-          label: `${node.name}\n${node.metrics.files.toLocaleString()} files · ${node.metrics.lines.toLocaleString()} LOC`,
-        },
-        position: { x: left + 100 + column * 220, y: 100 + row * 100 },
-        classes: node.id === selectedId ? "selected" : "",
-      });
-    });
-  }
-
-  const strongEdgeIds = new Set(strongEdges.map((edge) => edge.id));
-  edges.forEach((edge) => {
-    elements.push({
-      data: { id: edge.id, source: edge.src, target: edge.dst },
-      classes: [
-        strongEdgeIds.has(edge.id) ? "strong" : "weak",
-        edge.src === selectedId || edge.dst === selectedId ? "highlighted" : "",
-      ]
-        .filter(Boolean)
-        .join(" "),
-    });
-  });
-  return {
-    elements,
-    clusters: clusters.length,
-    outliers: outliers.length,
-    strongEdges: strongEdges.length,
-    weakEdges: edges.length - strongEdges.length,
-  };
-}
 
 function Explore() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { repositories, selectedId: selectedRepoId, analysis, error, loading, retry } = useRepository();
-  const requestedNode = searchParams.get("module") ?? searchParams.get("node") ?? "";
+  const selectedElement = searchParams.get("graphSelection");
+  const edgeTarget = analysis?.edges.find((edge) => edge.id === selectedElement)?.dst;
+  const requestedNode = edgeTarget ?? searchParams.get("module") ?? searchParams.get("node") ?? "";
   const selectedModuleId = useMemo(() => {
     let node = analysis?.nodes.find((item) => item.id === requestedNode);
     if (node?.level === "group") {
@@ -305,30 +37,17 @@ function Explore() {
     return next;
   });
   const [packagesView, setPackagesView] = useState(false);
-  const [zoom, setZoom] = useState(100);
-  const graphRef = useRef<HTMLDivElement>(null);
-  const cyRef = useRef<cytoscape.Core | null>(null);
 
   const modules = useMemo(
     () => analysis?.nodes.filter((node) => node.level === "module") ?? [],
     [analysis],
   );
   const graph = useMemo(
-    () =>
-      analysis
-        ? moduleGraphElements(analysis, modules, "")
-        : {
-            elements: [],
-            clusters: 0,
-            outliers: 0,
-            strongEdges: 0,
-            weakEdges: 0,
-          },
-    [analysis, modules],
+    () => analysis ? dependencyGraph(analysis, "module", Infinity) : { elements: [], connections: [] },
+    [analysis],
   );
   const selectedModule =
     modules.find((node) => node.id === selectedModuleId) ?? modules[0] ?? null;
-  const resolvedSelectedModuleId = selectedModule?.id ?? "";
   const moduleFindings = selectedModule
     ? (analysis?.findings.filter((finding) =>
         finding.nodes.includes(selectedModule.id),
@@ -341,18 +60,6 @@ function Explore() {
           (edge.src === selectedModule.id || edge.dst === selectedModule.id),
       ) ?? [])
     : [];
-  const connectedModules = connectedEdges
-    .map((edge) =>
-      modules.find(
-        (node) =>
-          node.id === (edge.src === selectedModule?.id ? edge.dst : edge.src),
-      ),
-    )
-    .filter((node): node is Node => node !== undefined)
-    .filter(
-      (node, index, all) =>
-        all.findIndex((item) => item.id === node.id) === index,
-    );
   const packages = selectedModule
     ? (analysis?.nodes.filter(
         (node) => node.level === "package" && node.parent === selectedModule.id,
@@ -370,52 +77,24 @@ function Explore() {
       0,
     ) ?? 0;
 
-  useEffect(() => {
-    if (!graphRef.current || !analysis || view !== "map" || !modules.length)
-      return;
-    const cy = cytoscape({
-      container: graphRef.current,
-      elements: graph.elements,
-      style: moduleStyle,
-      layout: { name: "preset", fit: false },
-      minZoom: 0.04,
-      maxZoom: 1.6,
-    });
-    cyRef.current = cy;
-    const updateZoom = () => setZoom(Math.round(cy.zoom() * 100));
-    const fitGraph = () => {
-      cy.fit(cy.nodes(), 56);
-      updateZoom();
-    };
-    cy.on("zoom", updateZoom);
-    cy.on("tap", "node", (event) => {
-      const id = event.target.id();
-      if (!modules.some((module) => module.id === id)) return;
-      setSearchParams((params) => {
-        const next = new URLSearchParams(params);
-        next.set("module", id);
-        return next;
-      });
-    });
-    fitGraph();
-    const observer = new ResizeObserver(fitGraph);
-    observer.observe(graphRef.current);
-    return () => {
-      observer.disconnect();
-      cy.destroy();
-      cyRef.current = null;
-    };
-  }, [analysis, graph, modules, setSearchParams, view]);
-
-  useEffect(() => {
-    const cy = cyRef.current;
-    if (!cy || view !== "map") return;
-    cy.nodes().removeClass("selected");
-    cy.edges().removeClass("highlighted");
-    const selected = cy.getElementById(resolvedSelectedModuleId);
-    selected.addClass("selected");
-    selected.connectedEdges().addClass("highlighted");
-  }, [resolvedSelectedModuleId, view]);
+  const selectGraphElement = (id: string | null) => {
+    setSearchParams((params) => {
+      const next = new URLSearchParams(params);
+      next.delete("module");
+      next.delete("node");
+      next.delete("graphSelection");
+      if (id && id !== (selectedElement ?? selectedModuleId)) {
+        if (modules.some((node) => node.id === id)) next.set("module", id);
+        else next.set("graphSelection", id);
+      }
+      return next;
+    }, { replace: true });
+  };
+  const { issueEdges } = useCycleHighlight(analysis, "module");
+  const { containerRef: graphRef, zoom, changeZoom } = useDependencyGraph({
+    elements: graph.elements, selectedId: selectedElement ?? (selectedModuleId || null),
+    onSelect: selectGraphElement, issueEdges, active: view === "map" && !!analysis && modules.length > 0,
+  });
 
   const updateRepo = (repoId: string) => {
     navigate(`/${encodeURIComponent(repoId)}/explore`);
@@ -425,15 +104,11 @@ function Explore() {
     setSearchParams((params) => {
       const next = new URLSearchParams(params);
       next.set("module", moduleId);
+      next.delete("graphSelection");
+      next.delete("node");
       return next;
     });
   };
-  const changeZoom = (factor: number) => {
-    const cy = cyRef.current;
-    if (!cy) return;
-    cy.zoom(Math.max(cy.minZoom(), Math.min(cy.maxZoom(), cy.zoom() * factor)));
-  };
-
   return (
     <>
       <Navbar repoId={selectedRepoId} />
@@ -547,9 +222,7 @@ function Explore() {
                   </div>
                   <div className="absolute inset-x-7 bottom-5 flex items-center justify-between border-t border-[#303341] pt-4 text-xs text-[#aeb4c8] max-[640px]:inset-x-3">
                     <span aria-live="polite">
-                      {graph.clusters} close clusters · {graph.outliers}{" "}
-                      outliers · Bold = closely coupled ({graph.strongEdges}) ·
-                      Light = weakly reliant ({graph.weakEdges})
+                      {modules.length} modules · {graph.connections.length} connections · Source files: fewer → more (thin gray → bold white)
                     </span>
                     <div className="flex items-center gap-1 rounded-lg border border-[#393d4d] bg-[#232634] p-1">
                       <button
@@ -700,11 +373,14 @@ function Explore() {
                   <h3 className="text-xs font-bold tracking-wide text-[#8790a3]">
                     DEPENDENCIES
                   </h3>
-                  {connectedModules.length ? (
-                    <ul className="mt-3 flex flex-wrap gap-3">
-                      {connectedModules.map((node) => (
-                        <li key={node.id} className="text-sm text-[#7052e8]">
-                          {node.name}
+                  {connectedEdges.length ? (
+                    <ul className="mt-3 space-y-2">
+                      {connectedEdges.map((edge) => (
+                        <li key={edge.id}>
+                          <button type="button" aria-pressed={selectedElement === edge.id} onClick={() => selectGraphElement(edge.id)} className="w-full rounded-lg border p-3 text-left text-sm text-brand hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand">
+                            {modules.find((node) => node.id === edge.src)?.name} → {modules.find((node) => node.id === edge.dst)?.name}{" "}
+                            <span className="mt-1 block text-xs text-text-2">{edge.source_files.toLocaleString()} source files · {edge.references.toLocaleString()} references</span>
+                          </button>
                         </li>
                       ))}
                     </ul>

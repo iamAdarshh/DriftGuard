@@ -118,6 +118,6 @@ test("the drift page filters changes and shows the map of changes", async ({
   ).toBeVisible();
   if (info.project.name !== "phone")
     await expect(
-      page.getByRole("group", { name: /with their changes since March 2025/ }),
+      page.getByRole("img", { name: "Dependency graph with drift overlay" }),
     ).toBeVisible();
 });

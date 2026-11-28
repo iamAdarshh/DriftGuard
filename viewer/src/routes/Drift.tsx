@@ -1,9 +1,8 @@
 import { CircleAlert, CircleCheck, CircleMinus } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { ModuleMap } from "../components/ModuleMap";
+import { Link, useParams, useSearchParams } from "react-router";
+import DriftGraph from "../modules/shared/graph/DriftGraph";
 import { driftOnMap } from "../lib/drift-map";
-import { defaultThreshold } from "../lib/map";
 import { EmptyState, ErrorState, Loading } from "../components/states";
 import { Button } from "../components/ui/button";
 import { useAnalysis, useDriftFile, useIndex, useMatch } from "../lib/data";
@@ -805,24 +804,7 @@ function Events({
 }
 
 function DriftMap({ file, neu }: { file: DriftFile; neu: Analysis }) {
-  const navigate = useNavigate();
-  const groups = useMemo(
-    () => neu.nodes.filter((n) => n.level === "group"),
-    [neu],
-  );
-  const edges = useMemo(
-    () => neu.edges.filter((e) => e.level === "group"),
-    [neu],
-  );
   const { diff, rows } = useMemo(() => driftOnMap(file, neu), [file, neu]);
-  const threshold = useMemo(
-    () => defaultThreshold(edges.map((e) => e.source_files)),
-    [edges],
-  );
-  // a new arrow is always drawn, whatever its size
-  const drawn = edges.filter(
-    (e) => e.source_files >= threshold || diff.edges.has(e.id),
-  );
   return (
     <section
       aria-labelledby="drift-map-title"
@@ -832,23 +814,10 @@ function DriftMap({ file, neu }: { file: DriftFile; neu: Analysis }) {
         <h2 id="drift-map-title" className="text-base font-semibold">
           Where it changed
         </h2>
-        <span className="text-text-2">
-          dashed: a dependency between groups that did not exist before ·
-          orange: it is part of a cycle · marks above a group: its net drift
-        </span>
+        <span className="text-text-2">Coupling keeps its grayscale; labels and borders show changes since March 2025.</span>
       </div>
       <div className="grid">
-        <div className="max-h-[70vh] overflow-auto border-b border-border bg-bg p-2 max-sm:hidden">
-          <ModuleMap
-            groups={groups}
-            edges={drawn}
-            threshold={1}
-            selected={null}
-            onSelect={(id) => id && navigate(exploreUrl(neu.meta.repo, id))}
-            label={`Module groups of ${displayName(neu.meta.repo)} with their changes since March 2025`}
-            diff={diff}
-          />
-        </div>
+        <DriftGraph analysis={neu} diff={diff} file={file} />
         <div className="max-h-[60vh] overflow-auto">
           <table className="w-full border-collapse text-sm">
             <caption className="sr-only">
@@ -905,13 +874,11 @@ function DriftView({
   neu,
   drift,
   file,
-  showMap,
 }: {
   old: Analysis;
   neu: Analysis;
   drift: DriftData;
   file: DriftFile | null;
-  showMap: boolean;
 }) {
   const repo = neu.meta.repo;
   const appearedKept = drift.mutual.appeared.filter((p) => !p.withNewModule);
@@ -946,7 +913,7 @@ function DriftView({
         <>
           <Verdicts verdicts={file.verdicts} />
           <TopChanges file={file} old={old} neu={neu} />
-          {showMap && <DriftMap file={file} neu={neu} />}
+          <DriftMap file={file} neu={neu} />
           <FindingCounts file={file} />
           <Events file={file} old={old} neu={neu} />
         </>
@@ -1048,7 +1015,7 @@ function DriftView({
   );
 }
 
-export function Drift({ showMap = true }: { showMap?: boolean }) {
+export function Drift() {
   const { repo = "" } = useParams();
   const index = useIndex();
   const found =
@@ -1146,7 +1113,6 @@ export function Drift({ showMap = true }: { showMap?: boolean }) {
       neu={newA.data}
       drift={drift}
       file={file.status === "ready" ? file.data : null}
-      showMap={showMap}
     />
   );
 }

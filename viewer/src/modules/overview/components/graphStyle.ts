@@ -70,9 +70,38 @@ export const graphStyle = (
   {
     selector: "edge.connection-selected",
     style: {
+      visibility: "visible",
       "underlay-color": tokens.getPropertyValue("--graph-selection").trim(),
       "underlay-opacity": 0.3,
       "underlay-padding": 4,
+    },
+  },
+  {
+    selector: "edge.drift-added",
+    style: {
+      visibility: "visible", opacity: 1, "line-style": "dashed",
+      "underlay-color": tokens.getPropertyValue("--graph-drift-added").trim(),
+      "underlay-opacity": 0.3, "underlay-padding": 4,
+      label: "data(drift_label)",
+      color: tokens.getPropertyValue("--graph-drift-added").trim(),
+      "font-size": 11, "text-rotation": "autorotate",
+      "text-background-color": tokens.getPropertyValue("--graph-surface").trim(), "text-background-opacity": 1,
+      "text-background-padding": "3px",
+    },
+  },
+  {
+    selector: "node.drift-node",
+    style: { label: "data(drift_label)", "border-width": 3, opacity: 1 },
+  },
+  ...(["erosion", "healthy", "mixed"] as const).map((mark) => ({
+    selector: `node.drift-${mark}`,
+    style: { "border-color": tokens.getPropertyValue(`--graph-drift-${mark}`).trim() },
+  })),
+  {
+    selector: "node.drift-node.connection-selected",
+    style: {
+      "underlay-color": tokens.getPropertyValue("--graph-selection").trim(),
+      "underlay-opacity": 0.3, "underlay-padding": 8,
     },
   },
   {
@@ -83,6 +112,8 @@ export const graphStyle = (
       visibility: "visible",
       opacity: 1,
       "line-style": "dashed",
+      "underlay-color": tokens.getPropertyValue("--graph-issue").trim(),
+      color: tokens.getPropertyValue("--graph-issue").trim(),
     },
   },
   {

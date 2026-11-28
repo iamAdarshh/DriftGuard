@@ -1,119 +1,21 @@
-import cytoscape, { type Core, type ElementDefinition } from "cytoscape";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { Minus, Plus } from "lucide-react";
 import type { Analysis } from "../../../types/analysis";
-import fcose from "cytoscape-fcose";
-import { graphStyle } from "./graphStyle";
-import { useCycleReferences } from "../../../lib/data";
-import { issueEdgeIds } from "../../../lib/cycleHighlight";
-import {
-  connectionStrength,
-  highlightConnections,
-  highlightIssue,
-} from "./graphConnections";
-
-cytoscape.use(fcose);
-
-const layoutOptions: fcose.FcoseLayoutOptions = {
-  name: "fcose",
-  quality: "proof",
-  randomize: false,
-  animate: false,
-  fit: false,
-  packComponents: false,
-  nodeDimensionsIncludeLabels: true,
-  nodeRepulsion: () => 9000,
-  idealEdgeLength: (edge: cytoscape.EdgeSingular) => {
-    const weight = Number(edge.data("source_files")) || 1;
-    return Math.max(70, 220 / Math.sqrt(weight));
-  },
-  numIter: 2500,
-};
-
-const MAX_VISIBLE_EDGES = 28;
-
-function graphData(analysis: Analysis) {
-  const groupedNodes = analysis.nodes.filter((node) => node.level === "group");
-  const nodes = groupedNodes.length
-    ? groupedNodes
-    : analysis.nodes.filter((node) => node.level === "module");
-  const nodeIds = new Set(nodes.map((node) => node.id));
-  const level: "group" | "module" = groupedNodes.length ? "group" : "module";
-  const connections = analysis.edges
-    .filter(
-      (edge) =>
-        edge.level === level && nodeIds.has(edge.src) && nodeIds.has(edge.dst),
-    )
-    .sort(
-      (a, b) =>
-        b.source_files - a.source_files ||
-        b.references - a.references ||
-        a.src.localeCompare(b.src) ||
-        a.dst.localeCompare(b.dst),
-    );
-  const displayedConnections = connections.slice(0, MAX_VISIBLE_EDGES);
-  const elements: ElementDefinition[] = nodes.map((node) => ({
-    data: {
-      id: node.id,
-      label: `${node.name}\n${node.metrics.files.toLocaleString()} files`,
-    },
-    position: node.position ?? { x: 0, y: 0 },
-    classes: "directory",
-  }));
-  const weights = connections.map((edge) => edge.source_files);
-  connections.forEach((edge, index) => {
-    elements.push({
-      data: {
-        id: edge.id,
-        source: edge.src,
-        target: edge.dst,
-        source_files: edge.source_files,
-        references: edge.references,
-        strength: connectionStrength(edge.source_files, weights),
-      },
-      classes: index < MAX_VISIBLE_EDGES ? "" : "connection-hidden",
-    });
-  });
-  return {
-    elements,
-    nodes,
-    connections,
-    displayedConnections,
-    level,
-  };
-}
+import { dependencyGraph, MAX_VISIBLE_EDGES } from "../../shared/graph/dependencyGraph";
+import { useCycleHighlight } from "../../shared/graph/useCycleHighlight";
+import { useDependencyGraph } from "../../shared/graph/useDependencyGraph";
 
 function RepositoryGraph({ analysis }: { analysis: Analysis }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const cyRef = useRef<Core | null>(null);
-  const [zoom, setZoom] = useState(100);
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get("graphSelection");
   const { elements, nodes, connections, level } = useMemo(
-    () => graphData(analysis),
+    () => dependencyGraph(analysis, analysis.nodes.some((node) => node.level === "group") ? "group" : "module"),
     [analysis],
   );
-  const selectedIssue =
-    analysis.findings.find(
-      (finding) => finding.id === searchParams.get("issue"),
-    ) ?? null;
-  const evidence = useCycleReferences(
-    analysis.meta.repo,
-    selectedIssue?.type === "dependency_cycle" ? analysis.meta.sha : null,
-  );
-  const issueEdges = useMemo(
-    () =>
-      issueEdgeIds(
-        analysis,
-        selectedIssue,
-        level,
-        evidence.status === "ready" ? evidence.data : null,
-      ),
-    [analysis, selectedIssue, level, evidence],
-  );
+  const { selectedIssue, evidence, issueEdges } = useCycleHighlight(analysis, level);
   const visibleConnections = connections.filter(
-    (edge, index) => index < MAX_VISIBLE_EDGES || issueEdges.has(edge.id),
+    (edge, index) => index < MAX_VISIBLE_EDGES || issueEdges.has(edge.id) || edge.id === selectedId,
   );
 
   const select = (id: string | null) => {
@@ -128,45 +30,7 @@ function RepositoryGraph({ analysis }: { analysis: Analysis }) {
       { replace: true },
     );
   };
-  const selectFromGraph = useEffectEvent(select);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-    const cy = cytoscape({
-      container: containerRef.current,
-      elements,
-      style: graphStyle(getComputedStyle(containerRef.current)),
-      layout: layoutOptions,
-      minZoom: 0.08,
-      maxZoom: 1.6,
-    });
-    cyRef.current = cy;
-    const updateZoom = () => setZoom(Math.round(cy.zoom() * 100));
-    const fitGraph = () => {
-      cy.fit(cy.nodes(), 56);
-      updateZoom();
-    };
-    cy.on("zoom", updateZoom);
-    cy.on("tap", (event) => {
-      const id: string | null = event.target === cy ? null : event.target.id();
-      selectFromGraph(id);
-    });
-    fitGraph();
-    const resizeObserver = new ResizeObserver(fitGraph);
-    resizeObserver.observe(containerRef.current);
-    return () => {
-      resizeObserver.disconnect();
-      cy.off("zoom", updateZoom);
-      cy.destroy();
-      cyRef.current = null;
-    };
-  }, [elements]);
-
-  useEffect(() => {
-    if (!cyRef.current) return;
-    highlightConnections(cyRef.current, selectedId);
-    highlightIssue(cyRef.current, issueEdges);
-  }, [analysis, selectedId, issueEdges]);
+  const { containerRef, zoom, changeZoom } = useDependencyGraph({ elements, selectedId, onSelect: select, issueEdges });
 
   const selectedEdge = connections.find((edge) => edge.id === selectedId);
   const selectedNode = nodes.find(
@@ -175,17 +39,6 @@ function RepositoryGraph({ analysis }: { analysis: Analysis }) {
   const outgoingCount = visibleConnections.filter(
     (edge) => edge.src === selectedNode?.id,
   ).length;
-
-  const changeZoom = (factor: number) => {
-    const cy = cyRef.current;
-    if (!cy) return;
-    const next = Math.max(
-      cy.minZoom(),
-      Math.min(cy.maxZoom(), cy.zoom() * factor),
-    );
-    cy.zoom(next);
-    setZoom(Math.round(next * 100));
-  };
 
   return (
     <div
@@ -198,7 +51,7 @@ function RepositoryGraph({ analysis }: { analysis: Analysis }) {
           className="size-full"
           ref={containerRef}
           aria-label="Interactive repository dependency graph"
-          role="presentation"
+          role="img"
         />
       </div>
       <details className="absolute left-10 top-[155px] z-20 max-w-[260px] rounded-lg border border-[#393d4d] bg-[#1c2030] p-3 text-sm text-[#d9dceb] focus-within:outline focus-within:outline-2 focus-within:outline-[#b8a6ef] max-[640px]:left-4 max-[640px]:top-[128px]">

@@ -29,3 +29,30 @@ for (const route of ["/dependency-cycle/report", "/acme-drift/drift"]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+test("drift overlay and graph level keep the event filters in the URL", async ({ page }) => {
+  await page.goto("/acme-drift/drift?class=erosion");
+  await expect(page.getByRole("heading", { name: "Where it changed" })).toBeVisible();
+  const overlay = page.getByRole("checkbox", { name: "Show drift overlay" });
+  await expect(overlay).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Drift graph level" })).toHaveValue("module");
+  await overlay.uncheck();
+  await expect(page).toHaveURL(/map=plain/);
+  await expect(page).toHaveURL(/class=erosion/);
+  await page.getByRole("combobox", { name: "Drift graph level" }).selectOption("group");
+  await expect(page).toHaveURL(/mapLevel=group/);
+  await expect(page.getByRole("list", { name: "Drift graph legend" })).toHaveCount(0);
+  await overlay.check();
+  await expect(page.getByRole("list", { name: "Drift graph legend" })).toBeVisible();
+  await expect(page.getByRole("table", { name: /Changes per module group/ })).toBeVisible();
+});
+
+test("Explore keeps the P3 shell and exposes the continuous coupling legend", async ({ page }) => {
+  await page.goto("/dependency-cycle/explore");
+  await expect(page.getByRole("heading", { name: "Explore your architecture." })).toBeVisible();
+  const graph = page.getByRole("region", { name: "Module map", exact: true });
+  await expect(graph.getByText(/thin gray → bold white/)).toBeVisible();
+  await graph.getByRole("tab", { name: "table", exact: true }).click();
+  await expect(graph.getByRole("table")).toBeVisible();
+  await expect(page).toHaveURL(/view=table/);
+});

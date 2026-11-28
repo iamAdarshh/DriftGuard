@@ -1,11 +1,37 @@
 /**
- * Drift on the group-level map (DESIGN.md §2.5 "map in diff mode"), from the
- * analyzer's drift file: module arrows rolled up to group arrows, and each
- * classified event placed on the group that holds its module or class.
+ * Drift on the group/module map, from the analyzer's drift file. Aggregate
+ * arrows at the requested level and place events on their containing nodes.
  */
-import type { EdgeMark, GroupMark, MapDiff } from "../components/ModuleMap";
+import type { Core } from "cytoscape";
 import type { Analysis } from "../types/analysis";
 import type { DriftFile } from "./drift-file";
+
+export type EdgeMark = "added" | "erosion";
+export type GroupMark = "erosion" | "healthy" | "mixed";
+export type MapDiff = {
+  edges: Map<string, EdgeMark>;
+  groups: Map<string, GroupMark>;
+};
+
+export const DRIFT_LABELS: Record<GroupMark, string> = {
+  erosion: "! Erosion", healthy: "✓ Improved", mixed: "± Mixed",
+};
+
+/** Presentation only: apply analyzer-derived marks without moving or reweighting anything. */
+export function highlightDrift(cy: Core, diff: MapDiff | null): void {
+  cy.elements().removeClass("drift-added drift-erosion drift-healthy drift-mixed drift-node");
+  if (!diff) return;
+  for (const [id, mark] of diff.edges) {
+    const edge = cy.getElementById(id).edges();
+    edge.data("drift_label", mark === "erosion" ? "New · cycle" : "New");
+    edge.addClass("drift-added");
+  }
+  for (const [id, mark] of diff.groups) {
+    const node = cy.getElementById(id).nodes();
+    node.data("drift_label", `${node.data("label")}\n${DRIFT_LABELS[mark]}`);
+    node.addClass(`drift-node drift-${mark}`);
+  }
+}
 
 export type GroupChange = {
   group: string;
@@ -20,12 +46,13 @@ export type GroupChange = {
 export function driftOnMap(
   file: DriftFile,
   head: Analysis,
+  targetLevel: "group" | "module" = "group",
 ): { diff: MapDiff; rows: GroupChange[] } {
   const parent = new Map(head.nodes.map((n) => [n.id, n.parent]));
   const level = new Map(head.nodes.map((n) => [n.id, n.level]));
   const groupOf = (id: string): string | null => {
     let current: string | null | undefined = id;
-    while (current && level.get(current) !== "group")
+    while (current && level.get(current) !== targetLevel)
       current = parent.get(current);
     return current ?? null;
   };

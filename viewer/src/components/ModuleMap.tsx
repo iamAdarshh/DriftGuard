@@ -1,5 +1,6 @@
 import { useMemo, type RefObject } from "react";
 import type { Edge, Node } from "../types/analysis";
+import type { MapDiff } from "../lib/drift-map";
 import {
   arrowPath,
   BOX_H,
@@ -24,14 +25,7 @@ type Props = {
   diff?: MapDiff;
 };
 
-/** "added": a new arrow; "erosion": a new arrow inside a cycle. */
-export type EdgeMark = "added" | "erosion";
-/** Net drift of a group's code: more erosions, more improvements, or both. */
-export type GroupMark = "erosion" | "healthy" | "mixed";
-export type MapDiff = {
-  edges: Map<string, EdgeMark>;
-  groups: Map<string, GroupMark>;
-};
+export type { EdgeMark, GroupMark, MapDiff } from "../lib/drift-map";
 
 const GROUP_MARK = {
   erosion: {

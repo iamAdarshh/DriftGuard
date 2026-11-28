@@ -9,8 +9,13 @@ import driftMatch from "../../../../tests/data/sample-results/acme-drift/9cc6432
 import driftFile from "../../../../tests/data/sample-results/acme-drift/9cc643247410747388460df2bb2ef5850f4e8228/drift-d1beff80e213927028166bf15bc76ffcdea32dbd.json";
 import App from "../../../App";
 import { clearDataCache } from "../../../lib/data";
+import { useDependencyGraph } from "../../shared/graph/useDependencyGraph";
 import type { Analysis } from "../../../types/analysis";
 import type { SnapshotSummary } from "../../../lib/index-types";
+
+vi.mock("../../shared/graph/useDependencyGraph", () => ({
+  useDependencyGraph: vi.fn(() => ({ containerRef: { current: null }, zoom: 100, changeZoom: vi.fn() })),
+}));
 
 vi.mock("./RepositoryGraph", () => ({
   default: ({ analysis }: { analysis: Analysis }) => <div data-testid="p3-graph">Cytoscape graph at {analysis.meta.sha}</div>,
@@ -127,7 +132,7 @@ it("opens a ranked finding with facts, source evidence, and a link to the exact 
   expect(screen.queryByRole("img", { name: /finding and their dependencies/ })).not.toBeInTheDocument();
 });
 
-it("loads the existing drift analysis with filters and tables, leaving the map overlay for the next step", async () => {
+it("loads drift with the shared graph, filters, tables and a URL-backed overlay toggle", async () => {
   const head = driftHead as unknown as Analysis;
   const old = driftOld as unknown as Analysis;
   snapshots = [summary(head, { matches: [old.meta.sha], drifts: [old.meta.sha] }), summary(old)];
@@ -141,7 +146,18 @@ it("loads the existing drift analysis with filters and tables, leaving the map o
   await userEvent.click(screen.getByRole("button", { name: "Erosion" }));
   expect(screen.getByRole("button", { name: "Erosion" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("table", { name: /Module arrows that changed/ })).toBeVisible();
-  expect(screen.queryByRole("heading", { name: /map/i })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Where it changed" })).toBeVisible();
+  const overlay = screen.getByRole("checkbox", { name: "Show drift overlay" });
+  expect(overlay).toBeChecked();
+  await userEvent.click(overlay);
+  expect(overlay).not.toBeChecked();
+  expect(screen.queryByRole("list", { name: "Drift graph legend" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Erosion" })).toHaveAttribute("aria-pressed", "true");
+  expect(vi.mocked(useDependencyGraph).mock.lastCall?.[0].diff).toBeNull();
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Drift graph level" }), "group");
+  await userEvent.click(overlay);
+  expect(screen.getByRole("list", { name: "Drift graph legend" })).toBeVisible();
+  expect(vi.mocked(useDependencyGraph).mock.lastCall?.[0].diff?.groups.get("group:all")).toBe("mixed");
 });
 
 it("loads Explore from the same API and honors deep links to modules", async () => {
@@ -186,4 +202,19 @@ it("retries an index failure before requesting any analysis", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("The data server answered 503.");
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByTestId("p3-graph")).toBeVisible();
+});
+
+it("Explore sends weighted module edges to the shared renderer and exposes their counts and selection", async () => {
+  renderAt("/artemis/explore");
+  const panel = await screen.findByRole("complementary", { name: "Selected module details" });
+  const edge = current.edges.find((item) => item.level === "module" && item.src === current.nodes.find((node) => node.level === "module")?.id)!;
+  expect(vi.mocked(useDependencyGraph).mock.lastCall?.[0].active).toBe(true);
+  const element = vi.mocked(useDependencyGraph).mock.lastCall?.[0].elements.find((item) => item.data.id === edge.id);
+  expect(element?.data).toMatchObject({ source_files: edge.source_files, references: edge.references });
+  const src = current.nodes.find((node) => node.id === edge.src)!.name;
+  const dst = current.nodes.find((node) => node.id === edge.dst)!.name;
+  const button = within(panel).getByRole("button", { name: `${src} → ${dst} ${edge.source_files} source files · ${edge.references} references` });
+  await userEvent.click(button);
+  expect(vi.mocked(useDependencyGraph).mock.lastCall?.[0].selectedId).toBe(edge.id);
+  expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent(dst);
 });
