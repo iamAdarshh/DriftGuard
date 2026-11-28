@@ -200,3 +200,16 @@ No size requirement (not delivered).
 **Decisions**
 1. P1 writes `analyzer/driftguard/config.py` (pydantic boundary model) and `corpus/corpus.yaml` with the three delivery repos and pinned SHAs from PLAN §2, the n8n exclusions (D2) and the first module-group maps.
 2. P4 owns the file from then on: adds the robustness corpus (D5) and the n8n backup repo, and verifies sizes.
+
+---
+
+## D11: Vue single-file components are parsed (script blocks), Sat 28 Nov 03:00
+
+**Why:** n8n's frontend has 1,652 `.vue` files (about 11 MB) next to 14,091 `.ts` files. With Java/TS/TSX only (D1), `editor-ui` and `design-system` would lose most of their code and imports, and imports of `./Foo.vue` would count as unresolved.
+
+**Decisions**
+1. Parse the `<script>` / `<script setup>` blocks of `.vue` files with the TypeScript extractor. Template and style are blanked (newlines kept), so line numbers match the original file. (P1)
+2. Lines of code for `.vue` count the script blocks only; templates are not analysed. Disclosed in the methods section.
+3. `*.spec.vue` is excluded like other tests (D9).
+
+**Effect (n8n `71e12b4b1283`):** +168,232 lines and +14,746 imports from 1,652 components; 4 components with parse errors.

@@ -17,13 +17,14 @@ from driftguard.model.types import ParsedFile
 from driftguard.parse import java, typescript
 from driftguard.parse.java import parse_java
 from driftguard.parse.typescript import parse_typescript
+from driftguard.parse.vue import parse_vue
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
     from pathlib import Path
 
 # Bump whenever extraction logic changes: invalidates every cached parse.
-PARSER_REVISION = 5
+PARSER_REVISION = 6
 
 # Versioned branch-point rules per language (PLAN 3.2), published in the report.
 BRANCH_RULES: dict[str, str] = {
@@ -35,6 +36,7 @@ _PARSERS: dict[str, Callable[[str, bytes], ParsedFile]] = {
     ".java": parse_java,
     ".ts": parse_typescript,
     ".tsx": parse_typescript,
+    ".vue": parse_vue,  # <script> blocks only (D11)
 }
 SUPPORTED_SUFFIXES = tuple(sorted(_PARSERS))
 
