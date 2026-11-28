@@ -7,6 +7,7 @@ annotations are the class decorators in the file (`Component`, `Injectable`, ...
 
 import hashlib
 import posixpath
+import re
 from typing import Literal
 
 import tree_sitter as ts
@@ -111,6 +112,14 @@ _STOP_NODES = frozenset(
 )
 _MODULE_SCOPE = frozenset({"program", "export_statement"})
 
+# TS 5 `export type * [as ns] from '...'` is not in the tree-sitter grammar yet
+# (0.23.2): it parses as an ERROR. Files with errors recover exactly this form.
+_EXPORT_TYPE_STAR = re.compile(
+    rb"^[ \t]*export[ \t]+type[ \t]+\*[ \t]+(?:as[ \t]+([A-Za-z_$][\w$]*)[ \t]+)?"
+    rb"from[ \t]+(['\"])([^'\"\n]+)\2",
+    re.MULTILINE,
+)
+
 
 def parse_typescript(path: str, source: bytes) -> ParsedFile:
     grammar = _GRAMMARS["tsx" if path.endswith(".tsx") else "typescript"]
@@ -140,7 +149,7 @@ def parse_typescript(path: str, source: bytes) -> ParsedFile:
         content_hash=hashlib.sha256(source).hexdigest(),
         package=posixpath.dirname(path),
         loc=loc(source, captures.get("comment", [])),
-        imports=_imports(root, captures.get("dynamic_import", [])),
+        imports=_imports(root, captures.get("dynamic_import", []), source),
         exports=_exports(root),
         types=(file_decl,),
         refs=_refs(path, captures, decls, angular),
@@ -185,7 +194,7 @@ def _accessibility_hidden(node: ts.Node) -> bool:
 # ------------------------------------------------------------------- imports
 
 
-def _imports(root: ts.Node, dynamic: list[ts.Node]) -> tuple[Import, ...]:
+def _imports(root: ts.Node, dynamic: list[ts.Node], file_bytes: bytes) -> tuple[Import, ...]:
     imports: list[Import] = []
     for child in root.named_children:
         source = child.child_by_field_name("source")
@@ -209,7 +218,29 @@ def _imports(root: ts.Node, dynamic: list[ts.Node]) -> tuple[Import, ...]:
     imports += [
         Import(target=_string_value(s), line=line(s), kind="dynamic") for s in dynamic
     ]  # literal `import('./x')`: Angular lazy routes
+    if root.has_error:
+        # The grammar may keep `export * from` but drop `type`: the recovered record wins.
+        recovered = {(i.line, i.target): i for i in _recover_export_type_star(file_bytes)}
+        imports = [i for i in imports if (i.line, i.target) not in recovered]
+        imports += recovered.values()
     return tuple(sorted(imports, key=lambda i: (i.line, i.target, i.kind)))
+
+
+def _recover_export_type_star(source: bytes) -> list[Import]:
+    recovered: list[Import] = []
+    for match in _EXPORT_TYPE_STAR.finditer(source):
+        alias = match.group(1)
+        recovered.append(
+            Import(
+                target=match.group(3).decode("utf-8", "replace"),
+                line=source.count(b"\n", 0, match.start()) + 1,
+                kind="reexport",
+                is_wildcard=alias is None,
+                type_only=True,
+                names=(ImportedName(imported="*", local=alias.decode()),) if alias else (),
+            )
+        )
+    return recovered
 
 
 def _has_type_keyword(node: ts.Node) -> bool:
