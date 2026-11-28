@@ -10,7 +10,7 @@ test("Fix first opens the finding, and evidence shows the cited source line", as
     .getByRole("region", { name: "Fix first" })
     .getByRole("link", {
       name: /Dependency cycle between 3 modules/,
-    });
+  });
   await expect(link).toBeVisible();
   await link.click();
   await expect(page).toHaveURL(
@@ -43,4 +43,44 @@ test("an unknown finding says so", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText(
     "No finding with id nope",
   );
+});
+
+test("issue selection combines orange evidence with coupling widths", async ({
+  page,
+}, info) => {
+  await page.goto("/dependency-cycle");
+  await page.getByLabel("Highlight issue").selectOption(ID);
+  await expect(page).toHaveURL(/issue=/);
+  if (info.project.name === "phone") {
+    await expect(page.getByRole("table")).toContainText("Selected issue");
+    return;
+  }
+  const map = page.getByRole("group", {
+    name: /Module groups of dependency-cycle/,
+  });
+  const arrows = map.locator("path[data-edge-id]");
+  await expect(arrows).toHaveCount(3);
+  await expect(map.locator('path[data-issue="true"]')).toHaveCount(3);
+  const widths = await arrows.evaluateAll((list) =>
+    list.map((p) => p.getAttribute("stroke-width")),
+  );
+  const positions = await map
+    .locator("rect")
+    .evaluateAll((list) =>
+      list.map((p) => [p.getAttribute("x"), p.getAttribute("y")]),
+    );
+  await page.getByLabel("Highlight issue").selectOption("");
+  await expect(map.locator('path[data-issue="true"]')).toHaveCount(0);
+  expect(
+    await arrows.evaluateAll((list) =>
+      list.map((p) => p.getAttribute("stroke-width")),
+    ),
+  ).toEqual(widths);
+  expect(
+    await map
+      .locator("rect")
+      .evaluateAll((list) =>
+        list.map((p) => [p.getAttribute("x"), p.getAttribute("y")]),
+      ),
+  ).toEqual(positions);
 });

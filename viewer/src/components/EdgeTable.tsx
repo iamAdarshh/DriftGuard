@@ -11,11 +11,13 @@ export function EdgeTable({
   byId,
   selected,
   onClear,
+  issueEdges,
 }: {
   edges: Edge[];
   byId: Map<string, Node>;
   selected: string | null;
   onClear: () => void;
+  issueEdges?: ReadonlySet<string>;
 }) {
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({
     key: "source_files",
@@ -96,7 +98,14 @@ export function EdgeTable({
               key={e.id}
               className="border-t border-border hover:bg-surface-2"
             >
-              <td className="px-4 py-2">{name(e.src)}</td>
+              <td className="px-4 py-2">
+                {name(e.src)}
+                {issueEdges?.has(e.id) && (
+                  <span className="ml-2 text-xs font-semibold text-erosion">
+                    Selected issue
+                  </span>
+                )}
+              </td>
               <td className="px-4 py-2">{name(e.dst)}</td>
               <td className="px-4 py-2 text-right font-mono text-xs">
                 {e.source_files.toLocaleString("en-US")}

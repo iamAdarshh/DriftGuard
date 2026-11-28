@@ -18,6 +18,8 @@ The dev server reads the analyzer output in `../results/` and serves it at `/dat
 
 No results yet? Run `uv run driftguard analyze artemis` in `analyzer/` and reload. To point at another folder: `DRIFTGUARD_RESULTS=/path/to/results npm run dev`. Add `?theme=dark` to any URL for the dark theme (light is the default, for projectors).
 
+The map refines the analyzer's starting coordinates with weighted fCoSE, without animation or randomized initialization. Layout uses all dependencies, including arrows below the display threshold. Edge width and neutral brightness encode distinct source-file count on a logarithmic scale; dark mode runs from gray to white, while light mode uses darker ink for stronger edges. **Highlight issue** marks the selected dependency cycle's supporting arrows orange and dashed, retaining their coupling widths and positions. Its evidence remains visible below the threshold and is labelled in the list view. Open issue details for dependencies within a single group; findings without dependency-edge evidence do not color unrelated arrows. These viewer positions do not alter the generated `analysis.json`.
+
 ## Local LLM judge and explanation prompts
 
 Set up Codex CLI and put `LLM_API_KEY` in the ignored repository-root `.env` file with permissions `0600`. A process-local `LLM_API_KEY` takes precedence. DriftGuard reports CHECK24 usage in USD. [CHECK24 LLM access](https://hackatum.check24.de/llm)

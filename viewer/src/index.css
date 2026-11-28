@@ -108,8 +108,8 @@
   --color-neutral-soft: #282827;
   --color-review: #e2b84f;
   --color-review-soft: #342a10;
-  --color-edge: #868682;
-  --color-edge-strong: #ededeb;
+  --color-edge: #777777;
+  --color-edge-strong: #ffffff;
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.5);
   --shadow-2: 0 8px 24px rgb(0 0 0 / 0.6);
 }

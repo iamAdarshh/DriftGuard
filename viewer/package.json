@@ -10,6 +10,7 @@
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run",
     "test:a11y": "playwright test",
+    "test:graph": "vitest run src/lib/coupling.test.ts src/components/ModuleMap.test.tsx",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cytoscape": "^3.35.0",
+    "cytoscape-fcose": "2.2.0",
     "d3": "^7.9.2",
     "kbar": "^1.0.0",
     "lucide-react": "^1.83.0",
@@ -39,6 +41,7 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
+    "@types/cytoscape-fcose": "^2.2.5",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

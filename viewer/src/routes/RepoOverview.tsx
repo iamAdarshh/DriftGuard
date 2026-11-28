@@ -21,6 +21,7 @@ import { Button } from "../components/ui/button";
 import { useAnalysis, useIndex } from "../lib/data";
 import { exploreUrl } from "../lib/graph";
 import { defaultThreshold } from "../lib/map";
+import { findingEdgeIds } from "../lib/coupling";
 import {
   displayName,
   languageLabel,
@@ -303,6 +304,12 @@ function Overview({
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "list" ? "list" : "map";
   const selected = params.get("group");
+  const selectedIssue =
+    analysis.findings.find((f) => f.id === params.get("issue")) ?? null;
+  const issueEdges = useMemo(
+    () => findingEdgeIds(analysis, selectedIssue, "group"),
+    [analysis, selectedIssue],
+  );
   const [copied, setCopied] = useState(false);
   const mapViewport = useRef<HTMLDivElement>(null);
   const groupPicker = useRef<HTMLSelectElement>(null);
@@ -320,7 +327,9 @@ function Overview({
     () => defaultThreshold(edges.map((e) => e.source_files)),
     [edges],
   );
-  const shownCount = edges.filter((e) => e.source_files >= threshold).length;
+  const shownCount = edges.filter(
+    (e) => e.source_files >= threshold || issueEdges.has(e.id),
+  ).length;
   const selectedGroup = selected ? (byId.get(selected) ?? null) : null;
 
   const update = (changes: Record<string, string | null>) =>
@@ -493,6 +502,38 @@ function Overview({
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-sm">
+            <label htmlFor="map-issue">Highlight issue</label>
+            <select
+              id="map-issue"
+              value={selectedIssue?.id ?? ""}
+              onChange={(event) =>
+                update({ issue: event.target.value || null })
+              }
+              className="min-h-8 min-w-0 max-w-full rounded-control border border-border-strong bg-surface px-2 text-text"
+            >
+              <option value="">None</option>
+              {analysis.findings.map((finding) => (
+                <option key={finding.id} value={finding.id}>
+                  {finding.title}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-text-2">
+              Thicker / brighter = more source files. Orange dashed = selected
+              issue.
+            </span>
+            {selectedIssue && (
+              <span role="status" className="text-xs text-text-2">
+                {issueEdges.size} supporting group arrows.{" "}
+                <Link
+                  to={`/${encodeURIComponent(m.repo)}/findings/${encodeURIComponent(selectedIssue.id)}`}
+                >
+                  Open issue details
+                </Link>
+              </span>
+            )}
+          </div>
           <div className="grid min-w-0 xl:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
             <div className="min-w-0">
               {/* On phones the map is replaced by its list (DESIGN.md §8). */}
@@ -500,6 +541,7 @@ function Overview({
                 <ModuleMap
                   groups={groups}
                   edges={edges}
+                  issueEdges={issueEdges}
                   threshold={threshold}
                   selected={selectedGroup?.id ?? null}
                   onSelect={(id) => update({ group: id })}
@@ -537,6 +579,7 @@ function Overview({
                   byId={byId}
                   selected={selectedGroup?.id ?? null}
                   onClear={clearGroup}
+                  issueEdges={issueEdges}
                 />
               </div>
             </div>
