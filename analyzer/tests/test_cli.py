@@ -12,6 +12,11 @@ def test_version() -> None:
     assert result.stdout.strip() == __version__
 
 
-def test_analyze_not_implemented_exits_nonzero() -> None:
-    result = runner.invoke(app, ["analyze", "fixture-cycle", "--no-judge"])
-    assert result.exit_code == 1
+def test_analyze_unknown_repo_is_a_usage_error() -> None:
+    result = runner.invoke(app, ["analyze", "no-such-repo", "--no-judge"])
+    assert result.exit_code == 2
+
+
+def test_analyze_rejects_unknown_snapshot() -> None:
+    result = runner.invoke(app, ["analyze", "n8n", "--snapshot", "yesterday"])
+    assert result.exit_code == 2
