@@ -5,6 +5,8 @@ const PAGES = ["/", "/dependency-cycle", "/dependency-cycle/drift", "/no-such-re
 
 for (const path of PAGES) {
   test(`no serious or critical axe violations on ${path}`, async ({ page }) => {
+    // Reduced motion: colours switch instantly, so axe measures the final theme, not a transition.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(path);
     await expect(page.getByRole("main")).toBeVisible();
     for (const theme of ["light", "dark"]) {

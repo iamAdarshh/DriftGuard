@@ -29,40 +29,45 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
 
-  /* colour roles (light, the default: best on projectors) */
-  --color-bg: #f7f6f2;
+  /* colour roles, "Ink and signal" (light, the default: best on projectors).
+     Colour only carries meaning: actions and selection are ink; blue and orange
+     are reserved for status (and blue for links). The header is a solid ink band. */
+  --color-bg: #f2f2f1;
   --color-surface: #ffffff;
-  --color-surface-2: #eeece5;
-  --color-border: #dcd9cf;
-  --color-border-strong: #a9a597;
-  --color-text: #1a2231;
-  --color-text-2: #4f5665;
-  --color-accent: #1f4e9e;
-  --color-accent-soft: #e4ebf7;
-  --color-focus: #1f4e9e;
+  --color-surface-2: #e9e9e7;
+  --color-border: #d9d9d6;
+  --color-border-strong: #858581;
+  --color-text: #141414;
+  --color-text-2: #575754;
+  --color-accent: #141414;
+  --color-accent-ink: #ffffff;
+  --color-accent-soft: #e4e4e1;
+  --color-shell: #141414;
+  --color-shell-ink: #f2f2f1;
+  --color-shell-muted: #a3a39f;
+  --color-link: #1747d6;
+  --color-focus: #1747d6;
 
   /* semantic: blue/orange, always paired with icon + label */
-  --color-high: #a8430a;
-  --color-high-soft: #fbeadf;
-  --color-medium: #7b5a00;
-  --color-medium-soft: #f6eed6;
-  --color-low: #3d5a80;
-  --color-low-soft: #e6edf5;
-  --color-healthy: #1f5fb8;
-  --color-healthy-soft: #e3edfa;
-  --color-erosion: #a8430a;
-  --color-erosion-soft: #fbeadf;
-  --color-neutral: #5a606b;
-  --color-neutral-soft: #ecebe7;
-  --color-review: #7b5a00;
-  --color-review-soft: #f6eed6;
-  --color-dim-structure: #2e6b6f;
-  --color-dim-change: #75593f;
-  --color-edge: #6b7180;
-  --color-edge-strong: #1a2231;
+  --color-high: #c03d0c;
+  --color-high-soft: #fdece4;
+  --color-medium: #8a5f00;
+  --color-medium-soft: #f8eed7;
+  --color-low: #575754;
+  --color-low-soft: #ececea;
+  --color-healthy: #1747d6;
+  --color-healthy-soft: #e5ecfc;
+  --color-erosion: #c03d0c;
+  --color-erosion-soft: #fdece4;
+  --color-neutral: #575754;
+  --color-neutral-soft: #ececea;
+  --color-review: #8a5f00;
+  --color-review-soft: #f8eed7;
+  --color-edge: #7a7a76;
+  --color-edge-strong: #141414;
 
-  --shadow-1: 0 1px 2px rgb(26 34 49 / 0.06), 0 2px 8px rgb(26 34 49 / 0.05);
-  --shadow-2: 0 4px 12px rgb(26 34 49 / 0.1), 0 12px 32px rgb(26 34 49 / 0.08);
+  --shadow-1: 0 1px 2px rgb(20 20 20 / 0.08);
+  --shadow-2: 0 4px 12px rgb(20 20 20 / 0.12), 0 12px 32px rgb(20 20 20 / 0.08);
 }
 
 :root {
@@ -74,36 +79,39 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --color-bg: #13161b;
-  --color-surface: #1a1e25;
-  --color-surface-2: #20252d;
-  --color-border: #2f3540;
-  --color-border-strong: #4c5462;
-  --color-text: #e8e6e0;
-  --color-text-2: #a9afba;
-  --color-accent: #8db1f5;
-  --color-accent-soft: #1e2a40;
-  --color-focus: #8db1f5;
-  --color-high: #f2a46b;
-  --color-high-soft: #3a2518;
-  --color-medium: #e2c165;
-  --color-medium-soft: #332b16;
-  --color-low: #9db7da;
-  --color-low-soft: #1f2a38;
-  --color-healthy: #8db1f5;
-  --color-healthy-soft: #1e2a40;
-  --color-erosion: #f2a46b;
-  --color-erosion-soft: #3a2518;
-  --color-neutral: #b0b5bf;
-  --color-neutral-soft: #262a31;
-  --color-review: #e2c165;
-  --color-review-soft: #332b16;
-  --color-dim-structure: #7fc0c4;
-  --color-dim-change: #cfae8c;
-  --color-edge: #8c93a1;
-  --color-edge-strong: #e8e6e0;
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-2: 0 8px 24px rgb(0 0 0 / 0.5);
+  --color-bg: #121212;
+  --color-surface: #1b1b1b;
+  --color-surface-2: #252524;
+  --color-border: #323231;
+  --color-border-strong: #7a7a76;
+  --color-text: #ededeb;
+  --color-text-2: #a8a8a4;
+  --color-accent: #ededeb;
+  --color-accent-ink: #121212;
+  --color-accent-soft: #30302e;
+  --color-shell: #0a0a0a;
+  --color-shell-ink: #ededeb;
+  --color-shell-muted: #a8a8a4;
+  --color-link: #86a8ff;
+  --color-focus: #86a8ff;
+  --color-high: #f4925f;
+  --color-high-soft: #3b2318;
+  --color-medium: #e2b84f;
+  --color-medium-soft: #342a10;
+  --color-low: #a8a8a4;
+  --color-low-soft: #282827;
+  --color-healthy: #86a8ff;
+  --color-healthy-soft: #1d2740;
+  --color-erosion: #f4925f;
+  --color-erosion-soft: #3b2318;
+  --color-neutral: #a8a8a4;
+  --color-neutral-soft: #282827;
+  --color-review: #e2b84f;
+  --color-review-soft: #342a10;
+  --color-edge: #868682;
+  --color-edge-strong: #ededeb;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.5);
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 0.6);
 }
 
 @layer base {
@@ -136,7 +144,7 @@
   }
   /* Links in text are underlined: colour alone is not enough (WCAG 1.4.1). */
   a {
-    color: var(--color-accent);
+    color: var(--color-link);
     text-decoration-line: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;

@@ -11,9 +11,12 @@ const buttonVariants = cva(
       variant: {
         default:
           "border-border bg-surface text-text hover:border-border-strong hover:bg-surface-2",
-        primary: "border-accent bg-accent text-surface hover:brightness-110",
+        primary: "border-accent bg-accent text-accent-ink hover:bg-accent/85",
         ghost:
           "border-transparent bg-transparent text-text-2 hover:bg-surface-2 hover:text-text",
+        /* on the ink header band */
+        shell:
+          "border-shell-ink/20 bg-transparent text-shell-muted hover:border-shell-ink/40 hover:bg-shell-ink/10 hover:text-shell-ink",
       },
       size: {
         default: "",

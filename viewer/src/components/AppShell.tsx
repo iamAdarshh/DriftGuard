@@ -12,7 +12,7 @@ function Wordmark() {
   return (
     <Link
       to="/"
-      className="flex items-center gap-2 font-bold tracking-tight text-text no-underline"
+      className="flex items-center gap-2 font-bold tracking-tight text-shell-ink no-underline"
     >
       <svg
         viewBox="0 0 24 24"
@@ -36,27 +36,27 @@ function Breadcrumbs() {
   if (crumbs.length === 0) return null;
   return (
     <nav aria-label="Breadcrumb">
-      <ol className="flex items-center gap-2 text-text-2">
+      <ol className="flex items-center gap-2 text-shell-muted">
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
           return (
             <li key={`${c.label}-${i}`} className="flex items-center gap-2">
               {i > 0 && (
-                <span aria-hidden="true" className="text-border-strong">
+                <span aria-hidden="true" className="text-shell-muted/60">
                   /
                 </span>
               )}
               {last || !c.to ? (
                 <span
                   aria-current={last ? "page" : undefined}
-                  className={last ? "font-semibold text-text" : ""}
+                  className={last ? "font-semibold text-shell-ink" : ""}
                 >
                   {c.label}
                 </span>
               ) : (
                 <Link
                   to={c.to}
-                  className="text-text-2 no-underline hover:text-text hover:underline"
+                  className="text-shell-muted no-underline hover:text-shell-ink hover:underline"
                 >
                   {c.label}
                 </Link>
@@ -79,23 +79,24 @@ export function AppShell() {
       >
         Skip to main content
       </a>
-      <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b border-border bg-surface px-6">
+      <header className="sticky top-0 z-10 flex h-14 items-center gap-4 bg-shell px-6 text-shell-ink max-sm:px-4 dark:border-b dark:border-border [&_:focus-visible]:outline-shell-ink">
         <Wordmark />
         <Breadcrumbs />
         <span className="flex-1" />
         <Button
-          variant="default"
-          className="min-w-60 justify-start text-text-2 max-lg:min-w-0"
+          variant="shell"
+          className="min-w-60 justify-start max-lg:min-w-0"
           disabled
           title="Command palette: coming with the search page"
         >
           <Search aria-hidden="true" />
           <span className="max-lg:sr-only">Jump to module, class, finding</span>
-          <kbd className="ml-auto rounded border border-border px-1 font-mono text-xs max-lg:hidden">
+          <kbd className="ml-auto rounded border border-shell-ink/25 px-1 font-mono text-xs max-lg:hidden">
             ⌘K
           </kbd>
         </Button>
         <Button
+          variant="shell"
           size="icon"
           onClick={toggle}
           aria-label={

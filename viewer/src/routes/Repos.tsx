@@ -28,7 +28,7 @@ function GroupStrip({ snapshot }: { snapshot: SnapshotSummary }) {
           <span
             key={g.id}
             title={`${g.name}: ${formatLines(g.lines)} lines`}
-            className={i % 2 === 0 ? "bg-dim-structure" : "bg-dim-structure/60"}
+            className={i % 2 === 0 ? "bg-edge-strong" : "bg-edge"}
             style={{ flexGrow: g.lines }}
           />
         ))}
