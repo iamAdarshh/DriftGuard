@@ -90,5 +90,5 @@ export function factText(f: Fact): string {
   return `${value} ${label}${note ? ` (${note})` : ""}`;
 }
 
-export const findingUrl = (repo: string, id: string) =>
-  `/${encodeURIComponent(repo)}/findings/${encodeURIComponent(id)}`;
+export const findingUrl = (repo: string, id: string, snapshot?: string) =>
+  `/${encodeURIComponent(repo)}/findings/${encodeURIComponent(id)}${snapshot === "pre_ai" ? "?snapshot=pre_ai" : ""}`;

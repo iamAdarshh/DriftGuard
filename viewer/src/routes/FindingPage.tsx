@@ -1,8 +1,7 @@
 import { Check, ExternalLink, Link2, Sparkles } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useState } from "react";
+import { Link, useParams } from "react-router";
 import { CitationLinks } from "../components/CitationLinks";
-import { ModuleMap } from "../components/ModuleMap";
 import { RepoData } from "../components/RepoData";
 import { EmptyState, ErrorState, Skeleton } from "../components/states";
 import { Button } from "../components/ui/button";
@@ -102,29 +101,13 @@ function FindingView({
   analysis: Analysis;
   finding: Finding;
 }) {
-  const navigate = useNavigate();
   const [selected, setSelected] = useState(0);
   const [cited, setCited] = useState<Evidence | null>(null);
   const [copied, setCopied] = useState(false);
   const index = graphIndex(analysis);
   const repo = analysis.meta.repo;
   const rank = (analysis.ranking as string[]).indexOf(finding.id);
-  const nodes = useMemo(
-    () =>
-      finding.nodes
-        .map((id) => index.byId.get(id))
-        .filter((n) => n !== undefined),
-    [finding, index],
-  );
-  const nodeSet = useMemo(() => new Set(finding.nodes), [finding]);
-  const loopEdges = useMemo(
-    () =>
-      analysis.edges.filter(
-        (e) =>
-          e.level === finding.level && nodeSet.has(e.src) && nodeSet.has(e.dst),
-      ),
-    [analysis, finding, nodeSet],
-  );
+  const snapshotQuery = analysis.meta.snapshot === "pre_ai" ? "?snapshot=pre_ai" : "";
   const ev = cited ?? finding.evidence[selected];
   const tactics = finding.tactics ?? [];
 
@@ -148,7 +131,7 @@ function FindingView({
         </div>
         <div className="ml-auto flex gap-2 max-sm:ml-0">
           <Button asChild>
-            <Link to={`/${encodeURIComponent(repo)}`}>Overview</Link>
+            <Link to={`/${encodeURIComponent(repo)}${snapshotQuery}`}>Overview</Link>
           </Button>
           <Button
             onClick={() => {
@@ -293,18 +276,12 @@ function FindingView({
               <span className="font-mono">{analysis.meta.sha.slice(0, 7)}</span>
             </span>
           </div>
-          {nodes.some((n) => n.position) && (
-            <div className="border-b border-border bg-bg p-2 max-sm:hidden">
-              <ModuleMap
-                groups={nodes}
-                edges={loopEdges}
-                threshold={1}
-                selected={null}
-                onSelect={(id) => id && navigate(exploreUrl(repo, id))}
-                label={`The ${nodes.length} ${finding.level}s of this finding and their dependencies`}
-              />
+          <div className="flex flex-wrap gap-3 border-b border-border p-4 text-sm">
+            <Link to={exploreUrl(repo, finding.nodes[0], analysis.meta.snapshot)}>Explore affected code</Link>
+            {finding.type === "dependency_cycle" && (
+              <Link to={`/${encodeURIComponent(repo)}?issue=${encodeURIComponent(finding.id)}${snapshotQuery ? "&snapshot=pre_ai" : ""}#repository-graph`}>Highlight cited loop</Link>
+            )}
             </div>
-          )}
           <div
             role="tablist"
             aria-label="Evidence locations"
@@ -374,7 +351,7 @@ export function FindingPage() {
               retry={() => window.history.back()}
             />
           );
-        return <FindingView analysis={analysis} finding={finding} />;
+        return <FindingView key={`${analysis.meta.sha}:${finding.id}`} analysis={analysis} finding={finding} />;
       }}
     </RepoData>
   );

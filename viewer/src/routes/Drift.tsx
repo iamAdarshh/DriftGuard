@@ -905,11 +905,13 @@ function DriftView({
   neu,
   drift,
   file,
+  showMap,
 }: {
   old: Analysis;
   neu: Analysis;
   drift: DriftData;
   file: DriftFile | null;
+  showMap: boolean;
 }) {
   const repo = neu.meta.repo;
   const appearedKept = drift.mutual.appeared.filter((p) => !p.withNewModule);
@@ -944,7 +946,7 @@ function DriftView({
         <>
           <Verdicts verdicts={file.verdicts} />
           <TopChanges file={file} old={old} neu={neu} />
-          <DriftMap file={file} neu={neu} />
+          {showMap && <DriftMap file={file} neu={neu} />}
           <FindingCounts file={file} />
           <Events file={file} old={old} neu={neu} />
         </>
@@ -1046,7 +1048,7 @@ function DriftView({
   );
 }
 
-export function Drift() {
+export function Drift({ showMap = true }: { showMap?: boolean }) {
   const { repo = "" } = useParams();
   const index = useIndex();
   const found =
@@ -1144,6 +1146,7 @@ export function Drift() {
       neu={newA.data}
       drift={drift}
       file={file.status === "ready" ? file.data : null}
+      showMap={showMap}
     />
   );
 }

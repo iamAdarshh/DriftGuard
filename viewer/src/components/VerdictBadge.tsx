@@ -29,8 +29,10 @@ const LOOK = {
 
 export function VerdictBadge({
   verdict,
+  className,
 }: {
   verdict: SnapshotVerdict["verdict"];
+  className?: string;
 }) {
   const { label, icon: Icon, tone } = LOOK[verdict];
   return (
@@ -38,6 +40,7 @@ export function VerdictBadge({
       className={cn(
         "inline-flex h-5.5 items-center gap-1 rounded px-2 text-xs font-semibold whitespace-nowrap",
         tone,
+        className,
       )}
     >
       <Icon aria-hidden="true" className="size-3.5" />

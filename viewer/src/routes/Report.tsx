@@ -85,8 +85,7 @@ function FindingBlock({
   const m = analysis.meta;
   const j = finding.judgement;
   const path =
-    findingUrl(m.repo, finding.id) +
-    (m.snapshot === "pre_ai" ? "?snapshot=pre_ai" : "");
+    findingUrl(m.repo, finding.id, m.snapshot);
   const tactics =
     j && j.tactic !== "none" ? [j.tactic] : (finding.tactics ?? []);
   return (

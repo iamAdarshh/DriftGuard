@@ -6,6 +6,27 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+    --color-workspace: #f4f5f8;
+    --color-brand: #7052e8;
+    --color-text: var(--detail-text, #171a25);
+    --color-text-2: var(--detail-text-secondary, #5f6679);
+    --color-bg: var(--detail-bg, #f4f5f8);
+    --color-surface: var(--detail-surface, #ffffff);
+    --color-surface-2: var(--detail-surface-secondary, #f1edfb);
+    --color-border-strong: var(--detail-border-strong, #9299aa);
+    --color-accent-ink: #ffffff;
+    --color-accent-soft: #f1edfb;
+    --color-healthy: #245ca4;
+    --color-healthy-soft: #edf3fc;
+    --color-erosion: #a34a19;
+    --color-erosion-soft: #fff1e7;
+    --color-neutral: #5f6679;
+    --color-neutral-soft: #edf1f6;
+    --color-edge: #626a7d;
+    --color-edge-strong: #7052e8;
+    --radius-control: 0.75rem;
+    --radius-card: 1.25rem;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
     --color-graph-selection: var(--graph-selection);
     --color-graph-issue: var(--graph-issue);
     --font-heading: var(--font-sans);
@@ -135,4 +156,35 @@
   html {
     @apply font-sans;
     }
+}
+
+/* Reading pages inherit P3's palette locally; overview/graph tokens stay intact. */
+.p3-detail {
+  --accent: #7052e8;
+  --border: #d8dce5;
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --ease-out: ease-out;
+  color-scheme: light;
+}
+.p3-detail a:not([class*="no-underline"]) {
+  color: #6245d7;
+  text-underline-offset: 0.2em;
+}
+.p3-detail a:hover { text-decoration: underline; }
+.p3-detail h1 {
+  font-family: Manrope, Arial, sans-serif;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.p3-detail :focus-visible {
+  outline: 2px solid #7052e8;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .p3-detail { --duration-fast: 0ms; --duration-base: 0ms; }
+}
+@media print {
+  .p3-detail { --detail-bg: white; }
 }

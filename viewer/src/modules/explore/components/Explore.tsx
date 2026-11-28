@@ -1,10 +1,10 @@
 import cytoscape, { type ElementDefinition } from "cytoscape";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { Minus, Plus, ArrowRight, AlertTriangle } from "lucide-react";
 import type { Analysis, Node } from "../../../types/analysis";
 import { Button } from "../../shared/components/shadcn/button";
-import { repositories } from "../../overview/repositories";
+import { useRepository } from "../../overview/repositories";
 import Navbar from "../../shared/components/Navbar";
 
 type ViewMode = "map" | "list" | "table";
@@ -282,47 +282,32 @@ function moduleGraphElements(
 }
 
 function Explore() {
-  const { repo } = useParams();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedRepoId = searchParams.get("repo") ?? repo ?? repositories[0]?.id ?? "";
-  const selectedModuleId = searchParams.get("module") ?? "";
-  const [analysis, setAnalysis] = useState<Analysis | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<ViewMode>("map");
+  const { repositories, selectedId: selectedRepoId, analysis, error, loading, retry } = useRepository();
+  const requestedNode = searchParams.get("module") ?? searchParams.get("node") ?? "";
+  const selectedModuleId = useMemo(() => {
+    let node = analysis?.nodes.find((item) => item.id === requestedNode);
+    if (node?.level === "group") {
+      return analysis?.nodes.find((item) => item.level === "module" && item.parent === requestedNode)?.id ?? "";
+    }
+    while (node && node.level !== "module") {
+      if (!node.parent) return "";
+      const parentId = node.parent;
+      node = analysis?.nodes.find((item) => item.id === parentId);
+    }
+    return node?.id ?? "";
+  }, [analysis, requestedNode]);
+  const view: ViewMode = searchParams.get("view") === "table" ? "table" : searchParams.get("view") === "list" ? "list" : "map";
+  const setView = (nextView: ViewMode) => setSearchParams((current) => {
+    const next = new URLSearchParams(current);
+    next.set("view", nextView);
+    return next;
+  });
   const [packagesView, setPackagesView] = useState(false);
-  const [reloadToken, setReloadToken] = useState(0);
-  const [completedRequest, setCompletedRequest] = useState("");
   const [zoom, setZoom] = useState(100);
   const graphRef = useRef<HTMLDivElement>(null);
   const cyRef = useRef<cytoscape.Core | null>(null);
-  const requestKey = `${selectedRepoId}:${reloadToken}`;
-  const repositoryExists = repositories.some(
-    (item) => item.id === selectedRepoId,
-  );
-  const loading = repositoryExists && completedRequest !== requestKey;
-
-  useEffect(() => {
-    let active = true;
-    const repository = repositories.find((item) => item.id === selectedRepoId);
-    if (!repository) return;
-    repository
-      .load()
-      .then((data) => {
-        if (active) {
-          setAnalysis(data);
-          setError(null);
-        }
-      })
-      .catch(() => {
-        if (active) setError(`Could not load the ${selectedRepoId} analysis.`);
-      })
-      .finally(() => {
-        if (active) setCompletedRequest(requestKey);
-      });
-    return () => {
-      active = false;
-    };
-  }, [requestKey, selectedRepoId]);
 
   const modules = useMemo(
     () => analysis?.nodes.filter((node) => node.level === "module") ?? [],
@@ -433,13 +418,8 @@ function Explore() {
   }, [resolvedSelectedModuleId, view]);
 
   const updateRepo = (repoId: string) => {
-    setError(null);
-    setSearchParams((params) => {
-      const next = new URLSearchParams(params);
-      next.set("repo", repoId);
-      next.delete("module");
-      return next;
-    });
+    navigate(`/${encodeURIComponent(repoId)}/explore`);
+    setPackagesView(false);
   };
   const selectModule = (moduleId: string) => {
     setSearchParams((params) => {
@@ -456,8 +436,8 @@ function Explore() {
 
   return (
     <>
-      <Navbar />
-      <main className="min-h-screen bg-[#f4f5f8] px-[3.8%] pb-8 pt-8 max-[900px]:px-6 max-[640px]:px-4">
+      <Navbar repoId={selectedRepoId} />
+      <main id="main" tabIndex={-1} className="min-h-screen bg-[#f4f5f8] px-[3.8%] pb-8 pt-8 max-[900px]:px-6 max-[640px]:px-4">
         <section className="mb-8 flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="text-sm font-semibold tracking-wide text-[#7d879e]">
@@ -483,25 +463,20 @@ function Explore() {
             className="h-12 min-w-64 rounded-lg border border-[#d8dce5] bg-white px-4 text-sm font-semibold text-[#42485b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7052e8]"
           >
             {repositories.map((repository) => (
-              <option key={repository.id} value={repository.id}>
-                {repository.id}
+              <option key={repository.repo} value={repository.repo}>
+                {repository.name}
               </option>
             ))}
           </select>
         </section>
 
-        {error || !repositoryExists ? (
+        {error ? (
           <section
             role="alert"
             className="rounded-xl border border-[#e1e4eb] bg-white p-6 text-[#42485b]"
           >
-            <p>{error ?? "No repository analyses were found in results/."}</p>
-            <Button
-              className="mt-4"
-              onClick={() => setReloadToken((token) => token + 1)}
-            >
-              Retry
-            </Button>
+            <p>{error}</p>
+            {retry && <Button className="mt-4" onClick={retry}>Retry</Button>}
           </section>
         ) : loading ? (
           <p

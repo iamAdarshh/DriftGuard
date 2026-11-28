@@ -1,39 +1,44 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Command, Search } from "lucide-react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
-const actions = [
+function pageActions(base: string, snapshot: string) { return [
   {
     label: "Go to overview",
     detail: "Open the repository overview",
-    href: "/overview",
+    href: `${base}${snapshot}`,
   },
   {
     label: "View repository graph",
     detail: "Jump to the module map",
-    href: "/overview#repository-graph",
+    href: `${base}${snapshot}#repository-graph`,
   },
   {
     label: "View code health",
     detail: "Jump to verdicts and stability",
-    href: "/overview#code-health",
+    href: `${base}${snapshot}#code-health`,
   },
-] as const;
+  { label: "Read report", detail: "Findings, evidence and AI ledger", href: `${base}/report${snapshot}` },
+  { label: "View drift", detail: "Changes since March 2025", href: `${base}/drift` },
+] as const; }
 
-function CommandPalette() {
+function CommandPalette({ repoId }: { repoId?: string }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const base = repoId ? `/${encodeURIComponent(repoId)}` : "/overview";
+  const snapshot = params.get("snapshot") === "pre_ai" ? "?snapshot=pre_ai" : "";
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const matches = useMemo(
     () =>
-      actions.filter((action) =>
+      pageActions(base, snapshot).filter((action) =>
         `${action.label} ${action.detail}`
           .toLowerCase()
           .includes(query.toLowerCase()),
       ),
-    [query],
+    [query, base, snapshot],
   );
 
   useEffect(() => {

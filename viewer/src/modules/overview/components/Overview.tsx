@@ -1,39 +1,27 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react";
-import { useEffect, useState } from "react";
 import { Button } from "../../shared/components/shadcn/button";
 import { Card } from "../../shared/components/shadcn/card";
 import RepositoryGraph from "./RepositoryGraph";
 import Navbar from "../../shared/components/Navbar";
-import { repositories } from "../repositories";
-import type { Analysis } from "../../../types/analysis";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useRepository } from "../repositories";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { VerdictBadge } from "../../../components/VerdictBadge";
+import { DIMENSION_NAMES } from "../../../lib/index-types";
+import { factText, LABELS } from "../../../lib/findings";
 
 function Overview() {
-  const { repo } = useParams();
-  const [params] = useSearchParams();
+  const [, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const selectedId = repo ?? params.get("repo") ?? repositories[0]?.id ?? "";
-  const [result, setResult] = useState<{ id: string; analysis: Analysis | null; error: string | null } | null>(null);
-  const analysis = result?.id === selectedId ? result.analysis : null;
-  const error = !repositories.some((repository) => repository.id === selectedId)
-    ? "No repository analyses were found in results/."
-    : result?.id === selectedId ? result.error : null;
-  useEffect(() => {
-    let active = true;
-    const repository = repositories.find((item) => item.id === selectedId);
-    if (!repository) return;
-    repository
-      .load()
-      .then((data) => {
-        if (active) setResult({ id: selectedId, analysis: data, error: null });
-      })
-      .catch(() => {
-        if (active) setResult({ id: selectedId, analysis: null, error: `Could not load ${selectedId} analysis.` });
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedId]);
+  const { repositories, selectedId, selected, snapshot, snapshots, analysis, error, retry, includeOthers, hasOthers } = useRepository();
+  const snapshotQuery = snapshot?.snapshot === "pre_ai" ? "?snapshot=pre_ai" : "";
+  const repoPath = `/${encodeURIComponent(selectedId)}`;
+  const verdicts = snapshot?.snapshot === "head" ? snapshot.verdicts : null;
+  const stabilityRecord = snapshot?.stability;
+  const stability = stabilityRecord ? Math.round(stabilityRecord.ratio * 100) : null;
+  const ranked = (analysis?.ranking ?? []).flatMap((id) => {
+    const finding = analysis?.findings.find((item) => item.id === id);
+    return finding ? [finding] : [];
+  });
   const fileCount =
     analysis?.meta.languages.reduce((sum, item) => sum + item.files, 0) ?? 0;
   const lineCount =
@@ -55,22 +43,10 @@ function Overview() {
     analysis?.findings.filter(
       (finding) => finding.dimension === "change_risk",
     ) ?? [];
-  const getVerdict = (count: number) =>
-    count === 0 ? "No findings" : count >= 3 ? "Needs attention" : "Review";
-  const stability = analysis
-    ? analysis.findings.length === 0
-      ? 100
-      : fileCount > 0
-        ? Math.max(
-            0,
-            100 - Math.round((analysis.findings.length / fileCount) * 100),
-          )
-        : 0
-    : null;
   return (
     <>
-      <Navbar />
-      <main className="min-h-screen bg-[#f4f5f8] px-[3.8%] pb-[30px] pt-[39px] max-[1250px]:px-[3%] max-[900px]:px-[22px] max-[640px]:px-[15px] max-[640px]:pt-[25px]">
+      <Navbar repoId={selectedId} />
+      <main id="main" tabIndex={-1} className="min-h-screen bg-[#f4f5f8] px-[3.8%] pb-[30px] pt-[39px] max-[1250px]:px-[3%] max-[900px]:px-[22px] max-[640px]:px-[15px] max-[640px]:pt-[25px]">
         <section className="mb-[50px] flex items-center justify-between gap-6 max-[900px]:mb-7 max-[900px]:items-start max-[900px]:flex-col max-[900px]:gap-2">
           <div>
             <div className="text-sm font-bold tracking-[1.1px] text-[#8790a3] max-[640px]:text-xs">
@@ -88,17 +64,19 @@ function Overview() {
             <select
               aria-label="Select repository"
               value={selectedId}
-              onChange={(event) => navigate(`/${encodeURIComponent(event.target.value)}`)}
+              onChange={(event) => navigate(`/${encodeURIComponent(event.target.value)}${includeOthers ? "?include=all" : ""}`)}
               className="flex h-[63px] min-w-[340px] rounded-xl border border-[#d8dce5] bg-white px-[21px] text-lg font-semibold text-[#42485b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#7052e8] max-[1250px]:min-w-[250px] max-[900px]:h-[54px] max-[900px]:min-w-0 max-[900px]:flex-1 max-[640px]:px-[11px] max-[640px]:text-[13px]"
             >
               {repositories.map((repository) => (
-                <option key={repository.id} value={repository.id}>
-                  {repository.id}
+                <option key={repository.repo} value={repository.repo}>
+                  {repository.name}
                 </option>
               ))}
             </select>
             <Button
               variant="outline"
+              disabled={!analysis}
+              onClick={() => navigate(`${repoPath}/report${snapshotQuery}`)}
               className="flex h-[63px] min-w-[245px] items-center justify-center gap-[15px] rounded-xl border-[#d8dce5] bg-white px-[21px] text-lg font-semibold text-[#42485b] hover:border-[#c5bfed] max-[1250px]:min-w-[180px] max-[900px]:h-[54px] max-[900px]:min-w-0 max-[900px]:flex-1 max-[640px]:gap-1.5 max-[640px]:px-[10px] max-[640px]:text-[13px]"
             >
               Export report <ArrowUpRight size={18} />
@@ -106,9 +84,42 @@ function Overview() {
           </div>
         </section>
 
+        <div className="mb-6 flex flex-wrap items-center gap-4 text-sm text-text-2">
+          {snapshots.length > 1 && (
+            <label className="flex items-center gap-2">
+              Snapshot
+              <select aria-label="Snapshot" value={snapshot?.snapshot} className="rounded-lg border bg-white p-2"
+                onChange={(event) => setParams((current) => {
+                  const next = new URLSearchParams(current);
+                  next.set("snapshot", event.target.value);
+                  next.delete("issue");
+                  return next;
+                })}>
+                {snapshots.filter((item, i, all) => all.findIndex((other) => other.snapshot === item.snapshot) === i).map((item) => (
+                  <option key={item.sha} value={item.snapshot}>{item.snapshot === "pre_ai" ? "Before March 2025" : "Current"}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {hasOthers && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={includeOthers} className="size-4 accent-brand"
+                onChange={(event) => setParams((current) => {
+                  const next = new URLSearchParams(current);
+                  if (event.target.checked) next.set("include", "all");
+                  else next.delete("include");
+                  return next;
+                })} />
+              Include robustness and other runs
+            </label>
+          )}
+          {selected && <Link className="ml-auto font-semibold text-brand hover:underline" to={`${repoPath}/drift`}>What changed since March 2025 →</Link>}
+        </div>
+
         <section className="grid grid-cols-[minmax(0,1.67fr)_minmax(430px,0.98fr)] items-stretch gap-[33px] max-[1250px]:grid-cols-[minmax(0,1.45fr)_minmax(360px,0.95fr)] max-[1250px]:gap-[22px] max-[1100px]:grid-cols-1 max-[1100px]:gap-4">
           <section
             className="relative flex h-[953px] flex-col overflow-hidden rounded-[28px] bg-[#131621] px-10 pb-[23px] pt-[37px] text-[#e9eaf2] max-[1250px]:h-[800px] max-[1250px]:p-[30px] max-[640px]:h-[600px] max-[640px]:rounded-[20px] max-[640px]:px-[19px] max-[640px]:pb-[18px] max-[640px]:pt-[23px]"
+            id="repository-graph"
             aria-label="Repository graph panel"
           >
             <div className="relative z-10 flex items-center justify-between">
@@ -121,7 +132,7 @@ function Overview() {
                 </h2>
               </div>
               <span className="flex h-[46px] min-w-[148px] items-center justify-center gap-2.5 rounded-xl border border-[#383b4b] bg-[#242735] text-[17px] text-[#d0d1dd] max-[640px]:h-[37px] max-[640px]:min-w-[82px] max-[640px]:text-[13px]">
-                <span className="text-[#8d92a4]">⑂</span> main
+                {snapshot?.snapshot === "pre_ai" ? "Before March 2025" : "Current snapshot"}
               </span>
             </div>
             <div className="relative z-10 mt-4 flex flex-wrap justify-between gap-x-5 gap-y-1 font-mono text-base text-[#858da5] max-[640px]:text-[11px]">
@@ -137,6 +148,7 @@ function Overview() {
             {error ? (
               <p role="alert" className="mt-6 text-sm text-[#e9b96a]">
                 {error}
+                {retry && <button type="button" onClick={retry} className="ml-3 underline">Retry</button>}
               </p>
             ) : analysis ? (
               <RepositoryGraph analysis={analysis} />
@@ -206,13 +218,14 @@ function Overview() {
               </div>
             </Card>
 
-            <Card className="flex flex-col px-[38px] pb-7 pt-[35px] max-[1250px]:p-7 max-[640px]:min-h-[380px] max-[640px]:rounded-[20px] max-[640px]:p-6">
+            <Card id="code-health" className="flex flex-col gap-0 px-[38px] pb-7 pt-[35px] max-[1250px]:p-7 max-[640px]:min-h-[380px] max-[640px]:rounded-[20px] max-[640px]:p-6">
               <div className="text-sm font-bold tracking-[1.1px] text-[#8790a3] max-[640px]:text-xs">
                 03 / CODE HEALTH
               </div>
               <h2 className="mb-[26px] mt-[17px] font-[Manrope,Arial,sans-serif] text-[25px] font-bold leading-[1.3] tracking-[-.55px] text-[#202330] max-[1250px]:text-[22px] max-[640px]:text-[21px]">
                 A little care. A lot more confidence.
               </h2>
+              <p className="text-sm text-text-2">Verdicts compare with March 2025.</p>
               <div className="flex justify-between gap-3 border-b border-[#e9ebf0] py-[18px] text-[#5f6679]">
                 <div className="flex flex-col gap-[7px] text-[17px] font-semibold max-[640px]:text-sm">
                   <span>Structure verdict</span>
@@ -222,11 +235,11 @@ function Overview() {
                       : `${structuralFindings.length} structural finding${structuralFindings.length === 1 ? "" : "s"} identified.`}
                   </small>
                 </div>
-                <span
-                  className={`h-fit min-w-[137px] rounded-[9px] px-[17px] py-2.5 text-center text-sm font-semibold max-[640px]:min-w-[100px] max-[640px]:px-2.5 max-[640px]:text-[11px] ${structuralFindings.length === 0 ? "bg-[#edf1f6] text-[#5f6679]" : "bg-[#fff4e2] text-[#a56d20]"}`}
-                >
-                  {getVerdict(structuralFindings.length)}
-                </span>
+                <div className="shrink-0 self-start" role="group" aria-label={`${DIMENSION_NAMES.structure} verdict`}>
+                  {verdicts?.find((item) => item.dimension === "structure") ? (
+                    <VerdictBadge className="h-auto min-h-10 min-w-28 justify-center rounded-lg px-3 py-2 text-sm" verdict={verdicts.find((item) => item.dimension === "structure")!.verdict} />
+                  ) : <span className="inline-flex min-h-10 items-center rounded-lg bg-neutral-soft px-3 text-sm text-neutral">Not compared</span>}
+                </div>
               </div>
               <div className="flex justify-between gap-3 py-[18px] pb-1.5 text-[#5f6679]">
                 <div className="flex flex-col gap-[7px] text-[17px] font-semibold max-[640px]:text-sm">
@@ -237,11 +250,11 @@ function Overview() {
                       : `${changeRiskFindings.length} change-risk finding${changeRiskFindings.length === 1 ? "" : "s"} identified.`}
                   </small>
                 </div>
-                <span
-                  className={`h-fit min-w-[137px] rounded-[9px] px-[17px] py-2.5 text-center text-sm font-semibold max-[640px]:min-w-[100px] max-[640px]:px-2.5 max-[640px]:text-[11px] ${changeRiskFindings.length === 0 ? "bg-[#edf1f6] text-[#5f6679]" : "bg-[#fff4e2] text-[#a56d20]"}`}
-                >
-                  {getVerdict(changeRiskFindings.length)}
-                </span>
+                <div className="shrink-0 self-start" role="group" aria-label={`${DIMENSION_NAMES.change_risk} verdict`}>
+                  {verdicts?.find((item) => item.dimension === "change_risk") ? (
+                    <VerdictBadge className="h-auto min-h-10 min-w-28 justify-center rounded-lg px-3 py-2 text-sm" verdict={verdicts.find((item) => item.dimension === "change_risk")!.verdict} />
+                  ) : <span className="inline-flex min-h-10 items-center rounded-lg bg-neutral-soft px-3 text-sm text-neutral">Not compared</span>}
+                </div>
               </div>
               <div className="mt-2 flex items-end justify-between text-[17px] font-semibold text-[#5f6679] max-[640px]:text-sm">
                 <span>Stability</span>
@@ -250,9 +263,9 @@ function Overview() {
                 </strong>
               </div>
               <p className="mt-1 text-xs text-[#939bad]">
-                {stability === null
-                  ? "Loading repository metrics…"
-                  : `${analysis?.findings.length ?? 0} findings across ${fileCount.toLocaleString()} source files.`}
+                {stabilityRecord
+                  ? `${stabilityRecord.identical} of ${stabilityRecord.runs} runs identical · ${stabilityRecord.top5Identical ? "same Top 5" : "Top 5 differs"}`
+                  : "Stability not measured for this snapshot."}
               </p>
               <div className="mb-[30px] mt-[13px] h-[11px] overflow-hidden rounded-full bg-[#efedf6]">
                 {stability !== null && (
@@ -262,7 +275,7 @@ function Overview() {
                   />
                 )}
               </div>
-              <Button className="flex h-[69px] w-full items-center justify-between rounded-[15px] bg-[#7052e8] px-6 text-xl font-semibold text-white transition-colors hover:bg-[#6245d7] max-[640px]:h-[58px] max-[640px]:text-[17px]">
+              <Button disabled={!analysis} onClick={() => (() => { const section = document.getElementById("fix-first"); section?.scrollIntoView({ block: "start" }); section?.focus({ preventScroll: true }); })()} className="flex h-[69px] w-full items-center justify-between rounded-[15px] bg-[#7052e8] px-6 text-xl font-semibold text-white transition-colors hover:bg-[#6245d7] max-[640px]:h-[58px] max-[640px]:text-[17px]">
                 Fix top 5 <ArrowRight size={25} />
               </Button>
               <p className="mt-[23px] text-[15px] text-[#969daf] max-[640px]:text-xs">
@@ -272,13 +285,32 @@ function Overview() {
           </aside>
         </section>
 
+        {analysis && (
+          <section id="fix-first" tabIndex={-1} aria-labelledby="fix-first-title" className="mt-8 scroll-mt-6 rounded-2xl border bg-white p-6">
+            <h2 id="fix-first-title" className="text-2xl font-bold text-text">Fix first · Top {ranked.length}</h2>
+            {!ranked.length ? <p className="mt-3 text-text-2">No ranked findings in this snapshot.</p> : (
+              <ol className="mt-4 divide-y">
+                {ranked.map((finding, index) => (
+                  <li key={finding.id} className="flex flex-wrap items-start justify-between gap-3 py-4">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-text-2">#{index + 1} · {LABELS[finding.label]}</p>
+                      <Link className="mt-1 block font-semibold text-brand hover:underline" to={`${repoPath}/findings/${encodeURIComponent(finding.id)}${snapshotQuery}`}>{finding.title}</Link>
+                      <p className="mt-1 text-sm text-text-2">{finding.facts.slice(0, 2).map(factText).join("; ")}</p>
+                    </div>
+                    {finding.type === "dependency_cycle" && <Link className="rounded-lg border px-3 py-2 text-sm font-semibold text-brand hover:bg-surface-2" to={`${repoPath}?issue=${encodeURIComponent(finding.id)}${snapshotQuery ? "&snapshot=pre_ai" : ""}#repository-graph`}>Highlight cited loop</Link>}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        )}
+
         <footer className="mt-[38px] flex items-center justify-between text-base text-[#9299aa] max-[640px]:mt-[25px] max-[640px]:flex-col max-[640px]:items-start max-[640px]:gap-[15px] max-[640px]:text-[13px]">
           <div className="flex items-center gap-3 max-[640px]:flex-wrap max-[640px]:gap-2">
             <i className="size-3 rounded-full bg-[#518271]" />
-            <b className="font-semibold text-[#568071]">Analysis complete</b>
+            <b className="font-semibold text-[#568071]">{error ? "Analysis unavailable" : analysis ? "Analysis complete" : "Loading analysis…"}</b>
             <span className="ml-[22px] max-[640px]:ml-5 max-[640px]:w-full">
-              Last scan 2 minutes ago&nbsp; · &nbsp;main&nbsp; · &nbsp;
-              {analysis?.meta.sha.slice(0, 7) ?? "—"}
+              {analysis ? `Generated ${new Date(analysis.generated_at).toLocaleString()} · ${analysis.meta.sha.slice(0, 7)}` : "—"}
             </span>
           </div>
           <span>Built for healthier codebases.</span>
