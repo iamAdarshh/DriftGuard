@@ -18,9 +18,12 @@ check-fast: check-agents check-analyzer
 check: check-analyzer check-viewer
 	npm --prefix viewer run test:a11y
 
+# Generator pinned so the committed types are byte-identical on every machine (CI diffs them).
+JSON2TS := json-schema-to-typescript@16.0.0
 types:
+	mkdir -p viewer/src/types
 	cd analyzer && uv run python -m driftguard.schema --json-schema > ../viewer/src/types/analysis.schema.json
-	npx --prefix viewer json-schema-to-typescript -i viewer/src/types/analysis.schema.json -o viewer/src/types/analysis.ts
+	npx --yes $(JSON2TS) -i viewer/src/types/analysis.schema.json -o viewer/src/types/analysis.ts
 
 determinism:
 	cd analyzer && uv run driftguard determinism $(REPO) --runs 3
@@ -37,8 +40,10 @@ corpus-run:
 bench:
 	cd analyzer && uv run driftguard bench $(REPO) --cold --warm
 
+# fixture-medium (P4) is not there yet: smoke-run the pipeline on a fixture that exists.
+BENCH_FIXTURE ?= clean-chain
 bench-smoke:
-	cd analyzer && uv run driftguard bench fixture-medium --cold --compare ../results/bench/fixture-medium.json --max-regression 0.30
+	cd analyzer && uv run driftguard bench fixture-$(BENCH_FIXTURE) --cold --no-warm --compare ../results/bench/fixture-$(BENCH_FIXTURE).json --max-regression 0.30
 
 sync-agents:
 	python3 scripts/sync_agent_config.py

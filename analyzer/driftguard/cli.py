@@ -2,7 +2,7 @@
 
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, cast
 
 import orjson
 import typer
@@ -10,7 +10,15 @@ import typer
 from driftguard import __version__
 from driftguard.config import load_corpus
 from driftguard.emit.writer import dumps
-from driftguard.pipeline import CACHE, CORPUS, RESULTS, analyze, write
+from driftguard.pipeline import (
+    CACHE,
+    CORPUS,
+    FIXTURES,
+    RESULTS,
+    analyze,
+    analyze_directory,
+    write,
+)
 
 if TYPE_CHECKING:
     from driftguard.config import RepoConfig
@@ -26,6 +34,7 @@ app = typer.Typer(
 
 COLD_SECONDS_PER_MLOC = 180.0  # PLAN 3.5: <= 3 min per 1M analysed lines, cold
 WARM_SECONDS = 30.0  # PLAN 3.5: <= 30 s warm
+MIN_SLOWDOWN_SECONDS = 0.5  # below this, a bench difference is timing noise
 
 RepoArg = Annotated[str, typer.Argument(help="Repo id from corpus/corpus.yaml.")]
 CorpusOpt = Annotated[Path, typer.Option(help="Corpus file.")]
@@ -84,37 +93,44 @@ def corpus_run(
 
 @app.command()
 def bench(
-    repo_id: RepoArg,
+    target: Annotated[str, typer.Argument(help="Repo id, or fixture-<name> for fixtures/<name>.")],
     cold: Annotated[bool, typer.Option(help="Run with an empty parse cache.")] = True,
     warm: Annotated[bool, typer.Option(help="Run again on the warm cache.")] = True,
     workers: WorkersOpt = None,
+    compare: Annotated[
+        Path | None, typer.Option(help="Baseline bench JSON to compare the cold run with.")
+    ] = None,
+    max_regression: Annotated[
+        float, typer.Option(help="Allowed cold slowdown against --compare (0.30 = 30%).")
+    ] = 0.30,
+    out: Annotated[Path, typer.Option(help="Where the bench JSON is written.")] = RESULTS / "bench",
     corpus: CorpusOpt = CORPUS,
 ) -> None:
     """Time the pipeline against the budget (PLAN 3.5); exit 1 when over it.
 
-    Cold = empty parse cache (the clone is reused: cloning is network time).
+    Cold = empty parse cache (a corpus clone is reused: cloning is network time).
     """
-    repo = _repo(corpus, repo_id)
-    record: dict[str, object] = {"repo": repo.id, "sha": repo.snapshots.head}
-    over = False
+    baseline = _load_bench(compare)
+    record: dict[str, object] = {"target": target}
+    failed = False
     with tempfile.TemporaryDirectory(prefix="driftguard-bench-") as tmp:
         cache = Path(tmp)
         for name, wanted in (("cold", cold), ("warm", warm)):
             if not wanted:
                 continue
-            run = analyze(repo, parse_cache=cache, workers=workers)
+            run = _run_target(target, corpus, parse_cache=cache, workers=workers)
             timings = run.analysis.meta.timings
             assert timings is not None
             lines = sum(lang.lines for lang in run.analysis.meta.languages)
             budget = COLD_SECONDS_PER_MLOC * lines / 1e6 if name == "cold" else WARM_SECONDS
-            ok = timings.total <= budget
-            over |= not ok
-            stages = " ".join(f"{k}={v:.1f}s" for k, v in timings.stages.items())
+            ok = timings.total <= max(budget, 1.0)  # tiny inputs: process start dominates
+            failed |= not ok
+            stages = " ".join(f"{k}={v:.2f}s" for k, v in timings.stages.items())
             typer.echo(
-                f"{repo.id} {name}: {timings.total:.1f}s (budget {budget:.0f}s, "
-                f"{'ok' if ok else 'OVER'}) {lines:,} lines, "
-                f"{timings.lines_per_second:,.0f} lines/s; {stages}"
+                f"{target} {name}: {timings.total:.2f}s (budget {budget:.1f}s, "
+                f"{'ok' if ok else 'OVER'}) {lines:,} lines; {stages}"
             )
+            record["sha"] = run.analysis.meta.sha
             record[name] = {
                 "total": round(timings.total, 3),
                 "budget": round(budget, 3),
@@ -122,34 +138,89 @@ def bench(
                 "stages": {k: round(v, 3) for k, v in timings.stages.items()},
                 "parse_cache_hits": run.parse_cache_hits,
             }
-    out = RESULTS / "bench" / f"{repo.id}.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(orjson.dumps(record, option=orjson.OPT_SORT_KEYS | orjson.OPT_INDENT_2))
-    if over:
+    if compare is not None:
+        failed |= not _within_baseline(record, baseline, compare, max_regression)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{target}.json").write_bytes(
+        orjson.dumps(record, option=orjson.OPT_SORT_KEYS | orjson.OPT_INDENT_2)
+    )
+    if failed:
         raise typer.Exit(code=1)
 
 
 @app.command()
 def determinism(
-    repo_id: RepoArg,
+    repo_id: Annotated[str | None, typer.Argument(help="Repo id from corpus.yaml.")] = None,
+    all_fixtures: Annotated[
+        bool, typer.Option("--all-fixtures", help="Every directory under fixtures/.")
+    ] = False,
     runs: Annotated[int, typer.Option(min=2, help="Runs; the last uses 1 parse worker.")] = 3,
     corpus: CorpusOpt = CORPUS,
 ) -> None:
     """Stages 1-5 must be byte-identical across runs (PLAN 7): empty parse cache
     each run, and a different worker count on the last one. Exit 1 if not."""
-    repo = _repo(corpus, repo_id)
-    seen: list[tuple[str, bytes]] = []
-    for i in range(runs):
-        with tempfile.TemporaryDirectory(prefix="driftguard-det-") as tmp:
-            workers = 1 if i == runs - 1 else None
-            run = analyze(repo, parse_cache=Path(tmp), workers=workers)
-        refs = dumps(run.references)
-        seen.append((run.hash, refs))
-        typer.echo(f"run {i + 1} (workers={workers or 'all'}): analysis {run.hash[:16]}")
-    same = len({h for h, _ in seen}) == 1 and len({r for _, r in seen}) == 1
-    typer.echo("identical" if same else "DIFFERENT: stages 1-5 are not deterministic")
-    if not same:
+    if all_fixtures == (repo_id is not None):
+        raise typer.BadParameter("give a repo id or --all-fixtures (not both)")
+    targets = (
+        [f"fixture-{d.name}" for d in sorted(FIXTURES.iterdir()) if d.is_dir()]
+        if all_fixtures
+        else [repo_id or ""]
+    )
+    if not targets:
+        raise typer.BadParameter(f"no fixtures under {FIXTURES}")
+    different = [t for t in targets if not _deterministic(t, corpus, runs)]
+    typer.echo("identical" if not different else f"DIFFERENT: {', '.join(different)}")
+    if different:
         raise typer.Exit(code=1)
+
+
+def _deterministic(target: str, corpus: Path, runs: int) -> bool:
+    seen: set[tuple[str, bytes]] = set()
+    for i in range(runs):
+        workers = 1 if i == runs - 1 else None
+        with tempfile.TemporaryDirectory(prefix="driftguard-det-") as tmp:
+            run = _run_target(target, corpus, parse_cache=Path(tmp), workers=workers)
+        seen.add((run.hash, dumps(run.references)))
+        typer.echo(f"{target} run {i + 1} (workers={workers or 'all'}): {run.hash[:16]}")
+    return len(seen) == 1
+
+
+def _run_target(target: str, corpus: Path, *, parse_cache: Path, workers: int | None) -> Run:
+    if target.startswith("fixture-"):
+        directory = FIXTURES / target.removeprefix("fixture-")
+        if not directory.is_dir():
+            raise typer.BadParameter(f"no fixture directory {directory}")
+        return analyze_directory(directory, target, parse_cache=parse_cache, workers=workers)
+    return analyze(_repo(corpus, target), parse_cache=parse_cache, workers=workers)
+
+
+def _load_bench(path: Path | None) -> dict[str, object] | None:
+    if path is None or not path.is_file():
+        return None
+    data: object = orjson.loads(path.read_bytes())
+    return cast("dict[str, object]", data) if isinstance(data, dict) else None
+
+
+def _within_baseline(
+    record: dict[str, object],
+    baseline: dict[str, object] | None,
+    path: Path,
+    max_regression: float,
+) -> bool:
+    now, before = record.get("cold"), (baseline or {}).get("cold")
+    if not isinstance(now, dict) or not isinstance(before, dict):
+        typer.echo(f"no cold baseline at {path}: recorded this run, nothing to compare")
+        return True
+    new = float(cast("dict[str, float]", now)["total"])
+    old = float(cast("dict[str, float]", before)["total"])
+    slowdown = (new - old) / old if old else 0.0
+    # tiny inputs run in milliseconds: only a real slowdown can fail the gate
+    ok = slowdown <= max_regression or new - old < MIN_SLOWDOWN_SECONDS
+    typer.echo(
+        f"cold {new:.2f}s vs baseline {old:.2f}s: {slowdown:+.0%} "
+        f"({'ok' if ok else f'OVER the {max_regression:.0%} limit'})"
+    )
+    return ok
 
 
 def _repo(corpus: Path, repo_id: str) -> RepoConfig:
