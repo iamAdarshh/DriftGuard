@@ -1,7 +1,8 @@
-"""Which repo paths the analyzer looks at: supported source files minus excludes."""
+"""Which repo paths the analyzer reads: source files and build configs, minus excludes."""
 
 from pathlib import PurePosixPath
 
+from driftguard.parse.config import is_config
 from driftguard.parse.driver import is_supported
 
 # Generated, vendored and template code never says anything about the design.
@@ -57,3 +58,7 @@ class PathFilter:
     def __call__(self, path: str) -> bool:
         """True if the path is analysed."""
         return is_supported(path) and not self.excluded(path)
+
+    def config(self, path: str) -> bool:
+        """True for build configs the resolver reads (tsconfig, package.json, ...)."""
+        return is_config(path) and not self.excluded(path)

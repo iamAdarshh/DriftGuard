@@ -200,3 +200,20 @@ def test_angular_service_decorator_marks_ctor_injection() -> None:
     src = b"@Service()\nexport class S { constructor(private dep: Dep) {} }"
     pf = parse_typescript("s.service.ts", src)
     assert [(r.target, r.usage) for r in pf.refs] == [("Dep", "injects")]
+
+
+def test_export_type_star_recovered_when_grammar_fails() -> None:
+    src = b"""export * from './a';
+export type * from './types';
+  export type * as dto from "./dto";
+// export type * from './commented';
+export const ok = 1;
+"""
+    pf = parse_typescript("packages/api-types/src/index.ts", src)
+    reexports = [(i.target, i.line, i.is_wildcard, i.type_only, i.names) for i in pf.imports]
+    assert reexports[0] == ("./a", 1, True, False, ())
+    assert reexports[1] == ("./types", 2, True, True, ())
+    assert reexports[2][:4] == ("./dto", 3, False, True)
+    assert [(n.imported, n.local) for n in reexports[2][4]] == [("*", "dto")]
+    assert len(reexports) == 3  # the commented-out line is not recovered
+    assert [e.exported for e in pf.exports] == ["ok"]
