@@ -25,30 +25,47 @@ const TARGET_WIDTH = 1100; // px the analyzer's x range is mapped onto
  * Inside a row, boxes keep their left-to-right order and roughly their x, but
  * never overlap. Deterministic: the same positions always give the same boxes.
  */
-export function placeBoxes(nodes: { id: string; position: Point }[]): {
+export function placeBoxes(
+  nodes: { id: string; position: Point }[],
+  targetWidth = TARGET_WIDTH,
+): {
   boxes: Placed[];
   width: number;
   height: number;
 } {
   if (nodes.length === 0) return { boxes: [], width: 0, height: 0 };
   const sorted = [...nodes].sort(
-    (a, b) => a.position.y - b.position.y || a.position.x - b.position.x || a.id.localeCompare(b.id),
+    (a, b) =>
+      a.position.y - b.position.y ||
+      a.position.x - b.position.x ||
+      a.id.localeCompare(b.id),
   );
   const rows: (typeof nodes)[] = [];
   for (const n of sorted) {
     const row = rows[rows.length - 1];
-    if (row && row.length < MAX_PER_ROW && n.position.y - row[0].position.y <= ROW_MERGE) row.push(n);
+    if (
+      row &&
+      row.length < MAX_PER_ROW &&
+      n.position.y - row[0].position.y <= ROW_MERGE
+    )
+      row.push(n);
     else rows.push([n]);
   }
   const minX = Math.min(...nodes.map((n) => n.position.x));
   const maxX = Math.max(...nodes.map((n) => n.position.x));
-  const sx = maxX > minX ? TARGET_WIDTH / (maxX - minX) : 1;
+  const sx = maxX > minX ? targetWidth / (maxX - minX) : 1;
   const boxes: Placed[] = [];
   rows.forEach((row, r) => {
     let right = -Infinity;
-    for (const n of [...row].sort((a, b) => a.position.x - b.position.x || a.id.localeCompare(b.id))) {
+    for (const n of [...row].sort(
+      (a, b) => a.position.x - b.position.x || a.id.localeCompare(b.id),
+    )) {
       const x = Math.max(Math.round((n.position.x - minX) * sx), right + GAP);
-      boxes.push({ id: n.id, x: x + PAD + SIDE, y: r * (BOX_H + ROW_GAP) + PAD });
+      boxes.push({
+        id: n.id,
+        x: x + PAD + SIDE,
+        y: r * (BOX_H + ROW_GAP) + PAD,
+      });
       right = x + BOX_W;
     }
   });
@@ -77,7 +94,12 @@ function exitPoint(b: Placed, dx: number, dy: number): Point {
  * the boxes in between. Upward curves swing wider than downward ones, so both
  * directions of a pair stay apart.
  */
-export function arrowPath(a: Placed, b: Placed, offset = 0, side: -1 | 1 = 1): string {
+export function arrowPath(
+  a: Placed,
+  b: Placed,
+  offset = 0,
+  side: -1 | 1 = 1,
+): string {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const f = (v: number) => v.toFixed(1);
@@ -87,7 +109,8 @@ export function arrowPath(a: Placed, b: Placed, offset = 0, side: -1 | 1 = 1): s
     const x2 = b.x + edge;
     const y1 = a.y + BOX_H / 2 + (dy > 0 ? 6 : -6);
     const y2 = b.y + BOX_H / 2 + (dy > 0 ? -6 : 6);
-    const bulge = side * (Math.min(110, 28 + 0.08 * Math.abs(dy)) + (dy < 0 ? 22 : 0));
+    const bulge =
+      side * (Math.min(110, 28 + 0.08 * Math.abs(dy)) + (dy < 0 ? 22 : 0));
     return `M${f(x1)} ${f(y1)} C${f(x1 + bulge)} ${f(y1)} ${f(x2 + bulge)} ${f(y2)} ${f(x2)} ${f(y2)}`;
   }
   const len = Math.hypot(dx, dy) || 1;

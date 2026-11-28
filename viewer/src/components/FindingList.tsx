@@ -43,25 +43,25 @@ export function FindingList({ analysis }: { analysis: Analysis }) {
         return (
           <li
             key={f.id}
-            className="grid grid-cols-[20px_1fr] gap-2 border-t border-border px-4 py-3 first:border-t-0"
+            className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-baseline gap-2 border-t border-border px-4 py-2 first:border-t-0"
           >
             <span className="font-mono text-base font-semibold text-text-2">
               {i + 1}
             </span>
-            <div className="grid gap-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <Link
                 to={findingUrl(analysis.meta.repo, f.id)}
-                className="font-semibold"
+                className="text-sm font-semibold wrap-anywhere"
               >
                 {f.title}
               </Link>
-              <p className="text-xs text-text-2">
+              <p className="text-xs text-text-2 wrap-anywhere">
                 {f.facts
                   .slice(0, 2)
                   .map((x) => `${factText(x)} ${factName(x.name)}`)
                   .join("; ")}
               </p>
-              <span className="inline-flex h-5.5 items-center gap-1 justify-self-start rounded border border-border px-2 text-xs text-text-2">
+              <span className="inline-flex min-h-5.5 items-center gap-1 rounded border border-border px-2 text-xs text-text-2 xl:ml-auto">
                 <Icon aria-hidden="true" className="size-3.5" />
                 {LABELS[f.label]}
               </span>

@@ -1,7 +1,15 @@
-import { useMemo } from "react";
+import { useMemo, type RefObject } from "react";
 import type { Edge, Node } from "../types/analysis";
-import { arrowPath, BOX_H, BOX_W, placeBoxes, splitGroupName, strokeWidth } from "../lib/map";
+import {
+  arrowPath,
+  BOX_H,
+  BOX_W,
+  placeBoxes,
+  splitGroupName,
+  strokeWidth,
+} from "../lib/map";
 import { cn, formatLines } from "../lib/utils";
+import { MapViewport } from "./MapViewport";
 
 type Props = {
   groups: Node[];
@@ -11,6 +19,7 @@ type Props = {
   selected: string | null;
   onSelect: (id: string | null) => void;
   label: string;
+  viewportRef?: RefObject<HTMLDivElement | null>;
 };
 
 function clip(text: string, max: number) {
@@ -18,20 +27,42 @@ function clip(text: string, max: number) {
 }
 
 /** Group-level module map on the analyzer's precomputed positions. */
-export function ModuleMap({ groups, edges, threshold, selected, onSelect, label }: Props) {
+export function ModuleMap({
+  groups,
+  edges,
+  threshold,
+  selected,
+  onSelect,
+  label,
+  viewportRef,
+}: Props) {
   const placed = useMemo(
     () =>
       placeBoxes(
-        groups.flatMap((g) => (g.position ? [{ id: g.id, position: { x: g.position.x, y: g.position.y } }] : [])),
+        groups.flatMap((g) =>
+          g.position
+            ? [{ id: g.id, position: { x: g.position.x, y: g.position.y } }]
+            : [],
+        ),
+        viewportRef ? 525 : undefined,
       ),
-    [groups],
+    [groups, viewportRef],
   );
-  const at = useMemo(() => new Map(placed.boxes.map((b) => [b.id, b])), [placed]);
+  const at = useMemo(
+    () => new Map(placed.boxes.map((b) => [b.id, b])),
+    [placed],
+  );
   const shown = useMemo(
-    () => edges.filter((e) => e.source_files >= threshold && at.has(e.src) && at.has(e.dst)),
+    () =>
+      edges.filter(
+        (e) => e.source_files >= threshold && at.has(e.src) && at.has(e.dst),
+      ),
     [edges, threshold, at],
   );
-  const pairs = useMemo(() => new Set(shown.map((e) => `${e.src}>${e.dst}`)), [shown]);
+  const pairs = useMemo(
+    () => new Set(shown.map((e) => `${e.src}>${e.dst}`)),
+    [shown],
+  );
   const maxFiles = Math.max(1, ...shown.map((e) => e.source_files));
   const linked = useMemo(() => {
     if (!selected) return null;
@@ -44,13 +75,17 @@ export function ModuleMap({ groups, edges, threshold, selected, onSelect, label 
   }, [selected, shown]);
 
   if (placed.boxes.length === 0) return null;
-  return (
+  const graph = (
     <svg
       role="group"
       aria-label={label}
       viewBox={`0 0 ${placed.width} ${placed.height}`}
       className="mx-auto block h-auto"
-      style={{ width: `min(100%, ${placed.width}px)` }}
+      style={
+        viewportRef
+          ? { width: "100%" }
+          : { width: `min(100%, ${placed.width}px)` }
+      }
       onClick={(e) => {
         if (e.target === e.currentTarget) onSelect(null);
       }}
@@ -75,7 +110,8 @@ export function ModuleMap({ groups, edges, threshold, selected, onSelect, label 
 
       <g>
         {shown.map((e) => {
-          const on = selected !== null && (e.src === selected || e.dst === selected);
+          const on =
+            selected !== null && (e.src === selected || e.dst === selected);
           const dim = selected !== null && !on;
           const offset = pairs.has(`${e.dst}>${e.src}`) ? 5 : 0;
           return (
@@ -93,7 +129,8 @@ export function ModuleMap({ groups, edges, threshold, selected, onSelect, label 
               style={{
                 stroke: on ? "var(--color-edge-strong)" : "var(--color-edge)",
                 strokeOpacity: dim ? 0.12 : on ? 1 : 0.7,
-                transition: "stroke-opacity var(--duration-fast) var(--ease-out)",
+                transition:
+                  "stroke-opacity var(--duration-fast) var(--ease-out)",
               }}
             >
               <title>{`${e.src.replace("group:", "")} uses ${e.dst.replace("group:", "")}: ${e.source_files} source files, ${e.references} references`}</title>
@@ -116,7 +153,10 @@ export function ModuleMap({ groups, edges, threshold, selected, onSelect, label 
             tabIndex={0}
             aria-pressed={isSelected}
             aria-label={`${g.name}: ${g.metrics.lines} lines, ${g.metrics.commits} commits`}
-            className={cn("group cursor-pointer outline-none", dim && "opacity-40")}
+            className={cn(
+              "group cursor-pointer outline-none",
+              dim && "opacity-40",
+            )}
             onClick={toggle}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
@@ -133,7 +173,9 @@ export function ModuleMap({ groups, edges, threshold, selected, onSelect, label 
               rx="6"
               className={cn(
                 "transition-colors duration-(--duration-fast) group-hover:stroke-accent group-focus-visible:stroke-accent group-focus-visible:stroke-2",
-                isSelected ? "fill-accent-soft stroke-accent stroke-2" : "fill-surface stroke-border-strong stroke-1",
+                isSelected
+                  ? "fill-accent-soft stroke-accent stroke-2"
+                  : "fill-surface stroke-border-strong stroke-1",
               )}
             />
             {prefix && (
@@ -141,15 +183,34 @@ export function ModuleMap({ groups, edges, threshold, selected, onSelect, label 
                 {clip(prefix, 26)}
               </text>
             )}
-            <text x={b.x + 10} y={b.y + (prefix ? 31 : 24)} className="fill-text text-xs font-semibold">
+            <text
+              x={b.x + 10}
+              y={b.y + (prefix ? 31 : 24)}
+              className="fill-text text-xs font-semibold"
+            >
               {clip(rest, 26)}
             </text>
-            <text x={b.x + 10} y={b.y + BOX_H - 9} className="fill-text-2 font-mono text-xs">
+            <text
+              x={b.x + 10}
+              y={b.y + BOX_H - 9}
+              className="fill-text-2 font-mono text-xs"
+            >
               {formatLines(g.metrics.lines)} lines · {g.metrics.commits} commits
             </text>
           </g>
         );
       })}
     </svg>
+  );
+  return viewportRef ? (
+    <MapViewport
+      viewportRef={viewportRef}
+      width={placed.width}
+      height={placed.height}
+    >
+      {graph}
+    </MapViewport>
+  ) : (
+    graph
   );
 }

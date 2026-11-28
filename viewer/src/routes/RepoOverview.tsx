@@ -5,8 +5,9 @@ import {
   Link2,
   List,
   Map as MapIcon,
+  X,
 } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { EdgeTable } from "../components/EdgeTable";
 import { FindingList } from "../components/FindingList";
@@ -103,60 +104,156 @@ function FactStrip({ analysis }: { analysis: Analysis }) {
   );
 }
 
-function SelectionSummary({
+function GroupDetails({
   repo,
   group,
   edges,
   byId,
+  onClear,
 }: {
   repo: string;
   group: Node | null;
   edges: Edge[];
   byId: Map<string, Node>;
+  onClear: () => void;
 }) {
-  if (!group)
-    return (
-      <p className="text-text-2">
-        <span className="font-semibold text-text">Select a group</span> to see
-        what it uses and what uses it.
-      </p>
-    );
-  const name = (id: string) => byId.get(id)?.name ?? id;
-  const out = edges
-    .filter((e) => e.src === group.id)
-    .sort((a, b) => b.source_files - a.source_files);
-  const inc = edges
-    .filter((e) => e.dst === group.id)
-    .sort((a, b) => b.source_files - a.source_files);
-  const list = (items: Edge[], key: "src" | "dst") =>
-    items.length === 0
-      ? "nothing"
-      : items
-          .slice(0, 5)
-          .map((e) => `${name(e[key])} (${e.source_files})`)
-          .join(", ") +
-        (items.length > 5 ? `, and ${items.length - 5} more` : "");
-  const m = group.metrics;
+  const dependencies = useMemo(() => {
+    const sorted = edges
+      .filter((edge) => edge.src === group?.id || edge.dst === group?.id)
+      .sort(
+        (a, b) => b.source_files - a.source_files || a.id.localeCompare(b.id),
+      );
+    return [
+      {
+        label: "Uses",
+        items: sorted.filter((edge) => edge.src === group?.id),
+        endpoint: "dst",
+      },
+      {
+        label: "Used by",
+        items: sorted.filter((edge) => edge.dst === group?.id),
+        endpoint: "src",
+      },
+    ] as const;
+  }, [edges, group]);
+
   return (
-    <div className="grid gap-1">
-      <p>
-        <span className="font-semibold">{group.name}</span>{" "}
-        <Link to={exploreUrl(repo, group.id)} className="text-sm">
-          Open its modules
-        </Link>{" "}
-        <span className="font-mono text-xs text-text-2">
-          {m.lines.toLocaleString("en-US")} lines · {m.classes} classes ·{" "}
-          {m.commits} commits · {m.authors} authors · max {m.max_branches}{" "}
-          branches in one method
-        </span>
-      </p>
-      <p className="text-xs text-text-2">
-        Uses {out.length}: {list(out, "dst")} (source files)
-      </p>
-      <p className="text-xs text-text-2">
-        Used by {inc.length}: {list(inc, "src")}
-      </p>
-    </div>
+    <aside
+      aria-labelledby="group-details-title"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && group) onClear();
+      }}
+      className={cn(
+        "order-first min-w-0 bg-surface xl:order-last xl:border-l xl:border-border",
+        group
+          ? "grid max-h-[45dvh] grid-rows-[auto_minmax(0,1fr)] border-b border-border sm:max-xl:fixed sm:max-xl:inset-x-4 sm:max-xl:bottom-0 sm:max-xl:z-20 sm:max-xl:rounded-t-card sm:max-xl:border sm:max-xl:shadow-2 xl:max-h-[66dvh] xl:border-b-0"
+          : "sm:max-xl:hidden",
+      )}
+    >
+      <header
+        className={cn(
+          "flex items-start justify-between gap-2 bg-surface px-4 py-3 xl:sticky xl:top-14 xl:z-1",
+          group && "border-b border-border",
+        )}
+      >
+        <div className="min-w-0">
+          <h3
+            id="group-details-title"
+            key={group?.id}
+            className={cn(
+              "text-lg font-semibold wrap-anywhere",
+              group && "group-details-change",
+            )}
+          >
+            {group?.name ?? "Select a group"}
+          </h3>
+          {group && (
+            <Link
+              to={exploreUrl(repo, group.id)}
+              className="mt-1 inline-flex min-h-6 items-center text-sm font-medium"
+            >
+              Open its modules
+            </Link>
+          )}
+        </div>
+        {group && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Clear group selection"
+            className="shrink-0"
+            onClick={onClear}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        )}
+      </header>
+      {group ? (
+        <div
+          key={group.id}
+          role="region"
+          aria-label="Group metrics and dependencies"
+          tabIndex={0}
+          className="min-h-0 space-y-4 overflow-auto overscroll-contain px-4 py-3"
+        >
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+            {[
+              ["Lines", group.metrics.lines],
+              ["Classes", group.metrics.classes],
+              ["Commits", group.metrics.commits],
+              ["Authors", group.metrics.authors],
+              ["Max branches in one method", group.metrics.max_branches],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className={
+                  label === "Max branches in one method"
+                    ? "col-span-2"
+                    : undefined
+                }
+              >
+                <dt className="text-text-2">{label}</dt>
+                <dd className="font-mono font-medium">
+                  {value.toLocaleString("en-US")}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {dependencies.map(({ label, items, endpoint }) => (
+            <section key={label} className="border-t border-border pt-3">
+              <h4 className="text-sm font-semibold">
+                {label} ({items.length})
+              </h4>
+              {items.length ? (
+                <ul className="mt-2 space-y-2 text-sm" role="list">
+                  {items.map((edge) => (
+                    <li
+                      key={edge.id}
+                      className="flex flex-wrap items-baseline justify-between gap-x-2 wrap-anywhere"
+                    >
+                      <span>
+                        {byId.get(edge[endpoint])?.name ?? edge[endpoint]}
+                      </span>
+                      <span className="text-xs text-text-2">
+                        {edge.source_files.toLocaleString("en-US")} source{" "}
+                        {edge.source_files === 1 ? "file" : "files"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-sm text-text-2">No groups</p>
+              )}
+            </section>
+          ))}
+        </div>
+      ) : (
+        <p className="px-4 pb-4 text-sm text-text-2">
+          See what it uses and what uses it.
+        </p>
+      )}
+    </aside>
   );
 }
 
@@ -171,6 +268,8 @@ function Overview({
   const view = params.get("view") === "list" ? "list" : "map";
   const selected = params.get("group");
   const [copied, setCopied] = useState(false);
+  const mapViewport = useRef<HTMLDivElement>(null);
+  const groupPicker = useRef<HTMLSelectElement>(null);
 
   const groups = useMemo(
     () => analysis.nodes.filter((n) => n.level === "group"),
@@ -200,6 +299,18 @@ function Overview({
       },
       { replace: true },
     );
+
+  const clearGroup = () => {
+    const picker = groupPicker.current;
+    const map = mapViewport.current;
+    // Keep focus within the visible view when the clear button disappears.
+    if (picker?.offsetWidth) picker.focus({ preventScroll: true });
+    else
+      (map?.querySelector<SVGElement>('[aria-pressed="true"]') ?? map)?.focus({
+        preventScroll: true,
+      });
+    update({ group: null });
+  };
 
   const m = analysis.meta;
   const snapshot = m.snapshot;
@@ -274,13 +385,7 @@ function Overview({
 
       <FactStrip analysis={analysis} />
 
-      <div
-        className={cn(
-          "grid items-start gap-6",
-          analysis.ranking.length > 0 &&
-            "grid-cols-[minmax(320px,400px)_minmax(0,1fr)] max-xl:grid-cols-1",
-        )}
-      >
+      <div className="grid gap-6">
         <section
           aria-labelledby="fix-first"
           className="rounded-card border border-border bg-surface"
@@ -339,43 +444,65 @@ function Overview({
             </div>
           </div>
 
-          {/* On phones the map is replaced by its list (DESIGN.md §8). */}
-          <div
-            className={cn(
-              "max-h-[70vh] overflow-auto bg-bg p-2 max-sm:hidden",
-              view === "list" && "hidden",
-            )}
-          >
-            <ModuleMap
-              groups={groups}
-              edges={edges}
-              threshold={threshold}
-              selected={selected}
-              onSelect={(id) => update({ group: id })}
-              label={`Module groups of ${displayName(m.repo)} and the dependencies between them`}
-            />
-          </div>
-          <div
-            className={cn(
-              "max-h-[70vh] overflow-auto",
-              view === "map" && "sm:hidden",
-            )}
-          >
-            <EdgeTable
-              edges={edges}
-              byId={byId}
-              selected={selected}
-              onClear={() => update({ group: null })}
-            />
-          </div>
-
-          <div aria-live="polite" className="border-t border-border px-4 py-3">
-            <SelectionSummary
+          <div className="grid min-w-0 xl:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
+            <div className="min-w-0">
+              {/* On phones the map is replaced by its list (DESIGN.md §8). */}
+              <div className={cn("max-sm:hidden", view === "list" && "hidden")}>
+                <ModuleMap
+                  groups={groups}
+                  edges={edges}
+                  threshold={threshold}
+                  selected={selectedGroup?.id ?? null}
+                  onSelect={(id) => update({ group: id })}
+                  label={`Module groups of ${displayName(m.repo)} and the dependencies between them`}
+                  viewportRef={mapViewport}
+                />
+              </div>
+              <div
+                className={cn(
+                  "max-h-[66dvh] overflow-auto",
+                  view === "map" && "sm:hidden",
+                )}
+              >
+                <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 text-sm font-medium">
+                  <label htmlFor="map-group-picker">Group</label>
+                  <select
+                    id="map-group-picker"
+                    ref={groupPicker}
+                    value={selectedGroup?.id ?? ""}
+                    onChange={(event) =>
+                      update({ group: event.target.value || null })
+                    }
+                    className="min-h-8 min-w-0 max-w-full rounded-control border border-border-strong bg-surface px-2 text-text"
+                  >
+                    <option value="">All groups</option>
+                    {groups.map((group) => (
+                      <option key={group.id} value={group.id}>
+                        {group.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <EdgeTable
+                  edges={edges}
+                  byId={byId}
+                  selected={selectedGroup?.id ?? null}
+                  onClear={clearGroup}
+                />
+              </div>
+            </div>
+            <GroupDetails
               repo={m.repo}
               group={selectedGroup}
               edges={edges}
               byId={byId}
+              onClear={clearGroup}
             />
+            <p role="status" className="sr-only">
+              {selectedGroup
+                ? `${selectedGroup.name} selected`
+                : "No group selected"}
+            </p>
           </div>
           <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-3 text-xs text-text-2">
             <span>
