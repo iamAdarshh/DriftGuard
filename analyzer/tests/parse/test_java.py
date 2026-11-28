@@ -163,3 +163,10 @@ public class Outer {
     (outer,) = parse_java("Outer.java", src).types
     # `Local` is declared inside a method body and is not nameable from outside
     assert outer.nested == ("p.Outer.Callback", "p.Outer.Inner", "p.Outer.Inner.Mode")
+    assert outer.locals == ("Local",)
+
+
+def test_type_use_annotations_dropped_from_qualified_names() -> None:
+    src = b"package p; class A { Outer.@Nullable Inner x; de.tum.@Deprecated Foo y; }"
+    targets = {r.target for r in parse_java("A.java", src).refs}
+    assert {"Outer.Inner", "de.tum.Foo"} <= targets

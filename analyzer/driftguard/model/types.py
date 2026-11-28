@@ -59,6 +59,7 @@ Usage = Literal[
 ImportKind = Literal["import", "static_import", "reexport", "dynamic"]
 # Kind of a resolved reference (PLAN 3.2).
 ReferenceKind = Literal["import", "type_ref", "static_import", "reexport", "dynamic"]
+ReferenceStatus = Literal["resolved", "external", "ambiguous", "unresolved", "parse_error"]
 
 TypeKind = Literal["class", "interface", "enum", "record", "annotation", "file"]
 
@@ -146,6 +147,7 @@ class TypeDecl(_Struct, frozen=True):
     annotations: tuple[str, ...]  # sorted, without `@`: ("RestController", "RequestMapping")
     methods: tuple[Method, ...]  # sorted by (span.start, name)
     nested: tuple[str, ...] = ()  # Java: sorted FQNs of nested types (`p.Outer.Inner`)
+    locals: tuple[str, ...] = ()  # Java: sorted simple names of types declared in method bodies
 
 
 class ParsedFile(_Struct, frozen=True):
@@ -161,6 +163,29 @@ class ParsedFile(_Struct, frozen=True):
     refs: tuple[Ref, ...]  # sorted by (line, usage, target, src)
     exports: tuple[ExportedName, ...] = ()  # TS: sorted by (exported, local)
     parse_errors: int = 0  # tree-sitter ERROR nodes; > 0 lowers finding confidence
+
+
+class ResolvedRef(_Struct, frozen=True):
+    """Pass-2 output: one reference with its resolution (PLAN 3.2, D1).
+
+    `source` / `target` / `candidates` are class-level entity ids (`class:<fqn>`,
+    or `class:<fqn>@<path>` when the FQN is declared in more than one file).
+    Ambiguous stays ambiguous: `target` is None and `candidates` lists them.
+    """
+
+    id: str  # stable: `r-<12 hex>`
+    source: str
+    target: str | None
+    target_text: str  # as written in the source
+    kind: ReferenceKind
+    status: ReferenceStatus
+    file: str
+    line: int
+    usage: Usage | None = None
+    type_only: bool = False
+    candidates: tuple[str, ...] = ()  # sorted
+    barrel_chain: tuple[str, ...] = ()
+    via_barrel: bool = False
 
 
 # ---------------------------------------------------------------- model/ output

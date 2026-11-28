@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 # Bump whenever extraction logic changes: invalidates every cached parse.
-PARSER_REVISION = 4
+PARSER_REVISION = 5
 
 # Versioned branch-point rules per language (PLAN 3.2), published in the report.
 BRANCH_RULES: dict[str, str] = {
