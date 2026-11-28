@@ -19,7 +19,7 @@ vi.mock("cytoscape", async () => {
 const elements: ElementDefinition[] = [
   { data: { id: "a", label: "a" }, position: { x: 0, y: 0 } },
   { data: { id: "b", label: "b" }, position: { x: 200, y: 0 } },
-  { data: { id: "a-b", source: "a", target: "b", source_files: 1, strength: 0.5, intensity: 0.5 } },
+  { data: { id: "a-b", source: "a", target: "b", source_files: 1 } },
 ];
 const noIssue = new Set<string>();
 function Harness({ diff, selectedId, issueEdges = noIssue, data = elements }: { diff: MapDiff | null; selectedId: string | null; issueEdges?: Set<string>; data?: ElementDefinition[] }) {
@@ -31,7 +31,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); state.instances.len
 
 it("changing drift, issue or selection does not recreate the graph or move nodes; changing graph data does", () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
-  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: (name: string) => name === "--graph-edge-width-min" ? "1" : name === "--graph-edge-width-max" ? "4.5" : "#ffffff" }));
+  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: (name: string) => name === "--graph-edge-width" ? "1.2" : name === "--graph-edge-width-strong" ? "2.2" : "#ffffff" }));
   const view = render(<Harness diff={null} selectedId={null} />);
   const cy = state.instances[0];
   const positions = cy.nodes().map((node) => ({ ...node.position() }));

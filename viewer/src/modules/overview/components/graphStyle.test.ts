@@ -9,10 +9,10 @@ const tokens = {
     return (
       (
         {
-          "--color-graph-edge-weak": "#666666",
-          "--color-graph-edge-strong": "#ffffff",
-          "--graph-edge-width-min": "1",
-          "--graph-edge-width-max": "4.5",
+          "--color-graph-edge-weak": "#42465a",
+          "--color-graph-edge-strong": "#777e9a",
+          "--graph-edge-width": "1.2",
+          "--graph-edge-width-strong": "2.2",
           "--graph-selection": "#b8a6ef",
           "--graph-issue": "#f4925f",
           "--graph-surface": "#131621",
@@ -46,9 +46,9 @@ it("drift reveals new dependencies without changing coupling, and cited-cycle or
     headless: true, styleEnabled: true, layout: { name: "preset" }, style: graphStyle(tokens),
     elements: [
       ...["a", "b", "c", "d"].map((id, index) => ({ data: { id, label: id }, position: { x: index * 100, y: 20 }, classes: "directory" })),
-      { data: { id: "old", source: "a", target: "b", strength: 0, intensity: 0 } },
-      { data: { id: "new", source: "b", target: "c", strength: 0.5, intensity: 0.5 } },
-      { data: { id: "new-cycle", source: "c", target: "a", strength: 1, intensity: 1 }, classes: "connection-hidden" },
+      { data: { id: "old", source: "a", target: "b" } },
+      { data: { id: "new", source: "b", target: "c" } },
+      { data: { id: "new-cycle", source: "c", target: "a" }, classes: "strong connection-hidden" },
     ],
   });
   const diff: MapDiff = {
@@ -86,7 +86,7 @@ it("drift reveals new dependencies without changing coupling, and cited-cycle or
   } finally { cy.destroy(); }
 });
 
-it("issue hue overrides node-selection dimming while retaining continuous widths and arrow colors", () => {
+it("issue hue overrides node-selection dimming while retaining the two edge levels", () => {
   const cy = cytoscape({
     headless: true,
     styleEnabled: true,
@@ -97,18 +97,20 @@ it("issue hue overrides node-selection dimming while retaining continuous widths
         data: { id, label: id },
         classes: "directory",
       })),
-      { data: { id: "weak", source: "a", target: "b", strength: 0, intensity: 0 } },
-      { data: { id: "medium", source: "b", target: "c", strength: 0.5, intensity: 0.5 } },
+      { data: { id: "weak", source: "a", target: "b" } },
+      { data: { id: "medium", source: "b", target: "c" } },
       {
-        data: { id: "strong", source: "c", target: "a", strength: 1, intensity: 1 },
-        classes: "connection-hidden",
+        data: { id: "strong", source: "c", target: "a" },
+        classes: "strong connection-hidden",
       },
     ],
   });
   try {
     const widths = cy.edges().map((edge) => edge.numericStyle("width"));
     const colors = cy.edges().map((edge) => edge.style("line-color"));
-    expect(widths).toEqual([1, 2.75, 4.5]);
+    expect(widths).toEqual([1.2, 1.2, 2.2]);
+    expect(colors).toEqual(["rgb(66,70,90)", "rgb(66,70,90)", "rgb(119,126,154)"]);
+    expect(cy.edges().map((edge) => edge.numericStyle("opacity"))).toEqual([0.28, 0.28, 0.62]);
     const positions = cy.nodes().map((node) => node.position());
     highlightConnections(cy, "a");
     highlightIssue(cy, new Set(["strong", "weak"]));
@@ -141,8 +143,8 @@ it("fades unrelated nodes, including drift-marked ones, and draws the selected p
       { data: { id: "b", label: "B" }, position: { x: 400, y: 0 }, classes: "directory" },
       { data: { id: "c", label: "C" }, position: { x: 200, y: 0 }, classes: "directory" },
       { data: { id: "d", label: "D" }, position: { x: 600, y: 0 }, classes: "directory" },
-      { data: { id: "a-b", source: "a", target: "b", strength: 1, intensity: 1 } },
-      { data: { id: "b-d", source: "b", target: "d", strength: 0.5, intensity: 0.5 } },
+      { data: { id: "a-b", source: "a", target: "b" }, classes: "strong" },
+      { data: { id: "b-d", source: "b", target: "d" } },
     ],
   });
   const diff: MapDiff = { edges: new Map(), groups: new Map([["c", "erosion"]]) };

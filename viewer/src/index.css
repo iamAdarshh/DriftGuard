@@ -79,7 +79,7 @@
 }
 
 :root {
-    --color-graph-edge-weak: #666666;
+    --color-graph-edge-weak: #888888;
     --color-graph-edge-strong: #ffffff;
     --graph-selection: #b8a6ef;
     --graph-issue: #f4925f;
@@ -89,8 +89,8 @@
     --graph-drift-erosion: #ef9fbb;
     --graph-drift-healthy: #8ac4f8;
     --graph-drift-mixed: #c7b5f5;
-    --graph-edge-width-min: 1;
-    --graph-edge-width-max: 4.5;
+    --graph-edge-width: 1.2;
+    --graph-edge-width-strong: 2.2;
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);

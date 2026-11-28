@@ -224,7 +224,7 @@ function Explore() {
                   </div>
                   <div className="absolute inset-x-7 bottom-5 flex items-center justify-between border-t border-[#303341] pt-4 text-xs text-[#aeb4c8] max-[640px]:inset-x-3">
                     <span aria-live="polite">
-                      {modules.length} modules · {graph.connections.length} connections · Source files: fewer → more (thin gray → bold white) · ≤2 white links/node
+                      {modules.length} modules · {graph.connections.length} connections · Lighter, thicker lines: the 8 strongest connections by source files
                     </span>
                     <div className="flex items-center gap-1 rounded-lg border border-[#393d4d] bg-[#232634] p-1">
                       <button

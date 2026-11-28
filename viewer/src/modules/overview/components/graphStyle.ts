@@ -43,19 +43,28 @@ export const graphStyle = (
     style: {
       "curve-style": "bezier",
       "target-arrow-shape": "triangle",
-      "target-arrow-color": `mapData(intensity, 0, 1, ${tokens.getPropertyValue("--color-graph-edge-weak").trim()}, ${tokens.getPropertyValue("--color-graph-edge-strong").trim()})`,
+      "target-arrow-color": tokens.getPropertyValue("--color-graph-edge-weak").trim(),
       "arrow-scale": 1.2,
       "target-distance-from-node": 6,
       "source-distance-from-node": 3,
       "target-endpoint": "outside-to-node",
       "source-endpoint": "outside-to-node",
       "line-cap": "butt",
-      "line-color": `mapData(intensity, 0, 1, ${tokens.getPropertyValue("--color-graph-edge-weak").trim()}, ${tokens.getPropertyValue("--color-graph-edge-strong").trim()})`,
-      width: `mapData(strength, 0, 1, ${tokens.getPropertyValue("--graph-edge-width-min").trim()}, ${tokens.getPropertyValue("--graph-edge-width-max").trim()})`,
+      "line-color": tokens.getPropertyValue("--color-graph-edge-weak").trim(),
+      width: Number(tokens.getPropertyValue("--graph-edge-width").trim()),
       "source-arrow-shape": "none",
-      opacity: 1,
+      opacity: 0.28,
       "overlay-padding": 8,
       "z-index": 0,
+    },
+  },
+  {
+    selector: "edge.strong",
+    style: {
+      "line-color": tokens.getPropertyValue("--color-graph-edge-strong").trim(),
+      "target-arrow-color": tokens.getPropertyValue("--color-graph-edge-strong").trim(),
+      width: Number(tokens.getPropertyValue("--graph-edge-width-strong").trim()),
+      opacity: 0.62,
     },
   },
   {
@@ -68,7 +77,7 @@ export const graphStyle = (
   },
   {
     selector: "edge.connection-focused",
-    style: { "z-index": 40 },
+    style: { "z-index": 40, opacity: 1 },
   },
   {
     selector: "node.connection-selected",
