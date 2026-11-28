@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Repositories · DriftGuard (mockup)</title>
+  <link rel="stylesheet" href="mockups.css">
+  <style>
+    .repos { list-style: none; margin: 0; padding: 0; }
+    .repo {
+      display: grid; grid-template-columns: minmax(200px, 1.3fr) minmax(260px, 2fr) repeat(3, minmax(120px, 0.8fr)) auto;
+      gap: var(--s5); align-items: center; padding: var(--s4) var(--s5);
+      border-top: 1px solid var(--border); color: inherit; text-decoration: none;
+      transition: background var(--duration-fast) var(--ease-out);
+    }
+    .repos li:first-child .repo { border-top: 0; }
+    .repo:hover { background: var(--surface-2); text-decoration: none; }
+    .repo .name { font-size: var(--text-lg); font-weight: 650; letter-spacing: -0.01em; color: var(--text); }
+    .repo .sub { color: var(--text-2); font-size: var(--text-xs); }
+    .cell { display: grid; gap: var(--s1); }
+    .cell .k { color: var(--text-2); font-size: var(--text-xs); }
+    .cell .v { font-weight: 600; }
+    .strip { display: flex; height: 12px; border-radius: 3px; overflow: hidden; gap: 1px; background: var(--border); }
+    .strip span { background: var(--dim-structure); opacity: 0.9; }
+    .strip span:nth-child(even) { opacity: 0.6; }
+    .strip-cap { display: flex; justify-content: space-between; color: var(--text-2); font-size: var(--text-xs); }
+    .go { color: var(--text-2); }
+    .repo:hover .go { color: var(--accent); }
+    .intro { max-width: 70ch; color: var(--text-2); margin-top: var(--s2); }
+    .foot { margin-top: var(--s4); color: var(--text-2); font-size: var(--text-xs); display: flex; gap: var(--s4); flex-wrap: wrap; }
+    @media (max-width: 1100px) {
+      .repo { grid-template-columns: 1fr 1fr; }
+      .repo .strip-cell { grid-column: 1 / -1; grid-row: 2; }
+      .repo .go { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <div class="sample-note" role="note">
+    <strong>Mockup.</strong> Sizes, groups and coverage are real analyzer output at the pinned snapshots. Verdicts are sample content.
+  </div>
+  <header class="appbar" data-crumbs='[["Repos",""]]'></header>
+
+  <main id="main">
+    <div class="page-head">
+      <div>
+        <h1>Three repositories, one method</h1>
+        <p class="intro">Each repository is parsed at a pinned commit, resolved without guessing, and ranked by the same rules. Open one to see what to fix first.</p>
+      </div>
+    </div>
+
+    <section class="panel" aria-label="Repositories">
+      <ul class="repos" id="repos"></ul>
+    </section>
+    <div class="foot">
+      <span>Stability: share of 3 runs (empty caches, 1 and 8 workers) with byte-identical output.</span>
+      <span>Coverage = resolved / (resolved + ambiguous + unresolved), external libraries left out.</span>
+    </div>
+  </main>
+
+  <script src="shell.js"></script>
+  <script>
+  (function () {
+    // Real: lines, groups (sizes), modules, coverage, SHA. Sample: verdicts.
+    const REPOS = [
+      { id: "artemis", name: "Artemis", langs: "Java + Angular", sha: "d8fc451", lines: 548903, modules: 72,
+        cov: "Java 99.8% · TS 100%", structure: ["erosion", "Worse"], change: ["review", "Mixed"], href: "overview.html",
+        groups: [73939,62942,60133,58962,54360,47496,41791,30637,28828,23103,17807,17461,16182,14019,675,469,203] },
+      { id: "keycloak", name: "Keycloak", langs: "Java + TypeScript", sha: "f291cdd", lines: 522052, modules: 57,
+        cov: "Java 99.8% · TS 99.9%", structure: ["neutral", "Stable"], change: ["erosion", "Worse"],
+        groups: [155575,92398,80929,31731,24184,16932,15084,14397,13636,12264,10251,7824,7623,7305,7001,6498,5637,5042,4435,2036,701,490,98] },
+      { id: "n8n", name: "n8n", langs: "TypeScript workspace", sha: "71e12b4", lines: 1966381, modules: 101,
+        cov: "TS 99.8%", structure: ["healthy", "Better"], change: ["review", "Mixed"],
+        groups: [676357,385167,376440,298733,72778,71236,43308,23975,17792,595] },
+    ];
+    const k = (n) => n >= 1e6 ? (n / 1e6).toFixed(2) + "M" : Math.round(n / 1000) + "k";
+    document.getElementById("repos").innerHTML = REPOS.map((r) => {
+      const total = r.groups.reduce((a, b) => a + b, 0);
+      const strip = r.groups.map((g) => `<span style="flex:${g}" title="${k(g)} lines"></span>`).join("");
+      return `<li><a class="repo" href="${r.href || "overview.html"}" aria-label="${r.name}: ${k(r.lines)} lines, structure ${r.structure[1]}, change risk ${r.change[1]}">
+        <span class="cell"><span class="name">${r.name}</span><span class="sub">${r.langs} · <span class="mono">${r.sha}</span></span></span>
+        <span class="cell strip-cell">
+          <span class="strip" aria-hidden="true">${strip}</span>
+          <span class="strip-cap"><span>${r.groups.length} groups · ${r.modules} modules</span><span>${k(total)} lines</span></span>
+        </span>
+        <span class="cell"><span class="k">Structure</span><span class="chip ${r.structure[0]}" style="justify-self:start">${icon(r.structure[0])}${r.structure[1]}</span></span>
+        <span class="cell"><span class="k">Change risk</span><span class="chip ${r.change[0]}" style="justify-self:start">${icon(r.change[0])}${r.change[1]}</span></span>
+        <span class="cell"><span class="k">Coverage · stability</span><span class="v small">${r.cov}</span><span class="small muted">3 of 3 runs identical</span></span>
+        <span class="go">${icon("arrow")}</span>
+      </a></li>`;
+    }).join("");
+  })();
+  </script>
+</body>
+</html>

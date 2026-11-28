@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>F-1 Dependency cycle · Artemis · DriftGuard (mockup)</title>
+  <link rel="stylesheet" href="mockups.css">
+  <style>
+    .f-layout { display: grid; grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); gap: var(--s5); align-items: start; }
+    .stack { display: grid; gap: var(--s4); }
+    .block { padding: var(--s4); display: grid; gap: var(--s2); }
+    .block + .block { border-top: 1px solid var(--border); }
+    .block h2 { font-size: var(--text-sm); display: flex; align-items: center; gap: var(--s2); }
+    .facts-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s2); }
+    .facts-list li { display: grid; grid-template-columns: 76px 1fr; gap: var(--s3); align-items: baseline; }
+    .facts-list .n { font: 600 var(--text-lg)/1 var(--font-mono); text-align: right; }
+    .facts-list .d { color: var(--text-2); }
+    .facts-list .d b { color: var(--text); font-weight: 600; }
+    .judgement { background: var(--accent-soft); border-radius: var(--radius-control); padding: var(--s3); display: grid; gap: var(--s2); }
+    .judgement p { max-width: 62ch; }
+    .cite { font: 500 var(--text-xs) var(--font-mono); color: var(--accent); text-decoration: none; padding: 0 2px; border-radius: 3px; background: var(--surface); }
+    .cite:hover { text-decoration: underline; }
+    .step { display: grid; grid-template-columns: auto 1fr; gap: var(--s3); align-items: start; }
+    .kv { display: flex; gap: var(--s4); flex-wrap: wrap; color: var(--text-2); font-size: var(--text-xs); }
+    .kv b { color: var(--text); font-weight: 600; }
+    .mini { width: 100%; height: auto; display: block; }
+    .mini .m-node rect { fill: var(--surface); stroke: var(--erosion); stroke-width: 2; }
+    .mini .m-node .t1 { fill: var(--text); font: 600 13px var(--font-ui); }
+    .mini .m-node .t2 { fill: var(--text-2); font: 400 12px var(--font-mono); }
+    .mini .hop { cursor: pointer; outline: none; }
+    .mini .hop path { fill: none; stroke: var(--edge); stroke-width: 3; transition: stroke var(--duration-fast) var(--ease-out); }
+    .mini .hop .hit { stroke: transparent; stroke-width: 18; }
+    .mini .hop text { fill: var(--text-2); font: 500 12px var(--font-mono); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+    .mini .hop:hover path:not(.hit), .mini .hop:focus-visible path:not(.hit) { stroke: var(--text); }
+    .mini .hop.on path:not(.hit) { stroke: var(--erosion); }
+    .mini .hop.on text { fill: var(--erosion); }
+    .hops { display: flex; gap: var(--s2); padding: var(--s3) var(--s4); border-top: 1px solid var(--border); flex-wrap: wrap; }
+    .hops button { text-align: left; }
+    .hops [aria-selected="true"] { border-color: var(--erosion); background: var(--erosion-soft); color: var(--text); }
+    .nav-findings { display: flex; gap: var(--s2); }
+    @media (max-width: 1100px) { .f-layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <div class="sample-note" role="note">
+    <strong>Mockup.</strong> The cycle, file counts, commits and code lines are real (Artemis d8fc451). The rank, severity, LLM judgement and effort are sample content.
+  </div>
+  <header class="appbar" data-crumbs='[["Repos","index.html"],["Artemis","overview.html"],["F-1",""]]'></header>
+
+  <main id="main">
+    <div class="page-head">
+      <div style="display:grid;gap:var(--s2)">
+        <div class="line" id="chips" style="display:flex;gap:var(--s2);flex-wrap:wrap"></div>
+        <h1>Dependency cycle between 2 modules: exercise ⇄ programming</h1>
+        <div class="meta"><span>#1 of 23</span><span aria-hidden="true">·</span><span>server · exercises &amp; assessment ⇄ server · programming</span></div>
+      </div>
+      <div class="actions">
+        <div class="nav-findings">
+          <a class="btn" href="overview.html" aria-label="Back to overview">Overview</a>
+          <a class="btn" href="#F-2">Next finding <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+        </div>
+        <button class="btn" type="button" data-copy-link="#F-1"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>Copy link</button>
+      </div>
+    </div>
+
+    <div class="f-layout">
+      <div class="stack">
+        <section class="panel" aria-label="What we measured and what it means">
+          <div class="block">
+            <h2>Facts</h2>
+            <ul class="facts-list">
+              <li><span class="n">70</span><span class="d">files in <b>programming</b> use <b>exercise</b> (520 references)</span></li>
+              <li><span class="n">50</span><span class="d">files in <b>exercise</b> use <b>programming</b> (410 references)</span></li>
+              <li><span class="n">141</span><span class="d">commits touched <b>programming</b> in 12 months (24.7k lines)</span></li>
+              <li><span class="n">126</span><span class="d">commits touched <b>exercise</b> in 12 months (20.0k lines)</span></li>
+            </ul>
+          </div>
+          <div class="block">
+            <h2>Interpretation</h2>
+            <div class="judgement">
+              <span class="chip llm" style="justify-self:start"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg>LLM judgement · sample</span>
+              <p>Changing how participations are created likely needs coordinated edits in both modules: <code>ParticipationService</code> imports five programming domain types <a class="cite" href="#hop-a">E1 L71–75</a>, while <code>ProgrammingSubmissionService</code> imports exercise participation types <a class="cite" href="#hop-b">E2 L40–48</a>.</p>
+              <p class="muted small">Uncertain: whether exercise → programming is an intended extension point cannot be judged from imports alone.</p>
+            </div>
+          </div>
+          <div class="block">
+            <h2>Why it matters</h2>
+            <p>Neither module can be changed, tested or released without the other. Every new feature in one adds pressure on the other.</p>
+          </div>
+          <div class="block">
+            <h2>First step</h2>
+            <div class="step">
+              <span class="chip label">Restrict dependencies</span>
+              <p>Inspect <code>ParticipationService.java</code> lines 71–75 and list which programming types the exercise module really needs.</p>
+            </div>
+            <div class="kv"><span>Tactic from <b>Bass, Clements &amp; Kazman</b>, modifiability</span><span>Effort <b>medium</b> · sample</span></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="evidence-title">
+        <div class="panel-head">
+          <h2 id="evidence-title">Evidence</h2><span class="count">2 hops · pinned at <span class="mono">d8fc451</span></span>
+          <div class="tools"><span class="chip label">Structural observation</span></div>
+        </div>
+        <svg class="mini" viewBox="0 0 720 150" role="group" aria-label="Cycle: exercise uses programming in 50 files; programming uses exercise in 70 files">
+          <defs>
+            <marker id="m-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--edge)"/></marker>
+          </defs>
+          <g class="m-node"><rect x="40" y="45" width="200" height="60" rx="6"/><text class="t1" x="56" y="70">exercise</text><text class="t2" x="56" y="90">20.0k lines · 126 commits</text></g>
+          <g class="m-node"><rect x="480" y="45" width="200" height="60" rx="6"/><text class="t1" x="496" y="70">programming</text><text class="t2" x="496" y="90">24.7k lines · 141 commits</text></g>
+          <g class="hop on" id="hop-a" data-hop="a" tabindex="0" role="button" aria-pressed="true" aria-label="Hop E1: exercise uses programming, 50 files">
+            <path class="hit" d="M240 60 C330 18 390 18 478 60"/><path d="M240 60 C330 18 390 18 478 60" marker-end="url(#m-ah)"/>
+            <text x="360" y="22" text-anchor="middle">E1 · 50 files</text>
+          </g>
+          <g class="hop" id="hop-b" data-hop="b" tabindex="0" role="button" aria-pressed="false" aria-label="Hop E2: programming uses exercise, 70 files">
+            <path class="hit" d="M480 90 C390 132 330 132 242 90"/><path d="M480 90 C390 132 330 132 242 90" marker-end="url(#m-ah)"/>
+            <text x="360" y="141" text-anchor="middle">E2 · 70 files</text>
+          </g>
+        </svg>
+        <div class="hops" role="tablist" aria-label="Witness files">
+          <button class="btn" role="tab" aria-selected="true" data-hop="a">E1 · ParticipationService.java</button>
+          <button class="btn" role="tab" aria-selected="false" data-hop="b">E2 · ProgrammingSubmissionService.java</button>
+        </div>
+        <div class="code-head">
+          <span class="path" id="code-path"></span>
+          <a id="code-link" href="#">Open at d8fc451 <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+        </div>
+        <div class="code" id="code" role="region" aria-label="Source excerpt" tabindex="0"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="shell.js"></script>
+  <script>
+  (function () {
+    document.getElementById("chips").innerHTML =
+      sevChip("high") + `<span class="chip label">${icon("cycle")}Structural observation</span>`;
+    const SHA = "d8fc4519563de28366e80edd77d2020a2c7a5157";
+    // Real lines from ls1intum/Artemis at d8fc451.
+    const HOPS = {
+      a: {
+        path: "src/main/java/de/tum/cit/aet/artemis/exercise/service/ParticipationService.java",
+        start: 66, hl: [71, 75],
+        lines: [
+          "import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;",
+          "import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;",
+          "import de.tum.cit.aet.artemis.localvc.service.vcs.SetupCommit;",
+          "import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;",
+          "import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;",
+          "import de.tum.cit.aet.artemis.programming.domain.OnlineIdeExperienceLevel;",
+          "import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;",
+          "import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;",
+          "import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;",
+          "import de.tum.cit.aet.artemis.programming.domain.RepositoryType;",
+          "import de.tum.cit.aet.artemis.programming.domain.build.BuildPlanType;",
+          "import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;",
+          "import de.tum.cit.aet.artemis.programming.exception.VersionControlException;",
+        ],
+      },
+      b: {
+        path: "src/main/java/de/tum/cit/aet/artemis/programming/service/ProgrammingSubmissionService.java",
+        start: 38, hl: [40, 48],
+        lines: [
+          "import de.tum.cit.aet.artemis.core.security.SecurityUtils;",
+          "import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;",
+          "import de.tum.cit.aet.artemis.exercise.domain.Exercise;",
+          "import de.tum.cit.aet.artemis.exercise.domain.InitializationState;",
+          "import de.tum.cit.aet.artemis.exercise.domain.Submission;",
+          "import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;",
+          "import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;",
+          "import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;",
+          "import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;",
+          "import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;",
+          "import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;",
+        ],
+      },
+    };
+    const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    const paintLine = (l) => {
+      const m = l.match(/^import ([\w.]+)\.(\w+);$/);
+      return m ? `<span class="kw">import</span> <span class="pk">${esc(m[1])}.</span><span class="ty">${esc(m[2])}</span>;` : esc(l);
+    };
+    const show = (k) => {
+      const h = HOPS[k];
+      document.getElementById("code-path").textContent = h.path;
+      document.getElementById("code-link").href = `https://github.com/ls1intum/Artemis/blob/${SHA}/${h.path}#L${h.hl[0]}-L${h.hl[1]}`;
+      document.getElementById("code").innerHTML = `<ol style="--start:${h.start - 1}">` + h.lines.map((l, i) => {
+        const n = h.start + i, on = n >= h.hl[0] && n <= h.hl[1];
+        return `<li class="${on ? "hl" : ""}"><span>${paintLine(l)}</span></li>`;
+      }).join("") + "</ol>";
+      document.querySelectorAll(".hop").forEach((g) => { const on = g.dataset.hop === k; g.classList.toggle("on", on); g.setAttribute("aria-pressed", on); });
+      document.querySelectorAll(".hops [role=tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.hop === k));
+    };
+    document.addEventListener("click", (e) => {
+      const t = e.target.closest("[data-hop]");
+      if (t) { show(t.dataset.hop); return; }
+      const c = e.target.closest(".cite");
+      if (c) { e.preventDefault(); show(c.getAttribute("href") === "#hop-a" ? "a" : "b"); }
+    });
+    document.querySelectorAll(".hop").forEach((g) => g.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(g.dataset.hop); }
+    }));
+    show("a");
+  })();
+  </script>
+</body>
+</html>
