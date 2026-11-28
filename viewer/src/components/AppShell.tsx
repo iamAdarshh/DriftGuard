@@ -1,0 +1,121 @@
+import { Moon, Search, Sun } from "lucide-react";
+import { Link, Outlet, useMatches } from "react-router";
+import { useTheme } from "../lib/theme";
+import { Button } from "./ui/button";
+
+export type Crumb = { label: string; to?: string };
+export type CrumbHandle = {
+  crumbs: (params: Record<string, string | undefined>) => Crumb[];
+};
+
+function Wordmark() {
+  return (
+    <Link
+      to="/"
+      className="flex items-center gap-2 font-bold tracking-tight text-text no-underline"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        className="size-5.5 fill-none stroke-current stroke-2"
+      >
+        <rect x="3" y="3" width="18" height="18" rx="3" />
+        <path d="M8 3v18M16 3v18" strokeDasharray="2 2.5" />
+        <path d="M8 9h8M16 15H8" />
+      </svg>
+      DriftGuard
+    </Link>
+  );
+}
+
+function Breadcrumbs() {
+  const crumbs = useMatches().flatMap((m) => {
+    const handle = m.handle as CrumbHandle | undefined;
+    return handle ? handle.crumbs(m.params) : [];
+  });
+  if (crumbs.length === 0) return null;
+  return (
+    <nav aria-label="Breadcrumb">
+      <ol className="flex items-center gap-2 text-text-2">
+        {crumbs.map((c, i) => {
+          const last = i === crumbs.length - 1;
+          return (
+            <li key={`${c.label}-${i}`} className="flex items-center gap-2">
+              {i > 0 && (
+                <span aria-hidden="true" className="text-border-strong">
+                  /
+                </span>
+              )}
+              {last || !c.to ? (
+                <span
+                  aria-current={last ? "page" : undefined}
+                  className={last ? "font-semibold text-text" : ""}
+                >
+                  {c.label}
+                </span>
+              ) : (
+                <Link
+                  to={c.to}
+                  className="text-text-2 no-underline hover:text-text hover:underline"
+                >
+                  {c.label}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+export function AppShell() {
+  const { theme, toggle } = useTheme();
+  return (
+    <>
+      <a
+        href="#main"
+        className="absolute -top-10 left-4 z-50 rounded-control bg-surface px-3 py-2 shadow-2 transition-[top] duration-(--duration-fast) focus:top-2"
+      >
+        Skip to main content
+      </a>
+      <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b border-border bg-surface px-6">
+        <Wordmark />
+        <Breadcrumbs />
+        <span className="flex-1" />
+        <Button
+          variant="default"
+          className="min-w-60 justify-start text-text-2 max-lg:min-w-0"
+          disabled
+          title="Command palette: coming with the search page"
+        >
+          <Search aria-hidden="true" />
+          <span className="max-lg:sr-only">Jump to module, class, finding</span>
+          <kbd className="ml-auto rounded border border-border px-1 font-mono text-xs max-lg:hidden">
+            ⌘K
+          </kbd>
+        </Button>
+        <Button
+          size="icon"
+          onClick={toggle}
+          aria-label={
+            theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+          }
+        >
+          {theme === "dark" ? (
+            <Sun aria-hidden="true" />
+          ) : (
+            <Moon aria-hidden="true" />
+          )}
+        </Button>
+      </header>
+      <main
+        id="main"
+        tabIndex={-1}
+        className="mx-auto max-w-[1680px] p-6 outline-none max-sm:p-4"
+      >
+        <Outlet />
+      </main>
+    </>
+  );
+}

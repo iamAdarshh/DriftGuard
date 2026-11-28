@@ -1,0 +1,152 @@
+/**
+ * Serves the analyzer's output to the viewer during development and preview.
+ *
+ *   GET /data/index.json                     every analysed repo and snapshot, summarised
+ *   GET /data/<repo>/<sha>/analysis.json     the file itself, streamed from results/
+ *
+ * Reads `results/` at the repo root, or the folder in DRIFTGUARD_RESULTS. The index
+ * is rebuilt when a snapshot folder's analysis.json changes (mtime), so a fresh
+ * `driftguard analyze` shows up on reload. The static production build gets a
+ * copy step later, once the output-size decision is made.
+ */
+import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import path from "node:path";
+import type { Plugin } from "vite";
+
+import type { SnapshotSummary } from "../src/lib/index-types.ts";
+
+type Entry = { mtimeMs: number; summary: SnapshotSummary };
+
+const FILES = new Set(["analysis.json", "references.json"]);
+const SAFE = /^[A-Za-z0-9._-]+$/;
+
+export function resultsPlugin(resultsDir: string): Plugin {
+  const root = path.resolve(process.env.DRIFTGUARD_RESULTS ?? resultsDir);
+  const cache = new Map<string, Entry>();
+
+  const summarise = (file: string): SnapshotSummary => {
+    const a = JSON.parse(readFileSync(file, "utf8"));
+    const lines = new Map<string, number>();
+    let modules = 0;
+    for (const n of a.nodes) {
+      if (n.level === "group") lines.set(n.id, n.metrics.lines);
+      if (n.level === "module") modules += 1;
+    }
+    return {
+      repo: a.meta.repo,
+      sha: a.meta.sha,
+      snapshot: a.meta.snapshot,
+      committed_at: a.meta.committed_at,
+      url: a.meta.url,
+      languages: a.meta.languages,
+      coverage: a.meta.coverage.map(
+        (c: {
+          language: string;
+          target: number;
+          coverage: { ratio: number | null };
+        }) => ({
+          language: c.language,
+          ratio: c.coverage.ratio,
+          target: c.target,
+        }),
+      ),
+      groups: a.groups
+        .map((g: { id: string; name: string }) => ({
+          id: g.id,
+          name: g.name,
+          lines: lines.get(g.id) ?? 0,
+        }))
+        .sort(
+          (
+            x: { lines: number; id: string },
+            y: { lines: number; id: string },
+          ) => y.lines - x.lines || x.id.localeCompare(y.id),
+        ),
+      modules,
+      edges: a.edges.length,
+      findings: a.findings.length,
+    };
+  };
+
+  const index = () => {
+    const snapshots: SnapshotSummary[] = [];
+    let repos: string[];
+    try {
+      repos = readdirSync(root)
+        .filter((r) => SAFE.test(r))
+        .sort();
+    } catch {
+      return { results: root, snapshots };
+    }
+    for (const repo of repos) {
+      const dir = path.join(root, repo);
+      if (!statSync(dir).isDirectory()) continue;
+      for (const sha of readdirSync(dir).sort()) {
+        const file = path.join(dir, sha, "analysis.json");
+        let mtimeMs: number;
+        try {
+          mtimeMs = statSync(file).mtimeMs;
+        } catch {
+          continue;
+        }
+        const hit = cache.get(file);
+        if (hit?.mtimeMs !== mtimeMs) {
+          try {
+            cache.set(file, { mtimeMs, summary: summarise(file) });
+          } catch {
+            continue; // half-written or foreign file: skip, the next request retries
+          }
+        }
+        snapshots.push(cache.get(file)!.summary);
+      }
+    }
+    return { results: root, snapshots };
+  };
+
+  const handle = (
+    req: IncomingMessage,
+    res: ServerResponse,
+    next: () => void,
+  ) => {
+    const url = (req.url ?? "").split("?")[0];
+    if (!url.startsWith("/data/")) return next();
+    const parts = url.slice("/data/".length).split("/");
+    res.setHeader("Cache-Control", "no-store");
+    if (parts.length === 1 && parts[0] === "index.json") {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify(index()));
+      return;
+    }
+    if (
+      parts.length === 3 &&
+      SAFE.test(parts[0]) &&
+      SAFE.test(parts[1]) &&
+      FILES.has(parts[2])
+    ) {
+      const file = path.join(root, ...parts);
+      try {
+        const { size } = statSync(file);
+        res.setHeader("Content-Type", "application/json");
+        res.setHeader("Content-Length", String(size));
+        createReadStream(file).pipe(res);
+        return;
+      } catch {
+        /* fall through to 404 */
+      }
+    }
+    res.statusCode = 404;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ error: "not found", path: url }));
+  };
+
+  return {
+    name: "driftguard-results",
+    configureServer(server) {
+      server.middlewares.use(handle);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(handle);
+    },
+  };
+}

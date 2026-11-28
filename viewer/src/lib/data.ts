@@ -1,0 +1,104 @@
+/**
+ * Data access: `/data/index.json` and `/data/<repo>/<sha>/analysis.json`.
+ * Each resource is fetched once per page load and shared between components.
+ */
+import { useCallback, useEffect, useState } from "react";
+import type { Analysis } from "../types/analysis";
+import type { ResultsIndex } from "./index-types";
+
+export class DataError extends Error {
+  readonly status: number | null;
+  constructor(message: string, status: number | null) {
+    super(message);
+    this.name = "DataError";
+    this.status = status;
+  }
+}
+
+const cache = new Map<string, Promise<unknown>>();
+
+/** Tests only: forget every loaded resource. */
+export function clearDataCache(): void {
+  cache.clear();
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new DataError("The data server could not be reached.", null);
+  }
+  if (!response.ok) {
+    throw new DataError(
+      response.status === 404
+        ? "This result does not exist."
+        : `The data server answered ${response.status}.`,
+      response.status,
+    );
+  }
+  return (await response.json()) as T;
+}
+
+function load<T>(url: string, fresh = false): Promise<T> {
+  if (fresh) cache.delete(url);
+  let hit = cache.get(url) as Promise<T> | undefined;
+  if (!hit) {
+    hit = getJson<T>(url);
+    hit.catch(() => cache.delete(url)); // failed loads are retried, not cached
+    cache.set(url, hit);
+  }
+  return hit;
+}
+
+export const indexUrl = "/data/index.json";
+export const analysisUrl = (repo: string, sha: string) =>
+  `/data/${encodeURIComponent(repo)}/${encodeURIComponent(sha)}/analysis.json`;
+
+export type Resource<T> =
+  | { status: "loading" }
+  | { status: "error"; error: DataError; retry: () => void }
+  | { status: "ready"; data: T };
+
+/** Load a JSON resource; `retry` refetches after an error. */
+export function useResource<T>(url: string | null): Resource<T> {
+  const [state, setState] = useState<{
+    url: string | null;
+    result: Resource<T>;
+  }>({
+    url,
+    result: { status: "loading" },
+  });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+
+  useEffect(() => {
+    if (url === null) return;
+    let live = true;
+    load<T>(url, attempt > 0).then(
+      (data) => live && setState({ url, result: { status: "ready", data } }),
+      (error: unknown) =>
+        live &&
+        setState({
+          url,
+          result: {
+            status: "error",
+            error:
+              error instanceof DataError
+                ? error
+                : new DataError(String(error), null),
+            retry,
+          },
+        }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [url, attempt, retry]);
+
+  return state.url === url ? state.result : { status: "loading" };
+}
+
+export const useIndex = () => useResource<ResultsIndex>(indexUrl);
+export const useAnalysis = (repo: string, sha: string | null) =>
+  useResource<Analysis>(sha === null ? null : analysisUrl(repo, sha));
