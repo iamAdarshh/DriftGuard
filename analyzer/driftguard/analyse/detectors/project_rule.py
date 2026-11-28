@@ -1,6 +1,6 @@
 """Provenance checks for a use that breaches a documented project rule."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
@@ -195,9 +195,22 @@ _FIXTURE_RULES = {
 
 
 def _documented_rule(context: AnalysisContext, repo_id: str) -> RuleSpec | None:
+    sha = context.graph.snapshot.sha
+    return documented_rule(repo_id, lambda path: context.read_blob(sha, path))
+
+
+def documented_rule(repo_id: str, read: Callable[[str], bytes | None]) -> RuleSpec | None:
+    """The repo's rule, pointing at the line that documents it, or None if no
+    document in the tree states it (then the rule is not checked at all).
+
+    `repo_id` is a corpus id or a rule fixture id; `read(path)` reads one snapshot.
+    """
+    repo_id = _FIXTURE_RULES.get(repo_id, repo_id)
+    if repo_id not in _RULES:
+        return None
     template = _RULES[repo_id]
     for path in _DOCUMENTS[repo_id]:
-        blob = context.read_blob(context.graph.snapshot.sha, path)
+        blob = read(path)
         if blob is None:
             continue
         for line, raw in enumerate(blob.decode("utf-8", "replace").splitlines(), 1):

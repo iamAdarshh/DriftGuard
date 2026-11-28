@@ -22,6 +22,7 @@ import orjson
 from driftguard import __version__, schema
 from driftguard.analyse.registry import analyse_findings
 from driftguard.config import RepoConfig, Snapshots
+from driftguard.drift.compute import Drift, compute_drift
 from driftguard.emit.writer import (
     analysis_hash,
     to_analysis,
@@ -382,6 +383,7 @@ class Comparison:
     pre_ai: Run
     head: Run
     match: SnapshotMatch
+    drift: Drift  # D6: measured and classified changes from pre_ai to head
 
 
 def compare(
@@ -410,7 +412,12 @@ def compare(
     renames = renamed_paths(
         clones / repo.id, old.analysis.meta.sha, new.analysis.meta.sha, PathFilter(repo.exclude)
     )
-    return Comparison(old, new, match_snapshots(old.graph, new.graph, renames))
+    match = match_snapshots(old.graph, new.graph, renames)
+    checkout = clones / repo.id
+    drift = compute_drift(
+        old.analysis, new.analysis, match, lambda sha, path: read_path(checkout, sha, path)
+    )
+    return Comparison(old, new, match, drift)
 
 
 def write_match(comparison: Comparison, results: Path = RESULTS) -> Path:
@@ -419,6 +426,15 @@ def write_match(comparison: Comparison, results: Path = RESULTS) -> Path:
     path = results / meta.repo / meta.sha / f"match-{comparison.match.old_sha}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(orjson.dumps(msgspec.to_builtins(comparison.match), option=JSON_OPTIONS))
+    return path
+
+
+def write_drift(comparison: Comparison, results: Path = RESULTS) -> Path:
+    """`results/<repo>/<head sha>/drift-<pre_ai sha>.json`, read by the viewer."""
+    meta = comparison.head.analysis.meta
+    path = results / meta.repo / meta.sha / f"drift-{comparison.match.old_sha}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(orjson.dumps(msgspec.to_builtins(comparison.drift), option=JSON_OPTIONS))
     return path
 
 
