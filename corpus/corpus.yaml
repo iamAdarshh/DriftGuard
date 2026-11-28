@@ -1,0 +1,66 @@
+# DriftGuard corpus (D10: created by P1; owned by P4 from here on).
+# Loaded by analyzer/driftguard/config.py. Default excludes (generated, vendored,
+# templates, tests and fixtures: D9) live in analyzer/driftguard/git/paths.py;
+# `exclude` adds per-repo globs on top. `groups` (first match wins) gives the
+# 10-25 box overview (D2); without it, modules come from build manifests.
+# pre_ai is resolved at run time (last default-branch commit before 2025-03-01 UTC)
+# unless pinned here.
+
+repos:
+  - id: artemis
+    url: https://github.com/ls1intum/Artemis
+    role: delivery
+    snapshots:
+      head: d8fc4519563de28366e80edd77d2020a2c7a5157
+    languages: [java, typescript]
+    why: Required shared repository; Java server and Angular client together.
+    # TODO(P1): module-group map (client/server grouping preserved, PLAN 3.3),
+    # derived from the module graph when model/ lands.
+
+  - id: keycloak
+    url: https://github.com/keycloak/keycloak
+    role: delivery
+    snapshots:
+      head: f291cdda9895cc33986290e8dfcf38960c798327
+    languages: [java, typescript]
+    exclude:
+      - "test-framework/**"  # test infrastructure (D9)
+      - "docs/**"
+    why: Created July 2013; 489,537 filtered Java and TypeScript code lines.
+    # Top-level Maven modules already give ~20 product boxes; no group map needed.
+
+  - id: n8n
+    url: https://github.com/n8n-io/n8n
+    role: delivery
+    snapshots:
+      head: 71e12b4b1283a464b860f467b92a8029400d0759
+    languages: [typescript]
+    exclude:
+      - "packages/quality/**"  # non-product workspace (D2)
+      - "scripts/experimental/**"  # (D2)
+      - "packages/@n8n/backend-test-utils/**"  # test helpers (D9)
+      - "packages/frontend/@n8n/frontend-test-utils/**"  # test helpers (D9)
+    groups:  # D2; `packages/extensions/**` does not exist at this SHA
+      - name: core
+        paths: ["packages/core/**"]
+      - name: workflow
+        paths: ["packages/workflow/**"]
+      - name: cli/server
+        paths: ["packages/cli/**"]
+      - name: editor-ui
+        paths: ["packages/frontend/editor-ui/**"]
+      - name: frontend libs
+        paths: ["packages/frontend/**"]
+      - name: nodes-base
+        paths: ["packages/nodes-base/**"]
+        collapsed: true
+      - name: AI nodes
+        paths: ["packages/@n8n/nodes-langchain/**"]
+        collapsed: true
+      - name: "@n8n backend libs"
+        paths: ["packages/@n8n/**"]
+      - name: modules
+        paths: ["packages/modules/**"]
+      - name: other
+        paths: ["**"]
+    why: Created June 2019; 1,726,929 filtered TypeScript code lines; large pnpm workspace.
