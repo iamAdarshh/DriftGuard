@@ -17,7 +17,9 @@ from driftguard.pipeline import (
     RESULTS,
     analyze,
     analyze_directory,
+    compare,
     write,
+    write_match,
 )
 
 if TYPE_CHECKING:
@@ -74,6 +76,35 @@ def analyze_command(
     path = write(run, out)
     _report(run)
     typer.echo(f"  wrote {path}")
+
+
+@app.command("compare")
+def compare_command(
+    repo_id: RepoArg,
+    workers: WorkersOpt = None,
+    out: Annotated[Path, typer.Option(help="Results directory.")] = RESULTS,
+    corpus: CorpusOpt = CORPUS,
+) -> None:
+    """D6 bonus: analyse pre_ai and head alike and match their nodes (renames followed).
+
+    Writes both result folders and results/<repo>/<head>/match-<pre_ai>.json.
+    """
+    result = compare(_repo(corpus, repo_id), workers=workers)
+    for run in (result.pre_ai, result.head):
+        write(run, out)
+        _report(run)
+    m = result.match
+    old_classes = sum(1 for n in result.pre_ai.graph.nodes if n.level == "class")
+    matched = sum(1 for k in m.nodes if k.startswith("class:"))
+    typer.echo(
+        f"match: {len(m.files):,} files ({len(m.renamed):,} renamed), "
+        f"{matched:,}/{old_classes:,} pre_ai classes matched, "
+        f"{len(m.added):,} nodes added, {len(m.removed):,} removed"
+    )
+    before = {c.language: c.coverage.ratio for c in result.pre_ai.analysis.meta.coverage}
+    for c in result.head.analysis.meta.coverage:  # D6: disclose coverage changes
+        typer.echo(f"  coverage {c.language}: {before.get(c.language)} -> {c.coverage.ratio}")
+    typer.echo(f"  wrote {write_match(result, out)}")
 
 
 @app.command("corpus-run")

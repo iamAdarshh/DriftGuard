@@ -5,7 +5,9 @@ one `git cat-file --batch` call, so the working tree never matters.
 """
 
 import calendar
-from datetime import date, datetime
+import posixpath
+from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from driftguard.git.run import GitError, git, git_text
@@ -13,35 +15,60 @@ from driftguard.model.types import Snapshot, SnapshotName
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from pathlib import Path
 
 # Last commit before this date is the `pre_ai` snapshot (CHECK24 brief).
 AI_CUTOFF = date(2025, 3, 1)
 
 
 def ensure_clone(url: str, dest: Path, *, shallow_since: date, need: Sequence[str] = ()) -> Path:
-    """Clone `url` into `dest` once (no checkout); fetch again if a pinned SHA is missing.
+    """Clone `url` into `dest` once (no checkout); fetch again if a pinned SHA is missing
+    or the clone does not reach back to `shallow_since` (history would be cut short).
 
     Full blobs on purpose: `git log --numstat` needs file contents, and a
     `--filter=blob:none` clone would fetch every historical blob one by one.
     """
+    since = f"--shallow-since={shallow_since.isoformat()}"
     if not (dest / ".git").exists() and not (dest / "HEAD").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
-        git(
-            None,
-            "clone",
-            "--no-checkout",
-            f"--shallow-since={shallow_since.isoformat()}",
-            url,
-            str(dest),
-        )
+        git(None, "clone", "--no-checkout", since, url, str(dest))
+        _record_depth(dest, shallow_since)
+    elif _too_shallow(dest, shallow_since):
+        git(dest, "fetch", "--quiet", since, "origin")
+        _record_depth(dest, shallow_since)
     missing = [sha for sha in need if not has_commit(dest, sha)]
     if missing:
-        git(dest, "fetch", "--quiet", f"--shallow-since={shallow_since.isoformat()}", "origin")
+        git(dest, "fetch", "--quiet", since, "origin")
         still = [sha for sha in missing if not has_commit(dest, sha)]
         if still:
             raise GitError(f"pinned commits not in {url} since {shallow_since}: {still}")
     return dest
+
+
+_DEPTH_MARKER = "driftguard-shallow-since"  # in the git dir: the date the clone reaches back to
+_LEGACY_SLACK_DAYS = 31
+
+
+def _too_shallow(repo: Path, since: date) -> bool:
+    if git_text(repo, "rev-parse", "--is-shallow-repository") != "true":
+        return False  # full history
+    marker = _git_dir(repo) / _DEPTH_MARKER
+    if marker.is_file():
+        return date.fromisoformat(marker.read_text().strip()) > since
+    # A clone without a marker: its oldest shallow boundary should be near `since`.
+    boundaries = (_git_dir(repo) / "shallow").read_text().split()
+    stamps = git_text(repo, "show", "-s", "--format=%ct", *boundaries).split()
+    oldest = datetime.fromtimestamp(min(int(t) for t in stamps), UTC).date()
+    return (oldest - since).days > _LEGACY_SLACK_DAYS
+
+
+def _record_depth(repo: Path, since: date) -> None:
+    marker = _git_dir(repo) / _DEPTH_MARKER
+    if not marker.is_file() or date.fromisoformat(marker.read_text().strip()) > since:
+        marker.write_text(f"{since.isoformat()}\n")
+
+
+def _git_dir(repo: Path) -> Path:
+    return Path(git_text(repo, "rev-parse", "--absolute-git-dir"))
 
 
 def has_commit(repo: Path, sha: str) -> bool:
@@ -124,3 +151,52 @@ def snapshot_sources(
     files = list_files(repo, sha, include)
     blobs = read_blobs(repo, [oid for _, oid in files])
     return [(path, blob) for (path, _), blob in zip(files, blobs, strict=True)]
+
+
+RENAME_SIMILARITY = 50  # git's default: any pair at least this similar is a rename
+RENAME_SIMILARITY_SAME_NAME = 30  # moved files keeping their name may differ more
+_RENAME_LIMIT = 100_000  # files compared for rename detection; git's default is far lower
+
+
+def renamed_paths(
+    repo: Path, old_sha: str, new_sha: str, include: Callable[[str], bool]
+) -> dict[str, str]:
+    """Old -> new path of analysed files renamed or moved between two snapshots, sorted.
+
+    One tree diff with git's content-similarity rename detection. A pair counts at
+    >= `RENAME_SIMILARITY`% similar content, or at >= `RENAME_SIMILARITY_SAME_NAME`%
+    when the file name is unchanged: a small file moved to another package changes
+    its `package` and `import` lines, which alone can drop it below 50%. Pairs of
+    different names below 50% are left out (at that level they are mostly unrelated
+    files). Unmatched files stay unmatched: nothing is paired by name alone.
+    """
+    out = git(
+        repo,
+        "diff",
+        "--name-status",
+        "-z",
+        f"--find-renames={RENAME_SIMILARITY_SAME_NAME}%",
+        f"-l{_RENAME_LIMIT}",
+        old_sha,
+        new_sha,
+    ).decode("utf-8", "replace")
+    fields = out.split("\0")
+    renames: dict[str, str] = {}
+    i = 0
+    while i < len(fields) and fields[i]:
+        status = fields[i]
+        if status.startswith(("R", "C")):
+            old, new = fields[i + 1], fields[i + 2]
+            score = int(status[1:] or 0)
+            same_name = posixpath.basename(old) == posixpath.basename(new)
+            if (
+                status.startswith("R")
+                and include(old)
+                and include(new)
+                and (score >= RENAME_SIMILARITY or same_name)
+            ):
+                renames[old] = new
+            i += 3
+        else:
+            i += 2
+    return dict(sorted(renames.items()))
