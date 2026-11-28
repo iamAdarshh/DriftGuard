@@ -176,3 +176,27 @@ No size requirement (not delivered).
    | Hotspot | File activity (qualifying commits) | The current method's branch count relative to its language |
    | Oversized component (D3) | File churn | Incoming references from outside its module |
 4. The earlier noisy-OR card-score idea is dropped.
+
+---
+
+## D9: Tests and fixtures are excluded for every repo, Sat 28 Nov 02:00
+
+**Why:** PLAN §3.1 spelled out test exclusion only for n8n, but the eligibility count (cloc) excluded common test and fixture paths for all three repos, and hotspots count production files only. Keeping tests elsewhere would also add test → production arrows to the module map.
+
+**Decisions**
+1. Default excludes for all repos (`analyzer/driftguard/git/paths.py`, listed in the report's methods section): `**/src/test/**`, `**/test/**`, `**/tests/**`, `**/testsuite/**`, `**/__tests__/**`, `**/__mocks__/**`, `**/fixtures/**`, `**/__fixtures__/**`, `**/e2e/**`, `*.spec.ts(x)`, `*.test.ts(x)`. Generated, vendored and template code (`node_modules`, `dist`, `build`, `target`, `vendor`, `generated`, `resources/templates`, `*.min.js`) stays excluded too.
+2. No `*Test.java` pattern: production classes such as Artemis's `SeededStructuralTests` exist.
+3. `.d.ts` files stay in, because relative imports must resolve to them (D1).
+4. Per-repo additions go in `corpus.yaml`.
+
+**Effect:** Artemis at `d8fc4519563d` goes from 1.33M to 552k analysed lines (7,206 files). (P1)
+
+---
+
+## D10: P1 creates `corpus.yaml` and the config loader, Sat 28 Nov 02:00
+
+**Why:** the per-repo exclusions and module-group maps (D2) are inputs to P1's stages, and nothing can run end to end without them.
+
+**Decisions**
+1. P1 writes `analyzer/driftguard/config.py` (pydantic boundary model) and `corpus/corpus.yaml` with the three delivery repos and pinned SHAs from PLAN §2, the n8n exclusions (D2) and the first module-group maps.
+2. P4 owns the file from then on: adds the robustness corpus (D5) and the n8n backup repo, and verifies sizes.
