@@ -31,6 +31,16 @@ export type SnapshotSummary = {
   drifts: string[];
   /** verdicts from the drift file since pre_ai, when there is one */
   verdicts: SnapshotVerdict[] | null;
+  /** repeated empty-cache runs (one with a single worker), from stability.json */
+  stability: {
+    runs: number;
+    /** runs with output byte-identical to the first */
+    identical: number;
+    ratio: number;
+    top5Identical: boolean;
+  } | null;
+  /** corpus role; null for repos not in corpus.yaml (fixtures, local runs) */
+  role: "delivery" | "robustness" | "evaluation" | null;
 };
 
 export type ResultsIndex = {

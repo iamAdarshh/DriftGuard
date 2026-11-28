@@ -10,6 +10,8 @@ if TYPE_CHECKING:
 
 type ReadSource = Callable[[str], tuple[str, ...]]
 
+MAX_NODES = 12  # a 33-module cycle names its first 12 and the count
+
 
 def make_packet(
     finding: schema.Finding,
@@ -19,7 +21,10 @@ def make_packet(
     *,
     context_lines: int,
     commit_limit: int,
+    max_lines: int | None = None,
 ) -> tuple[dict[str, object], frozenset[str]]:
+    """One bounded, line-numbered packet. `max_lines` caps each excerpt (a long
+    method keeps its first lines and says how many were left out)."""
     selected = [references[ref] for ref in finding.reference_ids if ref in references]
     spans = {f"span:{e.file}:{e.start_line}-{e.end_line}": e for e in finding.evidence}
     spans.update({ref.id: ref.evidence for ref in selected})
@@ -30,10 +35,11 @@ def make_packet(
             padding = context_lines if not excerpts else 0
             start = max(1, span.start_line - padding)
             end = min(len(lines), span.end_line + padding)
-            excerpts[evidence_id] = {
-                "span": span.model_dump(),
-                "lines": [f"{n}: {lines[n - 1]}" for n in range(start, end + 1)],
-            }
+            shown = end if max_lines is None else min(end, start + max_lines - 1)
+            numbered = [f"{n}: {lines[n - 1]}" for n in range(start, shown + 1)]
+            if shown < end:
+                numbered.append(f"... {end - shown} more lines to {end}")
+            excerpts[evidence_id] = {"span": span.model_dump(), "lines": numbered}
 
     paths = {span.file for span in spans.values()}
     commits: list[dict[str, str]] = []
@@ -49,7 +55,8 @@ def make_packet(
         "title": finding.title,
         "type": finding.type,
         "level": finding.level,
-        "nodes": finding.nodes,
+        "nodes": finding.nodes[:MAX_NODES],
+        "node_count": len(finding.nodes),
         "first_inspection": finding.first_inspection,
         "facts": [fact.model_dump(exclude_none=True) for fact in finding.facts],
         "allowed_tactics": [*finding.tactics, "none", "insufficient_evidence"],

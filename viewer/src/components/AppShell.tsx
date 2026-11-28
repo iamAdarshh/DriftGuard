@@ -113,7 +113,7 @@ function Shell() {
       >
         Skip to main content
       </a>
-      <header className="sticky top-0 z-10 flex h-14 items-center gap-4 bg-shell px-6 text-shell-ink max-sm:px-4 dark:border-b dark:border-border [&_:focus-visible]:outline-shell-ink">
+      <header className="sticky top-0 z-10 flex h-14 print:hidden items-center gap-4 bg-shell px-6 text-shell-ink max-sm:px-4 dark:border-b dark:border-border [&_:focus-visible]:outline-shell-ink">
         <Wordmark />
         <Breadcrumbs />
         <span className="flex-1" />

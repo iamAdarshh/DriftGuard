@@ -1,5 +1,5 @@
 import { ArrowRight, CircleAlert, CircleCheck, History } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { VerdictPair } from "../components/VerdictBadge";
 import { EmptyState, ErrorState, Loading } from "../components/states";
 import { useIndex } from "../lib/data";
@@ -94,8 +94,19 @@ function RepoRow({ repo }: { repo: RepoSummary }) {
         className="group grid grid-cols-[minmax(215px,1.1fr)_minmax(200px,1.6fr)_minmax(110px,0.7fr)_minmax(170px,1fr)_minmax(150px,1fr)_auto] items-center gap-6 px-6 py-4 text-text no-underline transition-colors duration-(--duration-fast) hover:bg-surface-2 max-lg:grid-cols-2 max-lg:gap-4"
       >
         <span className="grid gap-1">
-          <span className="text-lg font-semibold tracking-tight">
-            {repo.name}
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-lg font-semibold tracking-tight">
+              {repo.name}
+            </span>
+            {s.role !== "delivery" && (
+              <span className="rounded border border-border px-1.5 text-xs text-text-2">
+                {s.role === "robustness"
+                  ? "Robustness run"
+                  : s.role === "evaluation"
+                    ? "Evaluation"
+                    : "Not in the corpus"}
+              </span>
+            )}
           </span>
           <span className="text-xs text-text-2">
             {languageLabel(s)} ·{" "}
@@ -111,6 +122,29 @@ function RepoRow({ repo }: { repo: RepoSummary }) {
           <span className="font-mono text-sm font-medium">
             {formatLines(lines)} lines
           </span>
+          {s.stability ? (
+            <span
+              className="inline-flex items-center gap-1 text-xs text-text-2"
+              title="Empty-cache runs, the last with one worker, compared byte for byte"
+            >
+              {s.stability.ratio === 1 && s.stability.top5Identical ? (
+                <CircleCheck
+                  aria-hidden="true"
+                  className="size-3.5 text-healthy"
+                />
+              ) : (
+                <CircleAlert
+                  aria-hidden="true"
+                  className="size-3.5 text-erosion"
+                />
+              )}
+              Stable {formatPercent(s.stability.ratio)} ·{" "}
+              {s.stability.identical} of {s.stability.runs} runs identical
+              {s.stability.top5Identical ? ", same Top 5" : ", Top 5 differs"}
+            </span>
+          ) : (
+            <span className="text-xs text-text-2">stability not measured</span>
+          )}
           {!repo.hasPreAi && (
             <span className="text-xs text-text-2">Current snapshot only</span>
           )}
@@ -143,6 +177,18 @@ function RepoRow({ repo }: { repo: RepoSummary }) {
 
 export function Repos() {
   const index = useIndex();
+  const [params, setParams] = useSearchParams();
+  const all = summariseRepos(
+    index.status === "ready" ? index.data.snapshots : [],
+  );
+  // The delivery repos are the report; robustness and other runs (fixtures,
+  // local experiments) only check determinism, runtime and resolver coverage.
+  const hasDelivery = all.some((r) => r.current.role === "delivery");
+  const showOthers = !hasDelivery || params.get("include") === "all";
+  const others = all.filter((r) => r.current.role !== "delivery");
+  const shown = showOthers
+    ? all
+    : all.filter((r) => r.current.role === "delivery");
   return (
     <section aria-labelledby="repos-title" className="grid gap-6">
       <div className="grid gap-2">
@@ -177,11 +223,26 @@ export function Repos() {
       )}
       {index.status === "ready" && index.data.snapshots.length > 0 && (
         <>
+          {hasDelivery && others.length > 0 && (
+            <label className="inline-flex cursor-pointer items-center gap-2 justify-self-start text-sm">
+              <input
+                type="checkbox"
+                checked={showOthers}
+                onChange={(e) =>
+                  setParams(e.target.checked ? { include: "all" } : {}, {
+                    replace: true,
+                  })
+                }
+                className="size-4 accent-accent"
+              />
+              Include robustness and other runs ({others.length})
+            </label>
+          )}
           <ul
             aria-label="Analysed repositories"
             className="rounded-card border border-border bg-surface"
           >
-            {summariseRepos(index.data.snapshots).map((r) => (
+            {shown.map((r) => (
               <RepoRow key={r.repo} repo={r} />
             ))}
           </ul>

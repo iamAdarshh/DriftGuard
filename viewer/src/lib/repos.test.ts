@@ -21,6 +21,8 @@ const s = (
   matches: [],
   drifts: [],
   verdicts: null,
+  stability: null,
+  role: null,
   languages: [
     { language: "typescript", files: 1, lines: 10 },
     { language: "java", files: 1, lines: 20 },

@@ -209,13 +209,40 @@ function FindingView({
                   <Sparkles aria-hidden="true" className="size-3.5" />
                   LLM judgement · {finding.judgement.model}
                 </span>
-                <p>{finding.judgement.interpretation}</p>
-                <p className="text-xs text-text-2">
-                  Harder: {finding.judgement.maintenance_task}
-                </p>
-                <p className="text-xs text-text-2">
-                  Uncertain: {finding.judgement.uncertainty}
-                </p>
+                <div className="grid gap-1">
+                  <h3 className="text-xs font-semibold text-text-2">
+                    Why it matters
+                  </h3>
+                  <p>
+                    <span className="font-semibold">
+                      {finding.judgement.maintenance_task.replace(
+                        /[.\s]+$/,
+                        "",
+                      )}
+                      .
+                    </span>{" "}
+                    {finding.judgement.interpretation}
+                  </p>
+                </div>
+                {finding.judgement.effort && (
+                  <div className="grid gap-1">
+                    <h3 className="text-xs font-semibold text-text-2">
+                      Effort of the first fix
+                    </h3>
+                    <p>
+                      <span className="rounded border border-border px-1.5 py-0.5 text-xs font-semibold capitalize">
+                        {finding.judgement.effort}
+                      </span>{" "}
+                      {finding.judgement.effort_reason}
+                    </p>
+                  </div>
+                )}
+                <div className="grid gap-1">
+                  <h3 className="text-xs font-semibold text-text-2">
+                    What is uncertain
+                  </h3>
+                  <p className="text-text-2">{finding.judgement.uncertainty}</p>
+                </div>
               </div>
             ) : (
               <p className="text-text-2">

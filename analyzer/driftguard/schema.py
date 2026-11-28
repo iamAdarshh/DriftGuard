@@ -26,7 +26,7 @@ from typing import Annotated, Any, Literal
 import orjson
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
 
 # Paths (dotted, `[]` = every list item) excluded from the determinism hash.
 HASH_EXCLUDED: tuple[str, ...] = (
@@ -81,6 +81,8 @@ Tactic = Literal[
     "defer_binding",
 ]
 JudgedTactic = Tactic | Literal["none", "insufficient_evidence"]
+# Rough size of the first fix, as the LLM judge reads the cited code (schema 1.1).
+Effort = Literal["small", "medium", "large"]
 
 
 class _Model(BaseModel):
@@ -257,6 +259,9 @@ class Judgement(_Model):
     uncertainty: str
     tactic: JudgedTactic
     evidence_ids: tuple[str, ...]  # cited reference ids / evidence spans, all validated
+    # 1.1: size of the first fix and why; None for judgements from older prompts
+    effort: Effort | None = None
+    effort_reason: str | None = None
     model: str
     prompt_version: str
 

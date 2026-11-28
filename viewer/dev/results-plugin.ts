@@ -74,6 +74,25 @@ function readSource(
   return readFileSync(target, "utf8");
 }
 
+/** Corpus role per repo id (`corpus/corpus.yaml`): delivery, robustness or evaluation. */
+function corpusRoles(repoRoot: string): Map<string, string> {
+  const roles = new Map<string, string>();
+  let text: string;
+  try {
+    text = readFileSync(path.join(repoRoot, "corpus", "corpus.yaml"), "utf8");
+  } catch {
+    return roles;
+  }
+  let id: string | null = null;
+  for (const line of text.split("\n")) {
+    const entry = /^ {2}- id:\s*([A-Za-z0-9._-]+)/.exec(line);
+    if (entry) id = entry[1];
+    const role = /^ {4}role:\s*([a-z]+)/.exec(line);
+    if (role && id) roles.set(id, role[1]);
+  }
+  return roles;
+}
+
 export function resultsPlugin(resultsDir: string, repoRoot: string): Plugin {
   const root = path.resolve(process.env.DRIFTGUARD_RESULTS ?? resultsDir);
   const cache = new Map<string, Entry>();
@@ -99,6 +118,21 @@ export function resultsPlugin(resultsDir: string, repoRoot: string): Plugin {
             ).verdicts as { dimension: string; verdict: string }[]
           ).map(({ dimension, verdict }) => ({ dimension, verdict }))
         : null;
+    // determinism record (driftguard determinism): the stability % on the card
+    let stability: SnapshotSummary["stability"];
+    try {
+      const r = JSON.parse(
+        readFileSync(path.join(path.dirname(file), "stability.json"), "utf8"),
+      );
+      stability = {
+        runs: r.runs.length,
+        identical: r.identical_runs,
+        ratio: r.stability,
+        top5Identical: r.top5_identical,
+      };
+    } catch {
+      stability = null;
+    }
     const a = JSON.parse(readFileSync(file, "utf8"));
     const lines = new Map<string, number>();
     let modules = 0;
@@ -142,11 +176,14 @@ export function resultsPlugin(resultsDir: string, repoRoot: string): Plugin {
       matches,
       drifts,
       verdicts: verdicts as SnapshotSummary["verdicts"],
+      stability,
+      role: null, // filled from corpus.yaml when the index is built
     };
   };
 
   const index = () => {
     const snapshots: SnapshotSummary[] = [];
+    const roles = corpusRoles(repoRoot);
     let repos: string[];
     try {
       repos = readdirSync(root)
@@ -177,7 +214,10 @@ export function resultsPlugin(resultsDir: string, repoRoot: string): Plugin {
             continue; // half-written or foreign file: skip, the next request retries
           }
         }
-        snapshots.push(cache.get(file)!.summary);
+        snapshots.push({
+          ...cache.get(file)!.summary,
+          role: (roles.get(repo) ?? null) as SnapshotSummary["role"],
+        });
       }
     }
     return { results: root, snapshots };

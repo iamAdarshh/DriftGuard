@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 from driftguard import schema
 from driftguard.cli import app
 from driftguard.emit.writer import analysis_hash
+from driftguard.judge.evidence import make_packet
 from driftguard.judge.gateway import Completion, GatewayError, Request
 from driftguard.judge.service import Judge
 from driftguard.judge.store import DAILY_BUDGET, JudgeStore, Pricing
@@ -61,6 +62,8 @@ class FakeGateway:
                 "uncertainty": "A full split needs more evidence",
                 "tactic": "split_module",
                 "evidence_ids": sorted(packet["excerpts"])[:1],
+                "effort": "medium",
+                "effort_reason": "Two callers in one other module move to the split part.",
                 **self.judgement_overrides,
             }
         return Completion(orjson.dumps(answer).decode(), 100, 25)
@@ -109,6 +112,10 @@ def test_judge_preserves_hash_and_cached_rerun_has_no_gateway_calls(
     gateway = FakeGateway()
     first = _judge(tmp_path, gateway).enrich(analysis, refs, read_blob, history)
     assert first.findings[0].judgement is not None
+    assert (first.findings[0].judgement.effort, first.findings[0].judgement.prompt_version) == (
+        "medium",
+        "judgement.v2",
+    )
     assert first.summary is not None
     assert first.summary.finding_ids == analysis.ranking
     assert analysis_hash(first) == analysis_hash(analysis)
@@ -134,6 +141,9 @@ def test_judge_preserves_hash_and_cached_rerun_has_no_gateway_calls(
         {"interpretation": "No fact."},
         {"interpretation": "There are 20 incoming references."},
         {"maintenance_task": None},
+        {"effort": None},  # schema 1.1 / prompt v2: effort is required
+        {"effort": "huge"},
+        {"effort_reason": "  "},
     ],
 )
 def test_invalid_judgement_is_billed_but_keeps_the_factual_card(
@@ -172,7 +182,8 @@ def test_timeout_reserves_spend_and_falls_back(
     judge = _judge(tmp_path, FakeGateway(error=True))
     result = judge.enrich(analysis, refs, read_blob, history)
     assert result.findings == analysis.findings and result.summary is None
-    assert result.ai_ledger[0].cost_eur == 0.001736
+    # the reservation: 200 input + the 2,048-token output cap (thinking counts as output)
+    assert result.ai_ledger[0].cost_eur == 0.004296
 
 
 @pytest.mark.parametrize("tokens", [3_001, 0, 200])
@@ -238,3 +249,38 @@ def test_cli_no_judge_bypasses_an_injected_gateway(
     assert runner.invoke(app, args, obj=judge).exit_code == 0
     assert runner.invoke(app, [*args, "--no-judge"], obj=judge).exit_code == 0
     assert seen == [judge, None]
+
+
+def test_packets_bound_long_methods_and_large_cycles() -> None:
+    finding = schema.Finding(
+        id="hotspot:class:a",
+        type="hotspot",
+        label="maintenance_hypothesis",
+        dimension="change_risk",
+        level="class",
+        title="A changed often",
+        group="group:g",
+        nodes=tuple(f"module:m{i:02d}" for i in range(33)),
+        evidence=(schema.Evidence(file="A.java", start_line=5, end_line=104),),
+        facts=(schema.Fact(name="method_branches", value=170, unit="branches"),),
+        first_inspection="Inspect A.java:5.",
+    )
+    source = tuple(f"line {n}" for n in range(1, 121))
+    history = History(
+        since="2025-01-01",
+        until_sha="0" * 40,
+        commits=(),
+        churn=(),
+        renames=(),
+        excluded_bulk=0,
+        excluded_bot=0,
+    )
+    packet, evidence = make_packet(
+        finding, {}, lambda _: source, history, context_lines=0, commit_limit=0, max_lines=20
+    )
+    data = orjson.loads(orjson.dumps(packet))  # plain JSON types, as the model sees it
+    (excerpt,) = data["excerpts"].values()
+    assert excerpt["lines"][0] == "5: line 5" and excerpt["lines"][19] == "24: line 24"
+    assert excerpt["lines"][-1] == "... 80 more lines to 104"
+    assert data["node_count"] == 33 and len(data["nodes"]) == 12
+    assert evidence == frozenset({"span:A.java:5-104"})

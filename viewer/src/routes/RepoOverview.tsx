@@ -3,6 +3,7 @@ import { DIMENSION_NAMES, type SnapshotVerdict } from "../lib/index-types";
 import {
   Check,
   ExternalLink,
+  FileText,
   History,
   Link2,
   List,
@@ -398,6 +399,14 @@ function Overview({
               </Link>
             </Button>
           )}
+          <Button asChild>
+            <Link
+              to={`/${encodeURIComponent(m.repo)}/report${snapshot === "pre_ai" ? "?snapshot=pre_ai" : ""}`}
+            >
+              <FileText aria-hidden="true" />
+              Report
+            </Link>
+          </Button>
           <Button
             onClick={() => {
               void navigator.clipboard?.writeText(window.location.href);
