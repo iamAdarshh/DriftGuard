@@ -25,7 +25,7 @@ from driftguard.model.types import Edge, Evidence, ModelGraph, Node, NodeMetrics
 from driftguard.parse.resolve.common import class_entity_id
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
 
     from driftguard.model.modules import ModuleMap
     from driftguard.model.types import (
@@ -62,21 +62,33 @@ def build_graph(
 # ---------------------------------------------------------------------- nodes
 
 
-def _class_nodes(files: Sequence[ParsedFile], modules: ModuleMap) -> list[Node]:
+def class_types(files: Sequence[ParsedFile]) -> Iterator[tuple[str, ParsedFile, int]]:
+    """`(class node id, file, declaration index)` per class node, in file-path order.
+
+    A Java top-level type is its own node (index of its declaration in
+    `file.types`); a TypeScript file is one node (index -1: all its types).
+    """
     declared = Counter(d.fqn for f in files if f.language == "java" for d in f.types)
-    nodes: list[Node] = []
     for f in sorted(files, key=lambda f: f.path):
-        package = modules.package_of[f.path]
         if f.language == "java":
             for i, decl in enumerate(f.types):
-                eid = class_entity_id(decl.fqn, f.path, declared[decl.fqn] > 1)
-                # several top-level types in one file: each gets its declaration's
-                # lines, and the file is counted once (on the first)
-                loc = f.loc if len(f.types) == 1 else decl.span.end - decl.span.start + 1
-                metrics = _metrics(loc, [decl], files=int(i == 0))
-                nodes.append(_class(eid, package, decl.name, f, metrics, java_role(f, decl)))
+                yield class_entity_id(decl.fqn, f.path, declared[decl.fqn] > 1), f, i
         else:
-            eid = class_entity_id(f.path, f.path, duplicated=False)
+            yield class_entity_id(f.path, f.path, duplicated=False), f, -1
+
+
+def _class_nodes(files: Sequence[ParsedFile], modules: ModuleMap) -> list[Node]:
+    nodes: list[Node] = []
+    for eid, f, i in class_types(files):
+        package = modules.package_of[f.path]
+        if i >= 0:
+            decl = f.types[i]
+            # several top-level types in one file: each gets its declaration's
+            # lines, and the file is counted once (on the first)
+            loc = f.loc if len(f.types) == 1 else decl.span.end - decl.span.start + 1
+            metrics = _metrics(loc, [decl], files=int(i == 0))
+            nodes.append(_class(eid, package, decl.name, f, metrics, java_role(f, decl)))
+        else:
             name = posixpath.basename(f.path)
             nodes.append(_class(eid, package, name, f, _metrics(f.loc, f.types), ts_role(f)))
     return nodes
