@@ -29,8 +29,29 @@ def test_path_filter_defaults() -> None:
     assert not include("node_modules/lib/index.ts")
     assert not include("web/node_modules/lib/index.ts")
     assert not include("src/main/resources/templates/java/Main.java")
-    assert not include("web/types/global.d.ts")
+    assert include("web/types/global.d.ts")  # resolvable target (D1)
     assert not include("src/legacy/Old.java")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/test/java/de/tum/FooTest.java",
+        "src/test/javascript/spec/foo.spec.ts",
+        "packages/cli/test/integration/a.ts",
+        "testsuite/integration/src/main/java/A.java",
+        "web/app/foo/foo.component.spec.ts",
+        "packages/core/src/__tests__/x.test.ts",
+        "packages/nodes/fixtures/sample.ts",
+        "src/test/playwright/e2e/login.spec.ts",
+    ],
+)
+def test_tests_and_fixtures_excluded_by_default(path: str) -> None:
+    assert not PathFilter()(path)
+
+
+def test_production_classes_named_like_tests_are_kept() -> None:
+    assert PathFilter()("src/main/java/de/tum/verification/SeededStructuralTests.java")
 
 
 def test_path_filter_without_defaults() -> None:
@@ -53,8 +74,8 @@ def test_months_before(day: date, months: int, expected: date) -> None:
 
 def test_snapshots(scripted: Scripted) -> None:
     head = snapshot(scripted.path, "head", "HEAD")
-    assert (head.name, head.sha) == ("head", scripted.shas[4])
-    assert head.committed_at.startswith("2025-06-01")
+    assert (head.name, head.sha) == ("head", scripted.shas[5])
+    assert head.committed_at.startswith("2025-07-01")
     assert last_commit_before(scripted.path, head.sha, date(2025, 3, 1)) == scripted.shas[2]
     with pytest.raises(GitError, match="no commit before"):
         last_commit_before(scripted.path, head.sha, date(2020, 1, 1))
@@ -85,7 +106,7 @@ def test_ensure_clone_and_pinned_commits(scripted: Scripted, tmp_path: Path) -> 
     dest = ensure_clone(
         url, tmp_path / "clone", shallow_since=date(2024, 1, 1), need=[scripted.shas[2]]
     )
-    assert snapshot(dest, "head", "HEAD").sha == scripted.shas[4]
+    assert snapshot(dest, "head", "HEAD").sha == scripted.shas[5]
     again = ensure_clone(url, dest, shallow_since=date(2024, 1, 1))  # idempotent
     assert again == dest
     with pytest.raises(GitError, match="pinned commits not in"):

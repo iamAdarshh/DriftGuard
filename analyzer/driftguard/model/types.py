@@ -188,28 +188,19 @@ class Commit(_Struct, frozen=True):
     timestamp: int  # commit time, unix seconds, from git (data, not wall clock)
     author: str  # normalised email
     message: str  # subject line; full body only where needed for intent evidence
-    files: tuple[str, ...]  # sorted paths touched (after rename resolution)
-    co_authors: tuple[str, ...] = ()  # sorted `Co-authored-by` trailers (AI proxy)
+    files: tuple[str, ...]  # sorted analysed paths touched, as named at the snapshot
+    co_authors: tuple[str, ...] = ()  # sorted `Co-authored-by` emails (AI provenance, D6)
+    is_bot: bool = False  # bot author: kept for provenance, excluded from activity
 
 
 class FileChurn(_Struct, frozen=True):
+    """Activity of one file: qualifying commits only (no bot, no bulk commits)."""
+
     path: str
     commits: int
     lines_added: int
     lines_deleted: int
     authors: int
-
-
-class CoChange(_Struct, frozen=True):
-    """Two files changed together; `a < b`."""
-
-    a: str
-    b: str
-    count: int
-
-    def __post_init__(self) -> None:
-        if not self.a < self.b:
-            raise ValueError(f"co-change pair not ordered: {self.a!r}, {self.b!r}")
 
 
 class Rename(_Struct, frozen=True):
@@ -219,20 +210,23 @@ class Rename(_Struct, frozen=True):
 
 
 class History(_Struct, frozen=True, gc=True):
-    """History window ending at `head`. Commits > max-files are already dropped."""
+    """12 months of non-merge history ending at a snapshot (PLAN 3.1).
 
-    since: str  # ISO date: start of the commit / co-change window (24 months before head)
-    churn_since: str  # ISO date: start of the churn window (12 months before head)
+    Bulk commits (> 50 files) are dropped from `commits` and `churn` but their
+    renames are kept; bot commits stay in `commits` (flagged) but not in `churn`.
+    """
+
+    since: str  # ISO date: window start, 12 months before the snapshot commit
     until_sha: str
     commits: tuple[Commit, ...]  # sorted by (timestamp, sha)
-    churn: tuple[FileChurn, ...]  # sorted by path; churn window only
-    co_change: tuple[CoChange, ...]  # sorted by (a, b)
+    churn: tuple[FileChurn, ...]  # sorted by path
     renames: tuple[Rename, ...]  # sorted by (sha, old_path)
+    excluded_bulk: int  # commits touching analysed files left out as bulk changes
+    excluded_bot: int  # bot commits left out of activity metrics
 
     def __post_init__(self) -> None:
         _check_sorted_unique([(c.timestamp, c.sha) for c in self.commits], "commits")
         _check_sorted_unique([c.path for c in self.churn], "churn by path")
-        _check_sorted_unique([(c.a, c.b) for c in self.co_change], "co_change")
         _check_sorted_unique([(r.sha, r.old_path) for r in self.renames], "renames")
 
 

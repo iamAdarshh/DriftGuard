@@ -5,6 +5,7 @@ c2 2024-06-01  edit A, B
 c3 2025-01-15  move src/a/A.java -> src/core/A.java (+ edit), edit B; Co-authored-by trailer
 c4 2025-04-01  60 generated files + edit B   (> 50 files: no churn / co-change)
 c5 2025-06-01  edit src/core/A.java, web/x.ts
+c6 2025-07-01  dependabot[bot] edits web/x.ts   (bot: provenance only, no activity)
 """
 
 import os
@@ -19,10 +20,14 @@ if TYPE_CHECKING:
 JAVA_BODY = "".join(f"    int field{i};\n" for i in range(20))
 
 
-def _run(repo: Path, *args: str, when: str | None = None) -> str:
+def _run(
+    repo: Path, *args: str, when: str | None = None, author: tuple[str, str] | None = None
+) -> str:
     env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(repo)}
     if when is not None:
         env |= {"GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+    if author is not None:
+        env |= {"GIT_AUTHOR_NAME": author[0], "GIT_AUTHOR_EMAIL": author[1]}
     out = subprocess.run(
         ["git", *args], cwd=repo, env=env, check=True, capture_output=True, text=True
     )
@@ -35,16 +40,16 @@ def _write(repo: Path, path: str, content: str) -> None:
     target.write_text(content)
 
 
-def _commit(repo: Path, message: str, when: str) -> str:
+def _commit(repo: Path, message: str, when: str, author: tuple[str, str] | None = None) -> str:
     _run(repo, "add", "-A")
-    _run(repo, "commit", "-q", "-m", message, when=when)
+    _run(repo, "commit", "-q", "-m", message, when=when, author=author)
     return _run(repo, "rev-parse", "HEAD")
 
 
 class Scripted:
     def __init__(self, path: Path, shas: list[str]) -> None:
         self.path = path
-        self.shas = shas  # c1..c5
+        self.shas = shas  # c1..c6
 
 
 @pytest.fixture(scope="session")
@@ -91,4 +96,8 @@ def scripted(tmp_path_factory: pytest.TempPathFactory) -> Scripted:
     )
     _write(repo, "web/x.ts", "export const x = 2;\n")
     shas.append(_commit(repo, "fix: A and x", "2025-06-01T12:00:00Z"))
+
+    _write(repo, "web/x.ts", "export const x = 3;\n")
+    bot = ("dependabot[bot]", "49699333+dependabot[bot]@users.noreply.github.com")
+    shas.append(_commit(repo, "chore(deps): bump", "2025-07-01T12:00:00Z", author=bot))
     return Scripted(repo, shas)

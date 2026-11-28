@@ -1,31 +1,37 @@
 """Single-pass history: one `git log --numstat -M -z`, aggregated with Polars.
 
-- Renames are followed: every change is attributed to the file's path at `head`.
-- Commits touching more than `max_files` files (bulk renames, formatting) are
-  left out of churn and co-change, but their renames are still recorded.
-- Only analysed paths (the `include` filter) are kept.
+PLAN 3.1: 12 months of non-merge history ending at a snapshot.
+- Renames are followed: every change is attributed to the file's path at the snapshot.
+- Bulk commits (> `max_files` files, e.g. formatting or mass renames) are left
+  out of activity, but their renames are still recorded for snapshot matching.
+- Bot commits stay in `commits` (flagged, for AI provenance) but not in activity.
+- Only analysed paths (the `include` filter) are kept. Excluded counts are reported.
 """
 
+import re
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 import polars as pl
 
 from driftguard.git.run import git
-from driftguard.model.types import CoChange, Commit, FileChurn, History, Rename
+from driftguard.model.types import Commit, FileChurn, History, Rename
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+HISTORY_MONTHS = 12
 MAX_FILES_PER_COMMIT = 50
-MIN_CO_CHANGE = 2  # pairs seen once are noise
+
+# `dependabot[bot]`, `github-actions[bot]`, `renovate-bot`, `ci-bot@...`, ...
+_BOT = re.compile(r"\[bot\]|(^|[^a-z0-9])bot([^a-z0-9]|$)|dependabot|renovate|github-actions")
 
 _RECORD = "\x1e"
 _FIELD = "\x1f"
 _TRAILER = "\x1d"
 _FORMAT = (
-    f"--format={_RECORD}%H{_FIELD}%ct{_FIELD}%ae{_FIELD}%s{_FIELD}"
+    f"--format={_RECORD}%H{_FIELD}%ct{_FIELD}%ae{_FIELD}%an{_FIELD}%s{_FIELD}"
     f"%(trailers:key=Co-authored-by,valueonly,separator={_TRAILER}){_FIELD}"
 )
 
@@ -41,35 +47,44 @@ class _Change:
 
 
 class _RawCommit:
-    __slots__ = ("author", "changes", "co_authors", "message", "sha", "timestamp")
+    __slots__ = ("author", "changes", "co_authors", "is_bot", "message", "sha", "timestamp")
 
     def __init__(
-        self, sha: str, timestamp: int, author: str, message: str, co_authors: tuple[str, ...]
+        self,
+        sha: str,
+        timestamp: int,
+        author: str,
+        is_bot: bool,
+        message: str,
+        co_authors: tuple[str, ...],
     ) -> None:
         self.sha = sha
         self.timestamp = timestamp
         self.author = author
+        self.is_bot = is_bot
         self.message = message
         self.co_authors = co_authors
         self.changes: list[_Change] = []
 
 
+def is_bot_author(email: str, name: str) -> bool:
+    return bool(_BOT.search(email.lower()) or _BOT.search(name.lower()))
+
+
 def read_history(
     repo: Path,
-    head: str,
+    snapshot_sha: str,
     *,
     since: date,
-    churn_since: date,
     include: Callable[[str], bool],
     max_files: int = MAX_FILES_PER_COMMIT,
-    min_co_change: int = MIN_CO_CHANGE,
 ) -> History:
     out = git(
         repo,
         "-c",
         "diff.renameLimit=10000",
         "log",
-        head,
+        snapshot_sha,
         "--no-merges",
         "-M",
         "--numstat",
@@ -78,14 +93,8 @@ def read_history(
         _FORMAT,
     )
     raw = parse_log(out.decode("utf-8", "replace"))
-    return _aggregate(
-        raw,
-        head=head,
-        since=since,
-        churn_since=churn_since,
-        include=include,
-        max_files=max_files,
-        min_co_change=min_co_change,
+    return aggregate(
+        raw, snapshot_sha=snapshot_sha, since=since, include=include, max_files=max_files
     )
 
 
@@ -95,11 +104,12 @@ def parse_log(text: str) -> list[_RawCommit]:
     for record in text.split(_RECORD):
         if not record:
             continue
-        sha, ts, author, message, trailers, body = record.split(_FIELD, 5)
+        sha, ts, email, name, message, trailers, body = record.split(_FIELD, 6)
         commit = _RawCommit(
             sha=sha,
             timestamp=int(ts),
-            author=author.strip().lower(),
+            author=email.strip().lower(),
+            is_bot=is_bot_author(email, name),
             message=message.strip(),
             co_authors=_co_authors(trailers),
         )
@@ -139,88 +149,107 @@ def _epoch(day: date) -> int:
     return int(datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp())
 
 
-def _aggregate(
+def aggregate(
     raw: list[_RawCommit],
     *,
-    head: str,
+    snapshot_sha: str,
     since: date,
-    churn_since: date,
     include: Callable[[str], bool],
-    max_files: int,
-    min_co_change: int,
+    max_files: int = MAX_FILES_PER_COMMIT,
 ) -> History:
-    # Newest first: map every historical path to its path at `head`.
+    # Newest first: map every historical path to its path at the snapshot.
     current: dict[str, str] = {}
-    renames: list[Rename] = []
+    renames: set[Rename] = set()
     commits: list[Commit] = []
-    rows_sha: list[str] = []
-    rows_ts: list[int] = []
-    rows_author: list[str] = []
-    rows_path: list[str] = []
-    rows_added: list[int] = []
-    rows_deleted: list[int] = []
+    excluded_bulk = 0
+    excluded_bot = 0
+    rows = _Rows()
+    since_ts = _epoch(since)
 
     for commit in raw:
         paths: set[str] = set()
+        analysed: list[_Change] = []
         for change in commit.changes:
             path = current.get(change.path, change.path)
             if change.old is not None:
                 current[change.old] = path
-                renames.append(Rename(old_path=change.old, new_path=change.path, sha=commit.sha))
+                renames.add(Rename(old_path=change.old, new_path=change.path, sha=commit.sha))
             if include(path):
                 paths.add(path)
-                if len(commit.changes) <= max_files:
-                    rows_sha.append(commit.sha)
-                    rows_ts.append(commit.timestamp)
-                    rows_author.append(commit.author)
-                    rows_path.append(path)
-                    rows_added.append(change.added)
-                    rows_deleted.append(change.deleted)
-        if paths and len(commit.changes) <= max_files:
-            commits.append(
-                Commit(
-                    sha=commit.sha,
-                    timestamp=commit.timestamp,
-                    author=commit.author,
-                    message=commit.message,
-                    files=tuple(sorted(paths)),
-                    co_authors=commit.co_authors,
-                )
+                analysed.append(_Change(path, change.added, change.deleted, None))
+        # The shallow-clone boundary commit can predate the window; never count it.
+        if not paths or commit.timestamp < since_ts:
+            continue
+        if len(commit.changes) > max_files:
+            excluded_bulk += 1
+            continue
+        commits.append(
+            Commit(
+                sha=commit.sha,
+                timestamp=commit.timestamp,
+                author=commit.author,
+                message=commit.message,
+                files=tuple(sorted(paths)),
+                co_authors=commit.co_authors,
+                is_bot=commit.is_bot,
             )
+        )
+        if commit.is_bot:
+            excluded_bot += 1
+            continue
+        for change in analysed:
+            rows.add(commit.sha, commit.author, change)
 
+    return History(
+        since=since.isoformat(),
+        until_sha=snapshot_sha,
+        commits=tuple(sorted(commits, key=lambda c: (c.timestamp, c.sha))),
+        churn=_churn(rows),
+        renames=tuple(sorted(renames, key=lambda r: (r.sha, r.old_path))),
+        excluded_bulk=excluded_bulk,
+        excluded_bot=excluded_bot,
+    )
+
+
+class _Rows:
+    """Column buffers for the per-file activity table."""
+
+    __slots__ = ("added", "author", "deleted", "path", "sha")
+
+    def __init__(self) -> None:
+        self.sha: list[str] = []
+        self.author: list[str] = []
+        self.path: list[str] = []
+        self.added: list[int] = []
+        self.deleted: list[int] = []
+
+    def add(self, sha: str, author: str, change: _Change) -> None:
+        self.sha.append(sha)
+        self.author.append(author)
+        self.path.append(change.path)
+        self.added.append(change.added)
+        self.deleted.append(change.deleted)
+
+
+def _churn(rows: _Rows) -> tuple[FileChurn, ...]:
     changes = pl.DataFrame(
         {
-            "sha": rows_sha,
-            "ts": rows_ts,
-            "author": rows_author,
-            "path": rows_path,
-            "added": rows_added,
-            "deleted": rows_deleted,
+            "sha": rows.sha,
+            "author": rows.author,
+            "path": rows.path,
+            "added": rows.added,
+            "deleted": rows.deleted,
         },
         schema={
             "sha": pl.String,
-            "ts": pl.Int64,
             "author": pl.String,
             "path": pl.String,
             "added": pl.Int64,
             "deleted": pl.Int64,
         },
     )
-    return History(
-        since=since.isoformat(),
-        churn_since=churn_since.isoformat(),
-        until_sha=head,
-        commits=tuple(sorted(commits, key=lambda c: (c.timestamp, c.sha))),
-        churn=_churn(changes, _epoch(churn_since)),
-        co_change=_co_change(changes, min_co_change),
-        renames=tuple(sorted(set(renames), key=lambda r: (r.sha, r.old_path))),
-    )
-
-
-def _churn(changes: pl.DataFrame, since_ts: int) -> tuple[FileChurn, ...]:
     per_file = (
-        changes.filter(pl.col("ts") >= since_ts)
-        .group_by("path")
+        changes.group_by("path")
         .agg(
             pl.col("sha").n_unique().alias("commits"),
             pl.col("added").sum().alias("added"),
@@ -238,20 +267,4 @@ def _churn(changes: pl.DataFrame, since_ts: int) -> tuple[FileChurn, ...]:
             authors=int(row["authors"]),
         )
         for row in per_file.iter_rows(named=True)
-    )
-
-
-def _co_change(changes: pl.DataFrame, min_count: int) -> tuple[CoChange, ...]:
-    touched = changes.select("sha", "path").unique()
-    pairs = (
-        touched.join(touched, on="sha", suffix="_b")
-        .filter(pl.col("path") < pl.col("path_b"))
-        .group_by("path", "path_b")
-        .agg(pl.len().alias("count"))
-        .filter(pl.col("count") >= min_count)
-        .sort("path", "path_b")
-    )
-    return tuple(
-        CoChange(a=str(row["path"]), b=str(row["path_b"]), count=int(row["count"]))
-        for row in pairs.iter_rows(named=True)
     )

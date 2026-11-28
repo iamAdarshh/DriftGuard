@@ -5,7 +5,8 @@ from pathlib import PurePosixPath
 from driftguard.parse.driver import is_supported
 
 # Generated, vendored and template code never says anything about the design.
-DEFAULT_EXCLUDES: tuple[str, ...] = (
+# `.d.ts` stays in: relative imports must be able to resolve to it (D1).
+GENERATED_EXCLUDES: tuple[str, ...] = (
     "**/node_modules/**",
     "**/dist/**",
     "**/build/**",
@@ -14,9 +15,27 @@ DEFAULT_EXCLUDES: tuple[str, ...] = (
     "**/generated/**",
     "**/generated-sources/**",
     "**/resources/templates/**",  # code-generation templates (`package ${packageName};`)
-    "**/*.d.ts",
     "**/*.min.js",
 )
+# Tests and fixtures are excluded for every repo (D9): the analysed lines then
+# match the eligibility count, and hotspots only see production files.
+# No `*Test.java` pattern: production classes such as `SeededStructuralTests` exist.
+TEST_EXCLUDES: tuple[str, ...] = (
+    "**/src/test/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/testsuite/**",
+    "**/__tests__/**",
+    "**/__mocks__/**",
+    "**/fixtures/**",
+    "**/__fixtures__/**",
+    "**/e2e/**",
+    "**/*.spec.ts",
+    "**/*.spec.tsx",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+)
+DEFAULT_EXCLUDES: tuple[str, ...] = GENERATED_EXCLUDES + TEST_EXCLUDES
 
 
 class PathFilter:

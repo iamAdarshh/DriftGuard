@@ -2,7 +2,6 @@ import msgspec
 import pytest
 
 from driftguard.model.types import (
-    CoChange,
     Commit,
     Edge,
     Evidence,
@@ -124,22 +123,17 @@ def test_model_graph_rejects_unsorted_edges() -> None:
         )
 
 
-def test_co_change_requires_ordered_pair() -> None:
-    with pytest.raises(ValueError, match="not ordered"):
-        CoChange(a="b.java", b="a.java", count=3)
-
-
 def test_history_rejects_unsorted_commits() -> None:
     def commit(ts: int, sha: str) -> Commit:
         return Commit(sha=sha, timestamp=ts, author="a@x", message="m", files=("A.java",))
 
     with pytest.raises(ValueError, match="commits"):
         History(
-            since="2024-11-01",
-            churn_since="2025-11-01",
+            since="2025-11-01",
             until_sha="abc123",
             commits=(commit(2, "b"), commit(1, "a")),
             churn=(),
-            co_change=(),
             renames=(),
+            excluded_bulk=0,
+            excluded_bot=0,
         )
