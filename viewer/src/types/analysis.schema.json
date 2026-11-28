@@ -1,0 +1,1222 @@
+{
+  "$defs": {
+    "Analysis": {
+      "additionalProperties": false,
+      "properties": {
+        "ai_ledger": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LedgerEntry"
+          },
+          "title": "Ai Ledger",
+          "type": "array"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/Edge"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "generated_at": {
+          "title": "Generated At",
+          "type": "string"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/Group"
+          },
+          "title": "Groups",
+          "type": "array"
+        },
+        "meta": {
+          "$ref": "#/$defs/Meta"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "title": "Nodes",
+          "type": "array"
+        },
+        "ranking": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Ranking",
+          "type": "array"
+        },
+        "references_file": {
+          "default": "references.json",
+          "title": "References File",
+          "type": "string"
+        },
+        "schema_version": {
+          "default": "1.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Summary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "generated_at",
+        "meta",
+        "groups",
+        "nodes",
+        "edges",
+        "findings",
+        "ranking"
+      ],
+      "title": "Analysis",
+      "type": "object"
+    },
+    "Coverage": {
+      "additionalProperties": false,
+      "description": "Resolver coverage (D1): resolved / (resolved + ambiguous + unresolved).",
+      "properties": {
+        "ambiguous": {
+          "title": "Ambiguous",
+          "type": "integer"
+        },
+        "external": {
+          "title": "External",
+          "type": "integer"
+        },
+        "parse_error": {
+          "title": "Parse Error",
+          "type": "integer"
+        },
+        "ratio": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ratio"
+        },
+        "resolved": {
+          "title": "Resolved",
+          "type": "integer"
+        },
+        "unresolved": {
+          "title": "Unresolved",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "resolved",
+        "ambiguous",
+        "unresolved",
+        "external",
+        "parse_error",
+        "ratio"
+      ],
+      "title": "Coverage",
+      "type": "object"
+    },
+    "Edge": {
+      "additionalProperties": false,
+      "description": "A -> B: a source entity in A has a resolved reference into B (PLAN 3.3).",
+      "properties": {
+        "dst": {
+          "title": "Dst",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kinds": {
+          "items": {
+            "enum": [
+              "import",
+              "type_ref",
+              "static_import",
+              "reexport",
+              "dynamic"
+            ],
+            "type": "string"
+          },
+          "title": "Kinds",
+          "type": "array"
+        },
+        "level": {
+          "enum": [
+            "group",
+            "module",
+            "package",
+            "class"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "references": {
+          "title": "References",
+          "type": "integer"
+        },
+        "source_files": {
+          "title": "Source Files",
+          "type": "integer"
+        },
+        "src": {
+          "title": "Src",
+          "type": "string"
+        },
+        "type_only": {
+          "title": "Type Only",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "src",
+        "dst",
+        "level",
+        "references",
+        "source_files",
+        "kinds",
+        "type_only"
+      ],
+      "title": "Edge",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "end_line": {
+          "minimum": 1,
+          "title": "End Line",
+          "type": "integer"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "start_line": {
+          "minimum": 1,
+          "title": "Start Line",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file",
+        "start_line",
+        "end_line"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "Fact": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "percentile": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Percentile"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "unit"
+      ],
+      "title": "Fact",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "activity_percentile": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Activity Percentile"
+        },
+        "commits": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Commits",
+          "type": "array"
+        },
+        "dimension": {
+          "enum": [
+            "structure",
+            "change_risk"
+          ],
+          "title": "Dimension",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "exposure_percentile": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exposure Percentile"
+        },
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "title": "Facts",
+          "type": "array"
+        },
+        "first_inspection": {
+          "title": "First Inspection",
+          "type": "string"
+        },
+        "group": {
+          "title": "Group",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "judgement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Judgement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "label": {
+          "enum": [
+            "project_rule_violated",
+            "structural_observation",
+            "maintenance_hypothesis"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "group",
+            "module",
+            "package",
+            "class"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "nodes": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Nodes",
+          "type": "array"
+        },
+        "reference_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Reference Ids",
+          "type": "array"
+        },
+        "rule_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rule Id"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "tactics": {
+          "default": [],
+          "items": {
+            "enum": [
+              "split_module",
+              "increase_cohesion",
+              "encapsulate",
+              "use_an_intermediary",
+              "restrict_dependencies",
+              "abstract_common_services",
+              "defer_binding"
+            ],
+            "type": "string"
+          },
+          "title": "Tactics",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "dependency_cycle",
+            "hotspot",
+            "project_rule",
+            "oversized_component"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label",
+        "dimension",
+        "level",
+        "title",
+        "group",
+        "nodes",
+        "evidence",
+        "facts",
+        "first_inspection"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "Group": {
+      "additionalProperties": false,
+      "description": "Overview box (D2). Without a group map, one group per module.",
+      "properties": {
+        "collapsed": {
+          "default": false,
+          "title": "Collapsed",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "modules": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Modules",
+          "type": "array"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "modules"
+      ],
+      "title": "Group",
+      "type": "object"
+    },
+    "HistoryStats": {
+      "additionalProperties": false,
+      "properties": {
+        "commits": {
+          "title": "Commits",
+          "type": "integer"
+        },
+        "excluded_bot": {
+          "title": "Excluded Bot",
+          "type": "integer"
+        },
+        "excluded_bulk": {
+          "title": "Excluded Bulk",
+          "type": "integer"
+        },
+        "since": {
+          "title": "Since",
+          "type": "string"
+        }
+      },
+      "required": [
+        "since",
+        "commits",
+        "excluded_bulk",
+        "excluded_bot"
+      ],
+      "title": "HistoryStats",
+      "type": "object"
+    },
+    "Judgement": {
+      "additionalProperties": false,
+      "description": "LLM judge output (PLAN 6.1); validated, cached, excluded from the hash.",
+      "properties": {
+        "evidence_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "first_inspection": {
+          "title": "First Inspection",
+          "type": "string"
+        },
+        "interpretation": {
+          "title": "Interpretation",
+          "type": "string"
+        },
+        "maintenance_task": {
+          "title": "Maintenance Task",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "prompt_version": {
+          "title": "Prompt Version",
+          "type": "string"
+        },
+        "tactic": {
+          "anyOf": [
+            {
+              "enum": [
+                "split_module",
+                "increase_cohesion",
+                "encapsulate",
+                "use_an_intermediary",
+                "restrict_dependencies",
+                "abstract_common_services",
+                "defer_binding"
+              ],
+              "type": "string"
+            },
+            {
+              "enum": [
+                "none",
+                "insufficient_evidence"
+              ],
+              "type": "string"
+            }
+          ],
+          "title": "Tactic"
+        },
+        "uncertainty": {
+          "title": "Uncertainty",
+          "type": "string"
+        }
+      },
+      "required": [
+        "maintenance_task",
+        "interpretation",
+        "first_inspection",
+        "uncertainty",
+        "tactic",
+        "evidence_ids",
+        "model",
+        "prompt_version"
+      ],
+      "title": "Judgement",
+      "type": "object"
+    },
+    "LanguageCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "language": {
+          "enum": [
+            "java",
+            "typescript"
+          ],
+          "title": "Language",
+          "type": "string"
+        },
+        "target": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Target",
+          "type": "number"
+        }
+      },
+      "required": [
+        "language",
+        "coverage",
+        "target"
+      ],
+      "title": "LanguageCoverage",
+      "type": "object"
+    },
+    "LanguageStats": {
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "title": "Files",
+          "type": "integer"
+        },
+        "language": {
+          "enum": [
+            "java",
+            "typescript"
+          ],
+          "title": "Language",
+          "type": "string"
+        },
+        "lines": {
+          "title": "Lines",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "language",
+        "files",
+        "lines"
+      ],
+      "title": "LanguageStats",
+      "type": "object"
+    },
+    "LedgerEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "cached": {
+          "title": "Cached",
+          "type": "boolean"
+        },
+        "cost_eur": {
+          "title": "Cost Eur",
+          "type": "number"
+        },
+        "finding_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Finding Id"
+        },
+        "input_tokens": {
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "output_tokens": {
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "purpose": {
+          "enum": [
+            "judge",
+            "summary"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        }
+      },
+      "required": [
+        "purpose",
+        "finding_id",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "cost_eur",
+        "cached"
+      ],
+      "title": "LedgerEntry",
+      "type": "object"
+    },
+    "Meta": {
+      "additionalProperties": false,
+      "properties": {
+        "branch_rules": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "enum": [
+              "java",
+              "typescript"
+            ]
+          },
+          "title": "Branch Rules",
+          "type": "object"
+        },
+        "committed_at": {
+          "title": "Committed At",
+          "type": "string"
+        },
+        "coverage": {
+          "items": {
+            "$ref": "#/$defs/LanguageCoverage"
+          },
+          "title": "Coverage",
+          "type": "array"
+        },
+        "excludes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Excludes",
+          "type": "array"
+        },
+        "history": {
+          "$ref": "#/$defs/HistoryStats"
+        },
+        "languages": {
+          "items": {
+            "$ref": "#/$defs/LanguageStats"
+          },
+          "title": "Languages",
+          "type": "array"
+        },
+        "parser_fingerprint": {
+          "title": "Parser Fingerprint",
+          "type": "string"
+        },
+        "repo": {
+          "title": "Repo",
+          "type": "string"
+        },
+        "sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Sha",
+          "type": "string"
+        },
+        "snapshot": {
+          "enum": [
+            "head",
+            "pre_ai"
+          ],
+          "title": "Snapshot",
+          "type": "string"
+        },
+        "timings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool_version": {
+          "title": "Tool Version",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "url",
+        "snapshot",
+        "sha",
+        "committed_at",
+        "tool_version",
+        "parser_fingerprint",
+        "branch_rules",
+        "excludes",
+        "languages",
+        "history",
+        "coverage"
+      ],
+      "title": "Meta",
+      "type": "object"
+    },
+    "Node": {
+      "additionalProperties": false,
+      "properties": {
+        "collapsed": {
+          "default": false,
+          "title": "Collapsed",
+          "type": "boolean"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "enum": [
+                "java",
+                "typescript"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Language"
+        },
+        "level": {
+          "enum": [
+            "group",
+            "module",
+            "package",
+            "class"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "metrics": {
+          "$ref": "#/$defs/NodeMetrics"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Position"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "role": {
+          "anyOf": [
+            {
+              "enum": [
+                "controller",
+                "service",
+                "repository",
+                "entity",
+                "dto",
+                "config",
+                "component",
+                "handler",
+                "command",
+                "factory",
+                "migration",
+                "persistence",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        }
+      },
+      "required": [
+        "id",
+        "level",
+        "parent",
+        "name",
+        "path",
+        "language",
+        "metrics"
+      ],
+      "title": "Node",
+      "type": "object"
+    },
+    "NodeMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "authors": {
+          "title": "Authors",
+          "type": "integer"
+        },
+        "classes": {
+          "title": "Classes",
+          "type": "integer"
+        },
+        "commits": {
+          "title": "Commits",
+          "type": "integer"
+        },
+        "files": {
+          "title": "Files",
+          "type": "integer"
+        },
+        "lines": {
+          "title": "Lines",
+          "type": "integer"
+        },
+        "max_branches": {
+          "title": "Max Branches",
+          "type": "integer"
+        },
+        "methods": {
+          "title": "Methods",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lines",
+        "files",
+        "classes",
+        "methods",
+        "max_branches",
+        "commits",
+        "authors"
+      ],
+      "title": "NodeMetrics",
+      "type": "object"
+    },
+    "Position": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Position",
+      "type": "object"
+    },
+    "Reference": {
+      "additionalProperties": false,
+      "description": "One reference from source code (PLAN 3.2). Ambiguous is never guessed.",
+      "properties": {
+        "barrel_chain": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Barrel Chain",
+          "type": "array"
+        },
+        "candidates": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "import",
+            "type_ref",
+            "static_import",
+            "reexport",
+            "dynamic"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "resolved",
+            "external",
+            "ambiguous",
+            "unresolved",
+            "parse_error"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Target"
+        },
+        "target_text": {
+          "title": "Target Text",
+          "type": "string"
+        },
+        "type_only": {
+          "default": false,
+          "title": "Type Only",
+          "type": "boolean"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "enum": [
+                "extends",
+                "implements",
+                "injects",
+                "instantiates",
+                "type_ref"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Usage"
+        },
+        "via_barrel": {
+          "default": false,
+          "title": "Via Barrel",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "target",
+        "target_text",
+        "kind",
+        "status",
+        "evidence"
+      ],
+      "title": "Reference",
+      "type": "object"
+    },
+    "ReferenceTable": {
+      "additionalProperties": false,
+      "properties": {
+        "edge_references": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Edge References",
+          "type": "object"
+        },
+        "references": {
+          "items": {
+            "$ref": "#/$defs/Reference"
+          },
+          "title": "References",
+          "type": "array"
+        },
+        "repo": {
+          "title": "Repo",
+          "type": "string"
+        },
+        "schema_version": {
+          "default": "1.0.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "sha": {
+          "pattern": "^[0-9a-f]{40}$",
+          "title": "Sha",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "sha",
+        "references",
+        "edge_references"
+      ],
+      "title": "ReferenceTable",
+      "type": "object"
+    },
+    "Summary": {
+      "additionalProperties": false,
+      "description": "One synthesis call per repo (PLAN 6.2); each claim cites a finding id.",
+      "properties": {
+        "finding_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Finding Ids",
+          "type": "array"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "prompt_version": {
+          "title": "Prompt Version",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "finding_ids",
+        "model",
+        "prompt_version"
+      ],
+      "title": "Summary",
+      "type": "object"
+    },
+    "Timings": {
+      "additionalProperties": false,
+      "description": "Wall-clock seconds per stage (excluded from the determinism hash).",
+      "properties": {
+        "lines_per_second": {
+          "title": "Lines Per Second",
+          "type": "number"
+        },
+        "stages": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Stages",
+          "type": "object"
+        },
+        "total": {
+          "title": "Total",
+          "type": "number"
+        }
+      },
+      "required": [
+        "stages",
+        "total",
+        "lines_per_second"
+      ],
+      "title": "Timings",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Analysis"
+    },
+    {
+      "$ref": "#/$defs/ReferenceTable"
+    }
+  ],
+  "title": "DriftGuard",
+  "version": "1.0.0"
+}

@@ -9,6 +9,7 @@ Every stage's wall time goes into `meta.timings`, the only part of the output
 besides `generated_at` that may differ between runs.
 """
 
+import hashlib
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from driftguard import __version__, schema
+from driftguard.config import RepoConfig, Snapshots
 from driftguard.emit.writer import (
     analysis_hash,
     to_analysis,
@@ -39,6 +41,7 @@ from driftguard.model.graph import build_graph
 from driftguard.model.layout import LAYOUT_VERSION, compute_layout
 from driftguard.model.modules import build_modules, group_coverage, module_coverage
 from driftguard.model.roles import ROLE_RULES_VERSION
+from driftguard.model.types import History, Snapshot
 from driftguard.parse.config import index_configs
 from driftguard.parse.driver import BRANCH_RULES, parse_sources, parser_fingerprint
 from driftguard.parse.resolve.common import coverage
@@ -48,14 +51,16 @@ from driftguard.parse.resolve.typescript import resolve_typescript
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from driftguard.config import RepoConfig
     from driftguard.model.modules import ModuleMap
-    from driftguard.model.types import History, Language, ModelGraph, ParsedFile, ResolvedRef
+    from driftguard.model.types import Language, ModelGraph, ParsedFile, ResolvedRef
+    from driftguard.parse.config import ConfigIndex
 
 ROOT = Path(__file__).resolve().parents[2]  # the repository checkout
 CORPUS = ROOT / "corpus" / "corpus.yaml"
 RESULTS = ROOT / "results"
 CACHE = ROOT / ".cache"
+FIXTURES = ROOT / "fixtures"
+FIXTURE_DATE = "2026-01-01T00:00:00+00:00"  # fixtures have no git history
 COVERAGE_TARGETS: dict[Language, float] = {"java": 0.95, "typescript": 0.90}  # D1
 # One clone serves both snapshots: pre_ai's window starts 12 months before 2025-03-01.
 CLONE_SINCE = months_before(AI_CUTOFF, HISTORY_MONTHS + 1)
@@ -101,6 +106,17 @@ class Run:
         return analysis_hash(self.analysis)
 
 
+@dataclass(frozen=True, slots=True)
+class _Inputs:
+    """Stage 1 output: one snapshot's analysed sources, build configs and history."""
+
+    snap: Snapshot
+    include: PathFilter
+    sources: dict[str, bytes]
+    configs: ConfigIndex
+    history: History
+
+
 def analyze(
     repo: RepoConfig,
     *,
@@ -110,7 +126,82 @@ def analyze(
     workers: int | None = None,
     analyse: Analyse = no_findings,
 ) -> Run:
-    stages: dict[str, float] = {}
+    """Analyse a corpus repo at a pinned snapshot (clone reused across runs)."""
+    start = time.perf_counter()
+    pinned = [s for s in (repo.snapshots.head, repo.snapshots.pre_ai) if s]
+    checkout = ensure_clone(repo.url, clones / repo.id, shallow_since=CLONE_SINCE, need=pinned)
+    sha = _snapshot_sha(checkout, repo, snapshot_name)
+    snap = snapshot(checkout, snapshot_name, sha)
+    include = PathFilter(repo.exclude)
+    since = months_before(committed_date(snap), HISTORY_MONTHS)
+    inputs = _Inputs(
+        snap=snap,
+        include=include,
+        sources=dict(snapshot_sources(checkout, sha, include)),
+        configs=index_configs(snapshot_sources(checkout, sha, include.config)),
+        history=read_history(checkout, sha, since=since, include=include),
+    )
+    return _analyze(repo, inputs, time.perf_counter() - start, parse_cache, workers, analyse)
+
+
+def analyze_directory(
+    path: Path,
+    repo_id: str,
+    *,
+    parse_cache: Path | None = None,
+    workers: int | None = None,
+    analyse: Analyse = no_findings,
+) -> Run:
+    """Analyse a plain directory (fixtures: no git, so no history).
+
+    The snapshot id is a digest of the analysed files and their contents, so
+    evidence still names a stable 40-hex "SHA" and identical trees hash alike.
+    """
+    start = time.perf_counter()
+    include = PathFilter()
+    files = sorted((p.relative_to(path).as_posix(), p) for p in path.rglob("*") if p.is_file())
+    sources = {rel: p.read_bytes() for rel, p in files if include(rel)}
+    configs = [(rel, p.read_bytes()) for rel, p in files if include.config(rel)]
+    digest = hashlib.sha1(usedforsecurity=False)
+    for rel, data in sorted([*sources.items(), *configs]):
+        digest.update(f"{rel}\0{len(data)}\0".encode())
+        digest.update(data)
+    sha = digest.hexdigest()
+    repo = RepoConfig(
+        id=repo_id,
+        url=path.resolve().as_uri(),
+        role="robustness",
+        snapshots=Snapshots(head=sha),
+        languages=("java", "typescript"),
+    )
+    inputs = _Inputs(
+        snap=Snapshot(name="head", sha=sha, committed_at=FIXTURE_DATE),
+        include=include,
+        sources=sources,
+        configs=index_configs(configs),
+        history=History(
+            since=FIXTURE_DATE[:10],
+            until_sha=sha,
+            commits=(),
+            churn=(),
+            renames=(),
+            excluded_bulk=0,
+            excluded_bot=0,
+        ),
+    )
+    return _analyze(repo, inputs, time.perf_counter() - start, parse_cache, workers, analyse)
+
+
+def _analyze(
+    repo: RepoConfig,
+    inputs: _Inputs,
+    git_seconds: float,
+    parse_cache: Path | None,
+    workers: int | None,
+    analyse: Analyse,
+) -> Run:
+    """Stages 2-7 on loaded inputs."""
+    stages: dict[str, float] = {"git": git_seconds}
     clock = time.perf_counter()
 
     def lap(stage: str) -> None:
@@ -119,17 +210,14 @@ def analyze(
         stages[stage] = now - clock
         clock = now
 
-    # 1. git
-    pinned = [s for s in (repo.snapshots.head, repo.snapshots.pre_ai) if s]
-    checkout = ensure_clone(repo.url, clones / repo.id, shallow_since=CLONE_SINCE, need=pinned)
-    sha = _snapshot_sha(checkout, repo, snapshot_name)
-    snap = snapshot(checkout, snapshot_name, sha)
-    include = PathFilter(repo.exclude)
-    sources = dict(snapshot_sources(checkout, sha, include))
-    configs = index_configs(snapshot_sources(checkout, sha, include.config))
-    since = months_before(committed_date(snap), HISTORY_MONTHS)
-    history = read_history(checkout, sha, since=since, include=include)
-    lap("git")
+    snap, include, sources, configs, history = (
+        inputs.snap,
+        inputs.include,
+        inputs.sources,
+        inputs.configs,
+        inputs.history,
+    )
+    sha, snapshot_name = snap.sha, snap.name
 
     # 2. parse (pass 1)
     parsed = parse_sources(sources.items(), cache_dir=parse_cache, workers=workers)
