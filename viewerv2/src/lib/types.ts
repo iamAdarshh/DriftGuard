@@ -143,6 +143,8 @@ export interface Repo {
   findingCounts: Record<string, number>;
   findingTotal: number;
   top: TopFinding[];
+  /** Every other finding, numbered on from 6 in the analyzer's card order. No code excerpts, commits or judgement. */
+  rest: TopFinding[];
   drift: Drift | null;
   summary: { text: string; findingIds: string[]; model: string } | null;
   ledger: LedgerEntry[];

@@ -4,6 +4,7 @@ import {
   EdgeLabelRenderer,
   Handle,
   MarkerType,
+  NodeToolbar,
   Position,
   ReactFlow,
   getSmoothStepPath,
@@ -13,7 +14,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { TriangleAlert } from "lucide-react";
+import { Flame, TriangleAlert } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { CAMERA_MS, fmt, gname, groupMap } from "../lib/format";
 import { buildGraph, layout, type Layout, type MapEdge, type MapNode, type Model } from "../lib/graph";
@@ -32,6 +33,10 @@ interface SheetData extends Record<string, unknown> {
   delta: { pct: number } | { isNew: true } | null;
   picked: boolean;
   pulse: boolean;
+  /** Show the detail card beside the box (hovered). */
+  card: boolean;
+  /** Overview and drift maps can drill in; the finding page's mini map can't. */
+  canOpen: boolean;
 }
 type SheetNode = Node<SheetData, "sheet">;
 type LaneNode = Node<{ lane: string; w: number }, "lane">;
@@ -42,11 +47,13 @@ interface EdgeData extends Record<string, unknown> {
 }
 type DGEdge = Edge<EdgeData, "dg">;
 
+/** A box carries only its name, its code and the hotspot count; box size already encodes lines.
+    Lines, files and arrows-in move to a card beside the box on hover, so the box never grows over its neighbours. */
 function SheetBox({ data }: NodeProps<SheetNode>) {
-  const { n, hubIn, hot, badges, delta, picked, pulse } = data;
+  const { n, hubIn, hot, badges, delta, picked, pulse, card, canOpen } = data;
   const isExt = n.kind === "ext";
   const body = n.m ?? n.g;
-  const label = n.m ? n.m.name : gname(n.g);
+  const label = isExt ? gname(n.g) : n.m ? n.m.name : gname(n.g);
   const summary = `${label}: ${fmt(body.lines)} lines, ${fmt(body.files)} files${hot ? `, ${hot} hotspots` : ""}${hubIn ? `, ${fmt(hubIn)} files point in` : ""}`;
   return (
     <div
@@ -70,24 +77,41 @@ function SheetBox({ data }: NodeProps<SheetNode>) {
           {n.g.code}
         </span>
       )}
-      <div className="name">{isExt ? `${gname(n.g)}` : label}</div>
-      {!isExt && (
-        <div className="m">
-          {fmt(body.lines)} lines · {fmt(body.files)} files
-        </div>
-      )}
-      <div className="foot">
-        {hot ? <span>{hot} hotspots</span> : null}
-        {hubIn ? <span>← {fmt(hubIn)} files in</span> : null}
+      <div className="name">{label}</div>
+      <div className="foot" aria-hidden="true">
+        {hot ? (
+          <span className="hot">
+            <Flame size={18} aria-hidden="true" />
+            {hot}
+          </span>
+        ) : null}
         {delta && "pct" in delta && (
           <span>
             {delta.pct >= 0 ? "+" : ""}
             {delta.pct}% lines
           </span>
         )}
-        {delta && "isNew" in delta && <span>new since March 2025</span>}
+        {delta && "isNew" in delta && <span>new</span>}
       </div>
       <Handle type="source" position={Position.Right} className="hd" />
+      <NodeToolbar isVisible={card} position={Position.Top} offset={10} className="ncard" aria-hidden="true">
+        <b>{label}</b>
+        <span className="mono">
+          {fmt(body.lines)} lines · {fmt(body.files)} files
+        </span>
+        {hot ? <span>{hot} hotspots</span> : null}
+        {hubIn ? <span>← {fmt(hubIn)} files point in</span> : null}
+        {delta && "pct" in delta && (
+          <span>
+            {delta.pct >= 0 ? "+" : ""}
+            {delta.pct}% lines since March 2025
+          </span>
+        )}
+        {delta && "isNew" in delta && <span>New since March 2025</span>}
+        {canOpen && !isExt && (
+          <span className="meta">Click for details{n.kind === "group" ? " · double-click to open" : ""}</span>
+        )}
+      </NodeToolbar>
     </div>
   );
 }
@@ -211,7 +235,7 @@ export function SheetMap(props: SheetMapProps) {
     if (!diff && n.kind === "group")
       for (const t of repo.top)
         if (t.groups.includes(n.id))
-          badges.push({ k: String(t.rank), cls: t.type === "project_rule" ? "rule" : "", title: `Fix ${t.rank}` });
+          badges.push({ k: String(t.rank), cls: t.type === "project_rule" ? "rule" : "", title: `Finding ${t.rank}` });
     if (diff && n.kind === "group") {
       const c = repo.drift?.groupCounts[n.id];
       if (c?.erosion) badges.push({ k: String(c.erosion), cls: "ero", title: `${c.erosion} erosions` });
@@ -235,6 +259,8 @@ export function SheetMap(props: SheetMapProps) {
         delta,
         picked: selected === n.id,
         pulse: focusSet.has(n.id) && !!pulseKey,
+        card: hover === n.id,
+        canOpen: !compact,
       },
     };
   });

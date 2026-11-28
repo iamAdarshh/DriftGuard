@@ -158,19 +158,24 @@ def build(repo: str) -> dict:
     for f in d["findings"]:
         by_type[f["type"]] = by_type.get(f["type"], 0) + 1
     findings = {f["id"]: f for f in d["findings"]}
-    top = []
-    for rank, fid in enumerate(d["ranking"][:5], 1):
-        f = findings[fid]
+
+    def card(rank: int, f: dict, full: bool) -> dict:
+        """One finding for the viewer. Only the Top 5 (full) carry code excerpts, commits and the judgement;
+        the rest carry evidence locations only, so the file stays small and needs no git calls."""
         mods = sorted({m for n in f["nodes"] if (m := module_of(n, nodes))})
         ev = f["evidence"][: {"dependency_cycle": 3, "project_rule": 2}.get(f["type"], 1)]
-        snips = [snippet(repo, head, e["file"], max(1, e["start_line"] - 3) if e["end_line"] == e["start_line"] else e["start_line"],
-                         e["end_line"] + 3 if e["end_line"] == e["start_line"] else e["end_line"],
-                         12 if f["type"] == "dependency_cycle" else 36) for e in ev]
-        commits = [{"sha": c, "subject": git(repo, "log", "-1", "--format=%s", c).strip()[:110],
-                    "date": git(repo, "log", "-1", "--format=%cs", c).strip()} for c in f.get("commits", [])]
+        if full:
+            snips = [snippet(repo, head, e["file"], max(1, e["start_line"] - 3) if e["end_line"] == e["start_line"] else e["start_line"],
+                             e["end_line"] + 3 if e["end_line"] == e["start_line"] else e["end_line"],
+                             12 if f["type"] == "dependency_cycle" else 36) for e in ev]
+            commits = [{"sha": c, "subject": git(repo, "log", "-1", "--format=%s", c).strip()[:110],
+                        "date": git(repo, "log", "-1", "--format=%cs", c).strip()} for c in f.get("commits", [])]
+        else:
+            snips = [{"file": e["file"], "start": e["start_line"], "end": e["end_line"], "lines": []} for e in ev]
+            commits = []
         node = nodes.get(f["nodes"][0]) if f["nodes"] else None
-        top.append({
-            "rank": rank, "id": fid, "type": f["type"], "title": f["title"], "label": f["label"],
+        return {
+            "rank": rank, "id": f["id"], "type": f["type"], "title": f["title"], "label": f["label"],
             "dimension": f["dimension"], "group": f.get("group"), "modules": mods,
             "groups": sorted({mod_group[m] for m in mods if m in mod_group} | ({f["group"]} if f.get("group") else set())),
             "node": node["name"] if node else None, "path": node.get("path") if node else None,
@@ -178,8 +183,16 @@ def build(repo: str) -> dict:
             "activity": f.get("activity_percentile"), "exposure": f.get("exposure_percentile"),
             "evidence": snips, "evidenceCount": len(f["evidence"]), "commits": commits,
             "cycleSize": len(f["nodes"]) if f["type"] == "dependency_cycle" else None,
-            "judgement": judgement(f.get("judgement")),
-        })
+            "judgement": judgement(f.get("judgement")) if full else None,
+        }
+
+    top = [card(rank, findings[fid], True) for rank, fid in enumerate(d["ranking"][:5], 1)]
+    # Everything outside the Top 5, in the analyzer's card order (rule breaches first, then score, then id),
+    # numbered on from 6. These positions are not the analyzer's ranking: the Top 5 also applies variety caps.
+    ranked = set(d["ranking"][:5])
+    others = sorted((f for f in d["findings"] if f["id"] not in ranked),
+                    key=lambda f: (f["type"] != "project_rule", -(f.get("score") or 0), f["id"]))
+    rest = [card(i, f, False) for i, f in enumerate(others, len(top) + 1)]
 
     drift_file = next(iter(glob.glob(str(ROOT / "results" / repo / head / f"drift-{pre}.json"))), None)
     drift = None
@@ -290,7 +303,7 @@ def build(repo: str) -> dict:
         "groups": groups, "groupEdges": gedges, "moduleEdges": medges,
         "pre": {"groups": [{k: g[k] for k in ("id", "lines", "files", "commits")} for g in pgroups],
                 "groupEdges": pgedges, "lines": sum(x["lines"] for x in p["meta"]["languages"])} if p else None,
-        "hotspots": hotspots, "scatter": scatter, "findingCounts": by_type, "findingTotal": len(d["findings"]), "top": top, "drift": drift,
+        "hotspots": hotspots, "scatter": scatter, "findingCounts": by_type, "findingTotal": len(d["findings"]), "top": top, "rest": rest, "drift": drift,
         # LLM output, excluded from the determinism hash; shown labelled, never as a measurement.
         "summary": {"text": d["summary"]["text"], "findingIds": d["summary"]["finding_ids"], "model": d["summary"]["model"]}
         if d.get("summary") else None,

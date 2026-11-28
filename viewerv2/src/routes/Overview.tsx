@@ -5,7 +5,7 @@ import { FixRail } from "../components/FixList";
 import { SheetMap } from "../components/SheetMap";
 import { Placeholder, Unit } from "../components/bits";
 import { fmt, gname, groupMap } from "../lib/format";
-import { defaultThreshold } from "../lib/graph";
+import { SMALL, defaultThreshold } from "../lib/graph";
 import type { Repo, TopFinding } from "../lib/types";
 
 export function Overview({ r, initialGroup }: { r: Repo; initialGroup: string | null }) {
@@ -58,12 +58,22 @@ function OverviewInner({ r, initialGroup }: { r: Repo; initialGroup: string | nu
   }, [sel, r]);
   const hotInSel = selG ? r.hotspots.filter((h) => h.group === selG.id) : [];
 
+  const keyGroup = [...r.groups].sort((a, b) => b.lines - a.lines)[0];
+  const hasRule = r.top.some((t) => t.type === "project_rule");
+  const totalGroupLines = r.groups.reduce((a, g) => a + g.lines, 0);
+  /** Groups the map leaves out (the 1.5% cut in lib/graph.ts); the legend still lists them. */
+  const offIds = new Set(r.groups.filter((g) => g.lines / totalGroupLines < SMALL).map((g) => g.id));
+  const offMap = offIds.size;
+
   return (
     <main id="main" className="ov">
       <FixRail r={r} onHover={hoverFix} />
 
-      <section className={`ov-map ${drawer ? "with-drawer" : ""}`} aria-label="Module map">
+      <section className={`ov-map ${drawer ? "with-drawer" : ""}`} aria-labelledby="map-h">
         <div className="map-tools">
+          <h2 id="map-h" className="map-title">
+            Trace / Graph
+          </h2>
           <div className="map-crumb">
             {drill ? (
               <>
@@ -149,8 +159,9 @@ function OverviewInner({ r, initialGroup }: { r: Repo; initialGroup: string | nu
         {!list && (
           <div className="map-key">
             <span>
-              <span className="unit sm" style={{ background: "#e8cf7a" }}>
-                Co
+              {/* A real group's swatch, so its colour and code match a box on the map. */}
+              <span className="unit sm" style={{ background: keyGroup?.tint }}>
+                {keyGroup?.code}
               </span>
               group, size = lines
             </span>
@@ -162,11 +173,12 @@ function OverviewInner({ r, initialGroup }: { r: Repo; initialGroup: string | nu
               uses, width = files
             </span>
             <span>
-              <svg width="28" height="10" aria-hidden="true">
-                <path d="M1 5h21" stroke="var(--fault)" strokeWidth="2.5" />
-                <path d="M21 1l6 4-6 4z" fill="var(--fault)" />
+              <svg width="32" height="10" aria-hidden="true">
+                <path d="M6 5h20" stroke="var(--fault)" strokeWidth="2.5" />
+                <path d="M7 1L1 5l6 4z" fill="var(--fault)" />
+                <path d="M25 1l6 4-6 4z" fill="var(--fault)" />
               </svg>
-              fault: both ways, a cycle
+              both ways: a cycle
             </span>
             <span>
               <svg width="28" height="10" aria-hidden="true">
@@ -175,8 +187,19 @@ function OverviewInner({ r, initialGroup }: { r: Repo; initialGroup: string | nu
               into core
             </span>
             <span>
-              <span className="badge key">1</span>fix number
+              <Flame size={13} aria-hidden="true" />
+              hotspots in the group
             </span>
+            <span>
+              <span className="badge key">1</span>
+              finding number
+            </span>
+            {hasRule && (
+              <span>
+                <span className="badge key rule">1</span>
+                rule breach
+              </span>
+            )}
           </div>
         )}
 
@@ -293,6 +316,7 @@ function OverviewInner({ r, initialGroup }: { r: Repo; initialGroup: string | nu
                     .map((g) => (
                       <button
                         key={g.id}
+                        className={offIds.has(g.id) ? "off" : undefined}
                         onClick={() => {
                           select(g.id);
                           setFocus([g.id]);
@@ -303,13 +327,20 @@ function OverviewInner({ r, initialGroup }: { r: Repo; initialGroup: string | nu
                         <span className="sw" style={{ background: g.tint }}>
                           {g.code}
                         </span>
-                        <span>{g.name}</span>
+                        <span>
+                          {g.name}
+                          {offIds.has(g.id) && <span className="off-tag">off map</span>}
+                        </span>
                         <span className="num">{fmt(g.lines)}</span>
                       </button>
                     ))}
                 </div>
               ))}
-              <p className="meta legend-note">Groups under 1.5% of the code are listed here but left off the map.</p>
+              {offMap > 0 && (
+                <p className="meta legend-note">
+                  Rows marked <i>off map</i> are under 1.5% of the code, so the map leaves them out.
+                </p>
+              )}
             </div>
           )}
         </aside>

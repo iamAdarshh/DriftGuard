@@ -33,7 +33,7 @@ export interface Layout {
 }
 
 const elk = new ELK();
-const SMALL = 0.015; // groups under 1.5% of the lines go to the list, not the map
+export const SMALL = 0.015; // groups under 1.5% of the lines go to the list, not the map
 
 function hubsOf(r: Repo): Set<string> {
   const into: Record<string, number> = {};
@@ -60,12 +60,19 @@ export function defaultThreshold(r: Repo): number {
 }
 
 /** Box size: width grows with lines of code; height also fits a name that wraps (25px type, ~13.5px per char). */
-function size(lines: number, max: number, base: [number, number], grow: [number, number], label = ""): [number, number] {
+function size(
+  lines: number,
+  max: number,
+  base: [number, number],
+  grow: [number, number],
+  label = "",
+): [number, number] {
   const k = Math.sqrt(lines / Math.max(max, 1));
   const w = Math.round(base[0] + grow[0] * k);
-  const perLine = Math.max(8, Math.floor((w - 74) / 13.5));
+  // Room for the name (30px type, ~16px a character) and the one-line foot; lines and files moved to the hover card.
+  const perLine = Math.max(8, Math.floor((w - 80) / 16));
   const nameLines = Math.max(1, Math.ceil(label.length / perLine));
-  const h = Math.max(Math.round(base[1] + grow[1] * k), 24 + nameLines * 29 + 26 + 30);
+  const h = Math.max(Math.round(base[1] + grow[1] * k), 24 + nameLines * 34 + 34);
   return [w, h];
 }
 

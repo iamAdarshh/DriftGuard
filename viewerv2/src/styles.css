@@ -494,10 +494,9 @@ main {
 }
 .repo-row {
   display: grid;
-  grid-template-columns: minmax(215px, 1.1fr) minmax(200px, 1.6fr) minmax(130px, 0.8fr) minmax(170px, 1fr) minmax(
-      150px,
-      1fr
-    ) 16px;
+  grid-template-columns:
+    minmax(215px, 1.1fr) minmax(200px, 1.6fr) minmax(130px, 0.8fr) minmax(170px, 1fr) minmax(150px, 1fr)
+    16px;
   gap: 24px;
   align-items: center;
   padding: 18px 24px;
@@ -889,8 +888,9 @@ main {
   gap: 22px;
 }
 .legend {
-  display: grid;
-  gap: 0;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
 }
 .legend button {
   display: grid;
@@ -1976,6 +1976,10 @@ dialog.pal[open] {
 .ov-map.with-drawer .map-canvas {
   right: 320px;
 }
+/* The toolbar ends where the drawer starts, so its Legend button is never hidden under it. */
+.ov-map.with-drawer .map-tools {
+  right: 332px;
+}
 .ov-map.with-drawer .map-key {
   max-width: calc(100% - 344px);
 }
@@ -1996,20 +2000,20 @@ dialog.pal[open] {
   width: 320px;
   background: var(--sheet);
   border-left: 1px solid var(--rule);
-  padding: 64px 18px 20px;
+  padding: 16px 18px 0;
   overflow: auto;
   z-index: 6;
   transform: translateX(100%);
   transition: transform var(--base) var(--ease-out);
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
 }
 .drawer.open {
   transform: none;
 }
 .drawer[hidden] {
-  display: grid;
+  display: flex;
   visibility: hidden;
 }
 .drawer-h {
@@ -2042,9 +2046,18 @@ dialog.pal[open] {
 .legend > div + div {
   margin-top: 6px;
 }
+/* Pinned to the bottom of the legend, whether the list is short or scrolls. */
 .legend-note {
-  margin-top: 10px;
+  position: sticky;
+  bottom: 0;
+  margin: auto -18px 0;
+  padding: 10px 24px 16px;
   font-size: 12px;
+  background: var(--sheet);
+  border-top: 1px solid var(--rule);
+}
+.drawer > .sel {
+  padding-bottom: 20px;
 }
 
 .react-flow__handle.hd {
@@ -2615,4 +2628,168 @@ main.repos {
 .ev,
 .hs-table {
   position: relative;
+}
+.fixes.more .fix {
+  grid-template-columns: 36px 1fr;
+}
+.fixes.more .fix .n {
+  width: auto;
+  min-width: 26px;
+  padding: 0 5px;
+  border-radius: 13px;
+  background: none;
+  color: var(--ink-2);
+  border: 1px solid var(--rule-2);
+  font-size: 12px;
+  justify-self: start;
+}
+.fixes.more .fix.rule .n {
+  color: var(--fault);
+  border-color: var(--fault);
+}
+.code-none {
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 13px;
+}
+/* Positions 6+ are not the analyzer's Top 5: an outlined pill, matching the sidebar, with room for three digits. */
+.badge.big.more {
+  width: auto;
+  min-width: 40px;
+  padding: 0 9px;
+  border-radius: 20px;
+  font-size: 16px;
+  background: none;
+  color: var(--ink-2);
+  border: 1.5px solid var(--rule-2);
+}
+.badge.big.more.rule {
+  color: var(--fault);
+  border-color: var(--fault);
+}
+
+/* Findings rail: five compact rows a page; the footer (pager, keys, repo facts) sits at the bottom and sticks. */
+.rail {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+.rail .fix {
+  padding: 8px 10px;
+  gap: 10px;
+}
+.rail .fix .t {
+  font-size: 13px;
+}
+.rail .fix .f {
+  font-size: 11.5px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.rail .fix .fl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail .fix > span:last-child {
+  min-width: 0;
+}
+.rail-foot {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 12px 0 20px;
+  background: var(--sheet);
+  border-top: 1px solid var(--rule);
+}
+.rail-foot .rail-keys {
+  margin-top: 8px;
+}
+.rail-foot .rail-facts {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+}
+.pager-at {
+  font-size: 12px;
+  min-width: 92px;
+  text-align: center;
+}
+.pager-top {
+  margin-left: auto;
+}
+.pager .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* Groups under 1.5% of the code: listed in the legend, left off the map. */
+.legend button.off .sw {
+  border-style: dashed;
+}
+.off-tag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--rule-2);
+  border-radius: 99px;
+  font-size: 10.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+/* Plain heading on the map's own white: no border, so it reads as the title rather than another control. */
+.map-title {
+  margin: 0 4px 0 0;
+  padding: 2px 6px 2px 2px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  background: var(--paper);
+  border-radius: var(--r-control);
+}
+
+/* Map boxes: name and hotspot count only, large enough to read when the map is zoomed out. */
+.gnode .name {
+  font-size: 30px;
+  line-height: 1.12;
+  padding-right: 56px;
+}
+.gnode .code {
+  font-size: 28px;
+}
+.gnode .foot {
+  margin-top: auto;
+  font: 600 20px var(--mono);
+}
+.gnode .foot .hot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* Detail card beside a hovered box; rendered outside the zoom, so it is always readable. */
+.ncard {
+  display: grid;
+  gap: 2px;
+  min-width: 180px;
+  max-width: 260px;
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--r-control);
+  box-shadow: 0 4px 14px rgba(31, 42, 51, 0.14);
+  font-size: 12px;
+  color: var(--ink);
+  pointer-events: none;
+}
+.ncard b {
+  font-size: 13px;
+}
+.ncard .meta {
+  margin-top: 2px;
+  font-size: 11px;
 }

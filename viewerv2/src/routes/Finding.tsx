@@ -23,8 +23,11 @@ export function Finding({ r, arg }: { r: Repo; arg: string | undefined }) {
 }
 
 function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
-  const rank = Math.min(r.top.length, Math.max(1, Number(arg) || 1));
-  const t = r.top[rank - 1];
+  const all = [...r.top, ...r.rest];
+  const rank = Math.min(all.length, Math.max(1, Number(arg) || 1));
+  const t = all[rank - 1];
+  /** Only the Top 5 carry code excerpts, commits and a judgement; the rest show facts and locations. */
+  const light = rank > r.top.length;
   const G = groupMap(r);
   const [tab, setTab] = useState(0);
   /** A line range the judge cited, highlighted in the code after a click on its chip. */
@@ -35,7 +38,6 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
     setTab(0);
     setCited(null);
   }
-
 
   const ev = t.evidence[tab] ?? t.evidence[0];
   const baseline = t.facts.some((f) => f.name === "in_maintainer_baseline" && f.value);
@@ -64,7 +66,7 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
         <header className="fd-head">
           <div className="fd-title">
             <span
-              className={`badge big ${t.type === "project_rule" ? "rule" : ""}`}
+              className={`badge big ${t.type === "project_rule" ? "rule" : ""} ${light ? "more" : ""}`}
               style={{ viewTransitionName: `fix-${rank}` }}
             >
               {rank}
@@ -173,16 +175,22 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                     GitHub <ExternalLink size={12} aria-hidden="true" />
                   </a>
                 </div>
-                <pre tabIndex={0} aria-label={`Code from ${ev.file}, lines ${ev.start} to ${ev.end}`}>
-                  {ev.lines.map((l, i) => (
-                    <div className={`ln ${hl(i) ? "hl" : ""}`} key={i}>
-                      <span>{ev.start + i}</span>
-                      <span dangerouslySetInnerHTML={{ __html: highlight(l) || " " }} />
-                    </div>
-                  ))}
-                </pre>
+                {ev.lines.length === 0 ? (
+                  <p className="meta code-none">
+                    Code excerpts are shown for the top 5 only. Open these lines on GitHub to read them.
+                  </p>
+                ) : (
+                  <pre tabIndex={0} aria-label={`Code from ${ev.file}, lines ${ev.start} to ${ev.end}`}>
+                    {ev.lines.map((l, i) => (
+                      <div className={`ln ${hl(i) ? "hl" : ""}`} key={i}>
+                        <span>{ev.start + i}</span>
+                        <span dangerouslySetInnerHTML={{ __html: highlight(l) || " " }} />
+                      </div>
+                    ))}
+                  </pre>
+                )}
               </div>
-              {t.type === "hotspot" && (
+              {t.type === "hotspot" && !light && (
                 <p className="meta note">
                   The busiest method starts at line {ev.start}. The commits below touched the file; they don't prove
                   this method changed.
@@ -262,7 +270,9 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                 </div>
               ) : (
                 <p className="meta">
-                  No LLM judgement for this finding yet. The facts and evidence stand on their own.
+                  {light
+                    ? "LLM judgements are written for the top 5 only. The facts and evidence stand on their own."
+                    : "No LLM judgement for this finding yet. The facts and evidence stand on their own."}
                 </p>
               )}
             </section>

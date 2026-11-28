@@ -11,7 +11,7 @@ const VIEWS: [Route["view"], string, string][] = [
   ["hotspots", "Hotspots", "/hotspots"],
   ["drift", "Drift", "/drift"],
 ];
-/** Pages that live under a tab: a finding is opened from Overview's Fix first list. */
+/** Pages that live under a tab: a finding is opened from Overview's Findings list. */
 const PARENT: Partial<Record<Route["view"], Route["view"]>> = { finding: "overview" };
 
 export function Top({ r, route, onSearch }: { r: Repo | null; route: Route; onSearch: () => void }) {
@@ -54,7 +54,6 @@ export function Top({ r, route, onSearch }: { r: Repo | null; route: Route; onSe
             {VIEWS.map(([v, label, path]) => (
               <a key={v} href={`#/${r.id}${path}`} aria-current={active === v ? "page" : undefined}>
                 {label}
-                {v === "overview" && r.top.length > 0 && <span className="count">Fix {r.top.length}</span>}
                 {v === "hotspots" && <span className="count">{fmt(r.hotspots.length)}</span>}
                 {v === "drift" && <span className="count">{r.drift ? "since Mar 2025" : "no baseline"}</span>}
               </a>
@@ -120,7 +119,8 @@ export function Palette({
     if (r) {
       for (const [, label, path] of VIEWS) out.push({ k: "View", t: label, h: `#/${r.id}${path}` });
       out.push({ k: "View", t: "Report", h: `#/${r.id}/report` });
-      for (const t of r.top) out.push({ k: `Fix ${t.rank}`, t: fixTitle(t), h: `#/${r.id}/finding/${t.rank}` });
+      for (const t of [...r.top, ...r.rest])
+        out.push({ k: `Finding ${t.rank}`, t: fixTitle(t), h: `#/${r.id}/finding/${t.rank}` });
       for (const g of r.groups) out.push({ k: "Group", t: gname(g), h: `#/${r.id}?group=${encodeURIComponent(g.id)}` });
       for (const g of r.groups)
         for (const m of g.modules)
