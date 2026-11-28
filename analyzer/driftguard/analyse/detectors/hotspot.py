@@ -41,8 +41,9 @@ def validate_hotspot_finding(
         raise ValueError("expected a class-level hotspot finding")
     if finding.label != "maintenance_hypothesis" or finding.dimension != "change_risk":
         raise ValueError("hotspot has the wrong evidence classification")
-    if finding.tactics:
-        raise ValueError("hotspot has no supported deterministic tactic")
+    if finding.tactics not in ((), ("increase_cohesion",)):
+        # "increase cohesion" only when the class is also oversized (registry, PLAN 4.3)
+        raise ValueError("hotspot tactic must be none or increase cohesion")
     if len(finding.nodes) != 1 or finding.id != f"hotspot:{finding.nodes[0]}":
         raise ValueError("hotspot needs one stable class node ID")
     node = next((n for n in graph.nodes if n.id == finding.nodes[0]), None)

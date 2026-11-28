@@ -1,0 +1,148 @@
+{
+  "arrows": [
+    {
+      "after": 1,
+      "before": 0,
+      "classification": "erosion",
+      "dst": "module:a",
+      "kind": "added",
+      "src": "module:b",
+      "with_module_change": false
+    },
+    {
+      "after": 0,
+      "before": 1,
+      "classification": "improvement",
+      "dst": "module:b",
+      "kind": "removed",
+      "src": "module:c",
+      "with_module_change": false
+    },
+    {
+      "after": 1,
+      "before": 0,
+      "classification": "neutral",
+      "dst": "module:a",
+      "kind": "added",
+      "src": "module:d",
+      "with_module_change": true
+    }
+  ],
+  "events": [
+    {
+      "after": 2,
+      "before": 0,
+      "classification": "erosion",
+      "dimension": "structure",
+      "findings": [
+        "cycle:module:a+module:b"
+      ],
+      "id": "cycle_appeared:module:a",
+      "kind": "cycle_appeared",
+      "new_code": false,
+      "nodes": [
+        "module:a",
+        "module:b"
+      ]
+    },
+    {
+      "after": 0,
+      "before": 2,
+      "classification": "improvement",
+      "dimension": "structure",
+      "findings": [
+        "cycle:module:b+module:c"
+      ],
+      "id": "cycle_broken:module:b",
+      "kind": "cycle_broken",
+      "new_code": false,
+      "nodes": [
+        "module:b",
+        "module:c"
+      ]
+    }
+  ],
+  "new_sha": "9cc643247410747388460df2bb2ef5850f4e8228",
+  "old_sha": "d1beff80e213927028166bf15bc76ffcdea32dbd",
+  "repo": "acme-drift",
+  "summary": {
+    "arrows_added": 2,
+    "arrows_changed_per_1k": 150.0,
+    "arrows_removed": 1,
+    "baseline_violations": null,
+    "cycles": {
+      "after": 1,
+      "after_per_1k": 50.0,
+      "before": 1,
+      "before_per_1k": 66.666667
+    },
+    "hotspots": {
+      "after": 0,
+      "after_per_1k": 0.0,
+      "before": 0,
+      "before_per_1k": 0.0
+    },
+    "lines": {
+      "after": 20.0,
+      "after_per_1k": 1000.0,
+      "before": 15.0,
+      "before_per_1k": 1000.0
+    },
+    "module_arrows": {
+      "after": 4.0,
+      "after_per_1k": 200.0,
+      "before": 3.0,
+      "before_per_1k": 200.0
+    },
+    "modules": {
+      "after": 4.0,
+      "after_per_1k": 200.0,
+      "before": 3.0,
+      "before_per_1k": 200.0
+    },
+    "modules_in_cycles": {
+      "after": 2,
+      "after_per_1k": 100.0,
+      "before": 2,
+      "before_per_1k": 133.333333
+    },
+    "oversized": {
+      "after": 0,
+      "after_per_1k": 0.0,
+      "before": 0,
+      "before_per_1k": 0.0
+    },
+    "rule_documented": [
+      false,
+      false
+    ],
+    "rule_violations": {
+      "after": 0.0,
+      "after_per_1k": 0.0,
+      "before": 0.0,
+      "before_per_1k": 0.0
+    }
+  },
+  "verdicts": [
+    {
+      "dimension": "structure",
+      "erosions": 1,
+      "events": [
+        "cycle_appeared:module:a",
+        "cycle_broken:module:b"
+      ],
+      "improvements": 1,
+      "leaning": null,
+      "verdict": "mixed"
+    },
+    {
+      "dimension": "change_risk",
+      "erosions": 0,
+      "events": [],
+      "improvements": 0,
+      "leaning": null,
+      "verdict": "unchanged"
+    }
+  ],
+  "version": "1"
+}

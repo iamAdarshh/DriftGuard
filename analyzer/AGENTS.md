@@ -33,7 +33,7 @@
 - Hash exclusions: exactly `HASH_EXCLUDED` in `schema.py` (`generated_at`, `meta.timings`, `findings[].judgement`, `summary`, `ai_ledger`).
 
 ## Detectors (PLAN 4, D3, D4)
-1. In scope: dependency cycles, maintenance hotspots, documented project rules (one shared detector, configured per rule), oversized highly depended-on component. They live in `analyse/detectors/<name>.py` and implement the `Detector` protocol.
+1. In scope: dependency cycles, maintenance hotspots, documented project rules (one shared detector, configured per rule), oversized highly depended-on component. They live in `analyse/detectors/<name>.py`, implement the `Detector` protocol (`detect(context: AnalysisContext) -> tuple[Finding, ...]`, registered in `analyse/registry.py`), and pass every finding through its evidence check with `analyse.evidence.publish` (a finding that fails is left out, never published).
 2. Every finding has one **evidence label** (project rule violated · structural observation · maintenance hypothesis) and evidence: node ids + file + line range + pinned SHA.
 3. Tactics only per the fixed mapping in PLAN 4.3, and only where the evidence supports them. A hotspot has no tactic by default ("inspect first").
 4. Each detector has a fixture in `fixtures/<name>/` with `expected.json`, plus a test in `tests/detectors/`.

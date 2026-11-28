@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Literal
 import msgspec
 import orjson
 
-from driftguard.analyse.detectors.project_rule import documented_rule
+from driftguard.analyse.detectors.project_rule import BASELINES, documented_rule
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -46,6 +46,7 @@ EventKind = Literal[
     "hotspot_left",
 ]
 ArrowKind = Literal["added", "removed", "grown", "shrunk"]
+LEAN = 2  # "mixed, leaning worse": erosions at least twice the improvements
 
 CLASSIFICATION: dict[EventKind, tuple[Classification, Dimension]] = {
     "cycle_appeared": ("erosion", "structure"),
@@ -62,11 +63,6 @@ CLASSIFICATION: dict[EventKind, tuple[Classification, Dimension]] = {
     "hotspot_left": ("improvement", "change_risk"),
 }
 
-# Maintainers' own record of known violations, counted at both snapshots (D6.2).
-BASELINES: dict[str, tuple[str, str]] = {
-    "n8n": (".code-health-baseline.json", "typeorm-persistence-boundary"),
-}
-
 
 class _Struct(msgspec.Struct, frozen=True, kw_only=True):
     pass
@@ -81,6 +77,7 @@ class Event(_Struct, frozen=True):
     before: float  # the measure on pre_ai (modules in the cycle, lines, uses)
     after: float
     findings: tuple[str, ...]  # finding ids at either snapshot (sorted)
+    new_code: bool = False  # the node did not exist at pre_ai (nothing matches it)
 
 
 class ArrowChange(_Struct, frozen=True):
@@ -121,6 +118,8 @@ class Summary(_Struct, frozen=True):
 class DimensionVerdict(_Struct, frozen=True):
     dimension: Dimension
     verdict: Verdict
+    # A mixed verdict leans one way when that side has at least twice the events.
+    leaning: Literal["better", "worse"] | None
     improvements: int
     erosions: int
     events: tuple[str, ...]  # event ids behind the verdict (sorted)
@@ -197,7 +196,7 @@ def compute_drift(
         old_sha=old.meta.sha,
         new_sha=new.meta.sha,
         summary=summary,
-        verdicts=tuple(_verdict(d, events) for d in ("structure", "change_risk")),
+        verdicts=tuple(verdict_for(d, events) for d in ("structure", "change_risk")),
         events=tuple(events),
         arrows=tuple(arrows),
     )
@@ -212,6 +211,8 @@ def _event(
     before: float,
     after: float,
     findings: Iterable[str],
+    *,
+    new_code: bool = False,
 ) -> Event:
     classification, dimension = CLASSIFICATION[kind]
     ordered = tuple(sorted(set(nodes)))
@@ -224,6 +225,7 @@ def _event(
         before=before,
         after=after,
         findings=tuple(sorted(set(findings))),
+        new_code=new_code,
     )
 
 
@@ -265,10 +267,22 @@ def _oversized_events(old: Analysis, new: Analysis, nodes: dict[str, str]) -> li
     before = {f.nodes[0]: f for f in _of_type(old, "oversized_component")}
     after = {f.nodes[0]: f for f in _of_type(new, "oversized_component")}
     was = {nodes[o]: o for o in before if o in nodes}
+    existed = set(nodes.values())
     events: list[Event] = []
+    old_of = {v: k for k, v in sorted(nodes.items())}  # head id -> a pre_ai id
     for node, f in after.items():
         if node not in was:
-            events.append(_event("oversized_entered", [node], 0, new_lines[node], [f.id]))
+            prior = old_of.get(node)  # it existed, below the oversized threshold
+            events.append(
+                _event(
+                    "oversized_entered",
+                    [node],
+                    old_lines.get(prior, 0) if prior is not None else 0,
+                    new_lines[node],
+                    [f.id],
+                    new_code=node not in existed,
+                )
+            )
             continue
         o = was[node]
         if new_lines[node] > old_lines[o]:
@@ -289,8 +303,9 @@ def _hotspot_events(old: Analysis, new: Analysis, nodes: dict[str, str]) -> list
     before = {f.nodes[0]: f for f in _of_type(old, "hotspot")}
     after = {f.nodes[0]: f for f in _of_type(new, "hotspot")}
     was = {nodes[o] for o in before if o in nodes}
+    existed = set(nodes.values())
     events = [
-        _event("hotspot_entered", [node], 0, 1, [f.id])
+        _event("hotspot_entered", [node], 0, 1, [f.id], new_code=node not in existed)
         for node, f in after.items()
         if node not in was
     ]
@@ -302,16 +317,22 @@ def _hotspot_events(old: Analysis, new: Analysis, nodes: dict[str, str]) -> list
     return events
 
 
-def _verdict(dimension: Dimension, events: Sequence[Event]) -> DimensionVerdict:
+def verdict_for(dimension: Dimension, events: Sequence[Event]) -> DimensionVerdict:
     mine = [e for e in events if e.dimension == dimension and e.classification != "neutral"]
     better = sum(e.classification == "improvement" for e in mine)
     worse = sum(e.classification == "erosion" for e in mine)
     verdict: Verdict = (
         "mixed" if better and worse else "better" if better else "worse" if worse else "unchanged"
     )
+    leaning: Literal["better", "worse"] | None = None
+    if verdict == "mixed":
+        leaning = (
+            "worse" if worse >= LEAN * better else "better" if better >= LEAN * worse else None
+        )
     return DimensionVerdict(
         dimension=dimension,
         verdict=verdict,
+        leaning=leaning,
         improvements=better,
         erosions=worse,
         events=tuple(sorted(e.id for e in mine)),

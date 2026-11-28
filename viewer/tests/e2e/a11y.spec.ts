@@ -1,7 +1,16 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-const PAGES = ["/", "/dependency-cycle", "/dependency-cycle/drift", "/dependency-cycle/explore?node=missing", `/dependency-cycle/findings/${encodeURIComponent("cycle:module:catalog+module:checkout+module:pricing")}`, "/no-such-repo", "/a/b/c"];
+const PAGES = [
+  "/",
+  "/dependency-cycle",
+  "/dependency-cycle/drift",
+  "/acme-drift/drift",
+  "/dependency-cycle/explore?node=missing",
+  `/dependency-cycle/findings/${encodeURIComponent("cycle:module:catalog+module:checkout+module:pricing")}`,
+  "/no-such-repo",
+  "/a/b/c",
+];
 
 for (const path of PAGES) {
   test(`no serious or critical axe violations on ${path}`, async ({ page }) => {
@@ -10,15 +19,27 @@ for (const path of PAGES) {
     await page.goto(path);
     await expect(page.getByRole("main")).toBeVisible();
     for (const theme of ["light", "dark"]) {
-      await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-      const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
-      const blocking = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-      expect(blocking, `${theme}: ${blocking.map((v) => v.id).join(", ")}`).toEqual([]);
+      await page.evaluate(
+        (t) => (document.documentElement.dataset.theme = t),
+        theme,
+      );
+      const result = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+        .analyze();
+      const blocking = result.violations.filter(
+        (v) => v.impact === "serious" || v.impact === "critical",
+      );
+      expect(
+        blocking,
+        `${theme}: ${blocking.map((v) => v.id).join(", ")}`,
+      ).toEqual([]);
     }
   });
 }
 
-test("skip link is the first stop and moves focus to main", async ({ page }) => {
+test("skip link is the first stop and moves focus to main", async ({
+  page,
+}) => {
   await page.goto("/");
   await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to main content" });
@@ -38,6 +59,8 @@ test("theme toggle switches and remembers dark mode", async ({ page }) => {
 
 test("the fixture results are listed", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /^dependency-cycle:/ })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /^dependency-cycle:/ }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: /^clean-chain:/ })).toBeVisible();
 });

@@ -9,6 +9,7 @@ import orjson
 import pytest
 
 from driftguard.config import ModuleGroup, RepoConfig, Snapshots
+from driftguard.drift.compute import Classification, Event, EventKind, verdict_for
 from driftguard.pipeline import Comparison, compare, write_drift
 
 if TYPE_CHECKING:
@@ -125,3 +126,46 @@ def test_drift_file_is_sorted_and_byte_stable(comparison: Comparison, tmp_path: 
     assert [e["id"] for e in data["events"]] == sorted(e["id"] for e in data["events"])
     assert data["old_sha"] == comparison.match.old_sha
     assert msgspec.to_builtins(comparison.drift)["version"] == data["version"]
+
+
+def _ev(kind: EventKind, cls: Classification, n: int) -> list[Event]:
+    return [
+        Event(
+            id=f"{kind}:{i}",
+            kind=kind,
+            classification=cls,
+            dimension="structure",
+            nodes=(),
+            before=0,
+            after=0,
+            findings=(),
+        )
+        for i in range(n)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("improvements", "erosions", "verdict", "leaning"),
+    [
+        (0, 0, "unchanged", None),
+        (3, 0, "better", None),
+        (0, 2, "worse", None),
+        (15, 96, "mixed", "worse"),
+        (10, 4, "mixed", "better"),
+        (5, 7, "mixed", None),
+    ],
+)
+def test_verdict_and_leaning(
+    improvements: int, erosions: int, verdict: str, leaning: str | None
+) -> None:
+    events = [
+        *_ev("cycle_broken", "improvement", improvements),
+        *_ev("cycle_grew", "erosion", erosions),
+    ]
+    v = verdict_for("structure", events)
+    assert (v.verdict, v.leaning, v.improvements, v.erosions) == (
+        verdict,
+        leaning,
+        improvements,
+        erosions,
+    )

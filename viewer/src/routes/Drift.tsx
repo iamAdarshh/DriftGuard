@@ -3,20 +3,29 @@ import { type ReactNode, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { EmptyState, ErrorState, Loading } from "../components/states";
 import { Button } from "../components/ui/button";
-import { useAnalysis, useIndex, useMatch } from "../lib/data";
+import { useAnalysis, useDriftFile, useIndex, useMatch } from "../lib/data";
 import {
   type ArrowChange,
   computeDrift,
   type Drift as DriftData,
   type MutualPair,
 } from "../lib/drift";
+import type {
+  DimensionVerdict,
+  DriftCount,
+  DriftEvent,
+  DriftFile,
+} from "../lib/drift-file";
+import { findingUrl } from "../lib/findings";
+import { exploreUrl } from "../lib/graph";
 import { displayName, languageName, summariseRepos } from "../lib/repos";
 import { cn, formatLines } from "../lib/utils";
 import type { Analysis } from "../types/analysis";
 
-/* DESIGN.md §2.5 / PLAN §8: measured changes since the pre_ai snapshot, renames
-   followed. Classes follow the PLAN's rule for cycles only (new: erosion, broken:
-   improvement); per-dimension verdicts come with the analyzer's drift stage. */
+/* DESIGN.md §2.5 / PLAN §8: changes since the pre_ai snapshot, renames followed.
+   Verdicts and classified changes come from the analyzer's drift stage
+   (drift-<sha>.json, D6); the arrow table and two-way pairs below are the
+   viewer's own measurements of the same two analyses. */
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -257,14 +266,331 @@ function ChangeTable({ changes }: { changes: ArrowChange[] }) {
   );
 }
 
+const DIMENSION = {
+  structure: "Structure",
+  change_risk: "Change risk",
+} as const;
+const VERDICT = {
+  better: "Better",
+  worse: "Worse",
+  mixed: "Mixed",
+  unchanged: "Unchanged",
+} as const;
+
+function verdictTone(v: DimensionVerdict): Tone {
+  if (v.verdict === "worse" || v.leaning === "worse") return "erosion";
+  if (v.verdict === "better" || v.leaning === "better") return "healthy";
+  return "neutral";
+}
+
+function Verdicts({ verdicts }: { verdicts: DimensionVerdict[] }) {
+  return (
+    <section
+      aria-label="Verdict per dimension"
+      className="grid grid-cols-2 divide-x divide-border rounded-card border border-border bg-surface max-sm:grid-cols-1 max-sm:divide-x-0 max-sm:divide-y"
+    >
+      {verdicts.map((v) => (
+        <div key={v.dimension} className="grid content-start gap-2 p-4">
+          <span className="text-xs text-text-2">{DIMENSION[v.dimension]}</span>
+          <span className="flex flex-wrap items-center gap-2">
+            <Chip tone={verdictTone(v)}>{VERDICT[v.verdict]}</Chip>
+            {v.leaning && (
+              <span className="text-sm font-semibold">leaning {v.leaning}</span>
+            )}
+          </span>
+          <span className="text-sm text-text-2">
+            {fmt(v.improvements)}{" "}
+            {v.improvements === 1 ? "improvement" : "improvements"},{" "}
+            {fmt(v.erosions)} {v.erosions === 1 ? "erosion" : "erosions"}
+          </span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+const per1k = (n: number) =>
+  n.toLocaleString("en-US", { maximumFractionDigits: 3 });
+
+function FindingRow({
+  label,
+  count,
+  note,
+}: {
+  label: string;
+  count: DriftCount;
+  note?: ReactNode;
+}) {
+  return (
+    <tr className="border-t border-border">
+      <th scope="row" className="px-4 py-2 text-left font-normal">
+        {label}
+        {note && <span className="block text-xs text-text-2">{note}</span>}
+      </th>
+      <td className="px-4 py-2 text-right font-mono text-xs">
+        {fmt(count.before)}
+      </td>
+      <td className="px-4 py-2 text-right font-mono text-xs">
+        {fmt(count.after)}
+      </td>
+      <td className="px-4 py-2 text-right font-mono text-xs text-text-2">
+        {per1k(count.before_per_1k)} → {per1k(count.after_per_1k)}
+      </td>
+    </tr>
+  );
+}
+
+function FindingCounts({ file }: { file: DriftFile }) {
+  const s = file.summary;
+  const documented = s.rule_documented;
+  const ruleNote =
+    documented && !(documented[0] && documented[1])
+      ? `The rule was not documented ${documented[0] ? "now" : "before March 2025"}, so the counts are not compared.`
+      : undefined;
+  return (
+    <section
+      aria-labelledby="finding-counts-title"
+      className="rounded-card border border-border bg-surface"
+    >
+      <div className="border-b border-border px-4 py-3">
+        <h2 id="finding-counts-title" className="text-base font-semibold">
+          Findings before and now
+        </h2>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-sm">
+          <caption className="sr-only">
+            Findings at both snapshots, and per 1,000 analysed lines
+          </caption>
+          <thead>
+            <tr className="text-xs text-text-2">
+              <th scope="col" className="px-4 py-2 text-left font-medium">
+                Measure
+              </th>
+              <th scope="col" className="px-4 py-2 text-right font-medium">
+                Before
+              </th>
+              <th scope="col" className="px-4 py-2 text-right font-medium">
+                Now
+              </th>
+              <th scope="col" className="px-4 py-2 text-right font-medium">
+                Per 1k lines
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <FindingRow label="Dependency cycles" count={s.cycles} />
+            <FindingRow label="Modules in cycles" count={s.modules_in_cycles} />
+            <FindingRow
+              label="Hotspots"
+              count={s.hotspots}
+              note="the top 10% of files at each snapshot"
+            />
+            <FindingRow label="Oversized components" count={s.oversized} />
+            <FindingRow
+              label="Documented-rule violations"
+              count={s.rule_violations}
+              note={ruleNote}
+            />
+            {s.baseline_violations && (
+              <FindingRow
+                label="Violations in the maintainers' baseline"
+                count={s.baseline_violations}
+              />
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+const EVENT_LABEL: Record<DriftEvent["kind"], string> = {
+  cycle_appeared: "Cycle appeared",
+  cycle_grew: "Cycle grew",
+  cycle_shrank: "Cycle shrank",
+  cycle_broken: "Cycle broken",
+  rule_violations_up: "Rule violations up",
+  rule_violations_down: "Rule violations down",
+  oversized_entered: "Became oversized",
+  oversized_grew: "Oversized and grew",
+  oversized_split: "Oversized, now split or smaller",
+  oversized_left: "No longer oversized (others grew)",
+  hotspot_entered: "New hotspot",
+  hotspot_left: "No longer a hotspot",
+};
+const CLASS_TONE = {
+  erosion: "erosion",
+  improvement: "healthy",
+  neutral: "neutral",
+} as const;
+const CLASS_LABEL = {
+  erosion: "Erosion",
+  improvement: "Improvement",
+  neutral: "Neutral",
+} as const;
+
+function eventMeasure(e: DriftEvent): string {
+  if (e.kind.startsWith("cycle")) return `${e.before} → ${e.after} modules`;
+  if (e.kind.startsWith("oversized"))
+    return e.after === 0
+      ? `${fmt(e.before)} lines, removed`
+      : e.before === 0
+        ? `${fmt(e.after)} lines, new code`
+        : `${fmt(e.before)} → ${fmt(e.after)} lines`;
+  if (e.kind.startsWith("rule")) return `${e.before} → ${e.after} uses`;
+  return e.new_code ? "new code" : "existing code";
+}
+
+function EventGroup({
+  kind,
+  events,
+  name,
+  link,
+}: {
+  kind: DriftEvent["kind"];
+  events: DriftEvent[];
+  name: (id: string) => string;
+  link: (e: DriftEvent) => string | null;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? events : events.slice(0, 6);
+  const first = events[0];
+  const newCode = events.filter((e) => e.new_code).length;
+  return (
+    <li className="grid gap-2 border-t border-border px-4 py-3 first:border-t-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip tone={CLASS_TONE[first.classification]}>
+          {CLASS_LABEL[first.classification]}
+        </Chip>
+        <h3 className="text-sm font-semibold">{EVENT_LABEL[kind]}</h3>
+        <span className="text-text-2">{fmt(events.length)}</span>
+        {newCode > 0 && (
+          <span className="text-xs text-text-2">
+            {fmt(newCode)} in code added since March 2025
+          </span>
+        )}
+      </div>
+      <ul className="grid gap-1">
+        {shown.map((e) => {
+          const href = link(e);
+          const label =
+            e.nodes.length === 0
+              ? "Whole repository"
+              : e.nodes.length > 3
+                ? `${e.nodes.slice(0, 3).map(name).join(", ")} and ${e.nodes.length - 3} more`
+                : e.nodes.map(name).join(", ");
+          return (
+            <li
+              key={e.id}
+              className="flex flex-wrap items-baseline justify-between gap-x-3"
+            >
+              {href ? (
+                <Link to={href} className="break-all">
+                  {label}
+                </Link>
+              ) : (
+                <span className="break-all">{label}</span>
+              )}
+              <span className="shrink-0 font-mono text-xs text-text-2">
+                {eventMeasure(e)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {events.length > 6 && (
+        <div>
+          <Button
+            variant="ghost"
+            className="min-h-7 px-2 text-xs"
+            aria-expanded={all}
+            onClick={() => setAll(!all)}
+          >
+            {all ? "Show fewer" : `Show all ${fmt(events.length)}`}
+          </Button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+const KIND_ORDER = Object.keys(EVENT_LABEL) as DriftEvent["kind"][];
+
+function Events({
+  file,
+  old,
+  neu,
+}: {
+  file: DriftFile;
+  old: Analysis;
+  neu: Analysis;
+}) {
+  const repo = neu.meta.repo;
+  const names = useMemo(
+    () =>
+      new Map([
+        ...old.nodes.map((n) => [n.id, n.name] as const),
+        ...neu.nodes.map((n) => [n.id, n.name] as const),
+      ]),
+    [old, neu],
+  );
+  const headFindings = useMemo(
+    () => new Set(neu.findings.map((f) => f.id)),
+    [neu],
+  );
+  const headNodes = useMemo(() => new Set(neu.nodes.map((n) => n.id)), [neu]);
+  const link = (e: DriftEvent) => {
+    const finding = e.findings.find((id) => headFindings.has(id));
+    if (finding) return findingUrl(repo, finding);
+    const node = e.nodes.find((id) => headNodes.has(id));
+    return node ? exploreUrl(repo, node) : null;
+  };
+  const byKind = KIND_ORDER.map(
+    (k) => [k, file.events.filter((e) => e.kind === k)] as const,
+  ).filter(([, list]) => list.length > 0);
+  return (
+    <section
+      aria-labelledby="events-title"
+      className="rounded-card border border-border bg-surface"
+    >
+      <div className="flex flex-wrap items-baseline gap-3 border-b border-border px-4 py-3">
+        <h2 id="events-title" className="text-base font-semibold">
+          What changed, and how it counts
+        </h2>
+        <span className="text-text-2">
+          classified by fixed rules: drift isn&apos;t automatically bad
+        </span>
+      </div>
+      {byKind.length === 0 ? (
+        <p className="px-4 py-3 text-text-2">No classified changes.</p>
+      ) : (
+        <ul>
+          {byKind.map(([kind, list]) => (
+            <EventGroup
+              key={kind}
+              kind={kind}
+              events={list}
+              name={(id) => names.get(id) ?? id}
+              link={link}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function DriftView({
   old,
   neu,
   drift,
+  file,
 }: {
   old: Analysis;
   neu: Analysis;
   drift: DriftData;
+  file: DriftFile | null;
 }) {
   const repo = neu.meta.repo;
   const appearedKept = drift.mutual.appeared.filter((p) => !p.withNewModule);
@@ -294,6 +620,20 @@ function DriftView({
           </p>
         )}
       </div>
+
+      {file ? (
+        <>
+          <Verdicts verdicts={file.verdicts} />
+          <FindingCounts file={file} />
+          <Events file={file} old={old} neu={neu} />
+        </>
+      ) : (
+        <p role="note" className="text-text-2">
+          No verdicts yet: re-run{" "}
+          <code className="font-mono">uv run driftguard compare {repo}</code> in{" "}
+          <code className="font-mono">analyzer/</code> to classify the changes.
+        </p>
+      )}
 
       <section
         aria-label="Before and now"
@@ -359,8 +699,8 @@ function DriftView({
           />
           <PairList
             title="Appeared with a new module"
-            tone="neutral"
-            chip="Neutral"
+            tone="erosion"
+            chip="Erosion"
             pairs={appearedNew}
             show="after"
           />
@@ -372,8 +712,12 @@ function DriftView({
       <p className="text-xs text-text-2">
         Arrows of the older snapshot are mapped through the analyzer&apos;s
         rename matching before comparing, so a moved file is not counted as a
-        new dependency. Verdicts per dimension (Structure, Change risk) come
-        with the drift stage of the analyzer.
+        new dependency. Improvement: a cycle broken or smaller, fewer rule
+        violations, an oversized component split. Erosion: a new or larger
+        cycle, more rule violations, an oversized component that grew. New
+        arrows outside cycles follow the existing direction and are neutral. A
+        mixed verdict leans one way when that side has at least twice the
+        changes.
       </p>
     </div>
   );
@@ -403,6 +747,12 @@ export function Drift() {
     repo,
     pre ? (head?.sha ?? null) : null,
     pre?.sha ?? null,
+  );
+  const hasFile = !!(pre && head?.drifts.includes(pre.sha));
+  const file = useDriftFile(
+    repo,
+    hasFile ? (head?.sha ?? null) : null,
+    hasFile ? (pre?.sha ?? null) : null,
   );
   const drift = useMemo(
     () =>
@@ -444,7 +794,7 @@ export function Drift() {
         </p>
       </EmptyState>
     );
-  for (const r of [oldA, newA, match])
+  for (const r of [oldA, newA, match, ...(hasFile ? [file] : [])])
     if (r.status === "error")
       return (
         <ErrorState
@@ -453,12 +803,24 @@ export function Drift() {
           retry={r.retry}
         />
       );
-  if (!drift || oldA.status !== "ready" || newA.status !== "ready")
+  if (
+    !drift ||
+    oldA.status !== "ready" ||
+    newA.status !== "ready" ||
+    (hasFile && file.status !== "ready")
+  )
     return (
       <Loading
         label={`Loading both ${displayName(repo)} snapshots and their matching`}
         rows={4}
       />
     );
-  return <DriftView old={oldA.data} neu={newA.data} drift={drift} />;
+  return (
+    <DriftView
+      old={oldA.data}
+      neu={newA.data}
+      drift={drift}
+      file={file.status === "ready" ? file.data : null}
+    />
+  );
 }

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Analysis } from "../types/analysis";
 import type { SnapshotMatch } from "./drift";
+import type { DriftFile } from "./drift-file";
 import type { ResultsIndex } from "./index-types";
 
 export class DataError extends Error {
@@ -113,6 +114,17 @@ export const useMatch = (
 ) =>
   useResource<SnapshotMatch>(
     sha === null || oldSha === null ? null : matchUrl(repo, sha, oldSha),
+  );
+
+export const driftUrl = (repo: string, sha: string, oldSha: string) =>
+  `/data/${encodeURIComponent(repo)}/${encodeURIComponent(sha)}/drift-${encodeURIComponent(oldSha)}.json`;
+export const useDriftFile = (
+  repo: string,
+  sha: string | null,
+  oldSha: string | null,
+) =>
+  useResource<DriftFile>(
+    sha === null || oldSha === null ? null : driftUrl(repo, sha, oldSha),
   );
 
 export type SourceExcerpt = { start: number; total: number; lines: string[] };

@@ -37,7 +37,8 @@ def test_cycle_fixture_reaches_ranked_analysis(name: str) -> None:
     finding = cycles[0]
     assert finding.nodes == ("module:catalog", "module:checkout", "module:pricing")
     assert {fact.name: fact.value for fact in finding.facts}["module_count"] == 3
-    assert finding.tactics == ("restrict_dependencies",)
+    # the first hop points at one concrete class (PricingService): PLAN 4.3 alternative
+    assert finding.tactics == ("restrict_dependencies", "abstract_common_services")
     evidence = {(item.file, item.start_line) for item in finding.evidence}
     for hop in expected["cycle_findings"][0]["hops"]:
         assert any((hop["file"], line) in evidence for line in hop["lines"])
