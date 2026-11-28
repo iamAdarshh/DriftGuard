@@ -1,13 +1,15 @@
 """Provenance checks for a use that breaches a documented project rule."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
+from driftguard import schema
 from driftguard.analyse.evidence import ReadBlob, span_keys, validate_basics, validate_spans
 from driftguard.schema import Evidence
 
 if TYPE_CHECKING:
-    from driftguard.model.types import ModelGraph, ResolvedRef
+    from driftguard.model.types import ModelGraph, Node, ParsedFile, ResolvedRef
+    from driftguard.pipeline import AnalysisContext
     from driftguard.schema import Finding
 
 
@@ -69,7 +71,9 @@ def validate_project_rule_finding(
         for target in rule.forbidden_targets
     ):
         raise ValueError("rule use does not name a forbidden target")
-    if span_keys(finding.evidence) != ((reference.file, reference.line, reference.line),):
+    use = (reference.file, reference.line, reference.line)
+    document_key = (rule.document_path, rule.document_line, rule.document_line)
+    if span_keys(finding.evidence) not in ((use,), tuple(sorted((use, document_key)))):
         raise ValueError("project-rule evidence must cite the exact use line")
     validate_spans(finding.evidence, report_sha, read_blob)
     rule_evidence = Evidence(
@@ -80,3 +84,202 @@ def validate_project_rule_finding(
     if document is None or not document.splitlines()[rule.document_line - 1].strip():
         raise ValueError("rule document line must contain text")
     return finding
+
+
+# A rule is active only when its documentation is present in the pinned tree.
+# The fixture paths are last so the same configuration exercises real programs.
+_RULES: dict[str, RuleSpec] = {
+    "artemis": RuleSpec(
+        id="no-direct-entity-manager",
+        document_path="CLAUDE.md",
+        document_line=1,
+        roles=("service", "controller", "component", "config"),
+        forbidden_targets=(
+            "EntityManager",
+            "EntityManagerFactory",
+            "jakarta.persistence.EntityManager",
+            "jakarta.persistence.EntityManagerFactory",
+            "javax.persistence.EntityManager",
+            "javax.persistence.EntityManagerFactory",
+        ),
+        status="external",
+        kind="type_ref",
+        usage="injects",
+    ),
+    "n8n": RuleSpec(
+        id="typeorm-persistence-boundary",
+        document_path="AGENTS.md",
+        document_line=1,
+        roles=("service", "controller", "handler", "command", "factory"),
+        forbidden_targets=("@n8n/typeorm",),
+        status="external",
+        kind="import",
+        exempt_path_prefixes=("packages/@n8n/db/", "packages/db/"),
+    ),
+}
+_DOCUMENTS: dict[str, tuple[str, ...]] = {
+    "artemis": (
+        "CLAUDE.md",
+        "AGENTS.md",
+        "documentation/docs/developer/guidelines/server-development.mdx",
+        "documentation/docs/developer/guidelines/caching.mdx",
+        "docs/server-guidelines.md",
+    ),
+    "n8n": ("AGENTS.md",),
+}
+_FIXTURE_RULES = {
+    "fixture-artemis-entity-manager": "artemis",
+    "fixture-n8n-typeorm-boundary": "n8n",
+}
+
+
+def _documented_rule(context: AnalysisContext, repo_id: str) -> RuleSpec | None:
+    template = _RULES[repo_id]
+    for path in _DOCUMENTS[repo_id]:
+        blob = context.read_blob(context.graph.snapshot.sha, path)
+        if blob is None:
+            continue
+        for line, raw in enumerate(blob.decode("utf-8", "replace").splitlines(), 1):
+            lower = raw.lower()
+            relevant = (
+                "entitymanager" in lower and ("inject" in lower or "field" in lower)
+                if repo_id == "artemis"
+                else "@n8n/typeorm" in lower and "persistence" in lower
+            )
+            if relevant:
+                return replace(template, document_path=path, document_line=line)
+    return None
+
+
+def _applicable_reference(ref: ResolvedRef, file: ParsedFile, repo_id: str) -> bool:
+    if repo_id == "n8n":
+        return (
+            ref.kind == "import"
+            and ref.status in ("resolved", "external")
+            and (
+                ref.target_text == "@n8n/typeorm"
+                or ref.target_text.startswith(("@n8n/typeorm/", "@n8n/typeorm#"))
+            )
+        )
+    if (
+        ref.kind != "type_ref"
+        or ref.usage != "injects"
+        or ref.status not in ("resolved", "external")
+    ):
+        return False
+    names = {"EntityManager", "EntityManagerFactory"}
+    qualified = {
+        f"{prefix}.{name}"
+        for prefix in ("jakarta.persistence", "javax.persistence")
+        for name in names
+    }
+    if ref.target_text not in names | qualified:
+        return False
+    if ref.status == "resolved":
+        return ref.target is not None and any(
+            ref.target.startswith(f"class:{name}") for name in qualified
+        )
+    return ref.target_text in qualified or any(
+        imp.target in qualified and imp.target.endswith("." + ref.target_text)
+        for imp in file.imports
+    )
+
+
+def _group(node: Node, by_id: dict[str, Node]) -> str | None:
+    current = node
+    while current.level != "module":
+        if current.parent is None or current.parent not in by_id:
+            return None
+        current = by_id[current.parent]
+    return current.parent
+
+
+class ProjectRuleDetector:
+    """One documented-rule matcher configured for Artemis and n8n."""
+
+    def detect(self, context: AnalysisContext) -> tuple[schema.Finding, ...]:
+        repo_id = _FIXTURE_RULES.get(context.repo.id, context.repo.id)
+        if repo_id not in _RULES:
+            return ()
+        rule = _documented_rule(context, repo_id)
+        if rule is None:
+            return ()
+        by_id = {node.id: node for node in context.graph.nodes}
+        files = {file.path: file for file in context.files}
+        # Entity and repository declarations are documented n8n exceptions.
+        adapter_paths = {
+            file.path
+            for file in context.files
+            if any(
+                annotation.rpartition(".")[2] == "Entity"
+                for decl in file.types
+                for annotation in decl.annotations
+            )
+        }
+        adapter_paths.update(
+            ref.file
+            for ref in context.refs
+            if ref.usage == "extends"
+            and ref.status in ("resolved", "external")
+            and ref.target_text.rpartition(".")[2] in ("Repository", "BaseRepository")
+        )
+        findings: list[schema.Finding] = []
+        for ref in sorted(context.refs, key=lambda item: item.id):
+            node = by_id.get(ref.source)
+            file = files.get(ref.file)
+            if node is None or file is None or node.path != ref.file:
+                continue
+            if node.role not in rule.roles or any(
+                ref.file.startswith(prefix) for prefix in rule.exempt_path_prefixes
+            ):
+                continue
+            if repo_id == "n8n" and ref.file in adapter_paths:
+                continue
+            if not _applicable_reference(ref, file, repo_id):
+                continue
+            group = _group(node, by_id)
+            if group is None:
+                continue
+            supported_rule = replace(rule, status=ref.status)
+            finding = schema.Finding(
+                id=f"rule:{rule.id}:{ref.id}",
+                type="project_rule",
+                label="project_rule_violated",
+                dimension="structure",
+                level="class",
+                title=(f"{node.name} uses {ref.target_text} across the documented boundary"),
+                rule_id=rule.id,
+                group=group,
+                nodes=(node.id,),
+                evidence=tuple(
+                    sorted(
+                        (
+                            schema.Evidence(file=ref.file, start_line=ref.line, end_line=ref.line),
+                            schema.Evidence(
+                                file=rule.document_path,
+                                start_line=rule.document_line,
+                                end_line=rule.document_line,
+                            ),
+                        ),
+                        key=lambda item: (item.file, item.start_line, item.end_line),
+                    )
+                ),
+                reference_ids=(ref.id,),
+                facts=(schema.Fact(name="forbidden_uses", value=1, unit="references"),),
+                tactics=("use_an_intermediary",),
+                first_inspection=(
+                    f"Inspect {ref.file}:{ref.line} against the rule at "
+                    f"{rule.document_path}:{rule.document_line}."
+                ),
+            )
+            findings.append(
+                validate_project_rule_finding(
+                    finding,
+                    context.graph,
+                    ref,
+                    supported_rule,
+                    context.graph.snapshot.sha,
+                    context.read_blob,
+                )
+            )
+        return tuple(findings)

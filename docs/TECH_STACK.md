@@ -25,6 +25,7 @@ Companion to [`PLAN.md`](PLAN.md). Setup steps: [`../SETUP.md`](../SETUP.md). UI
 | Quality | ruff, pyright strict, pytest + snapshot tests, py-spy for profiling |
 
 **Performance budget:** ≤ 3 min per 1M analysed lines from cold, ≤ 30 s warm. Per-stage timings go in `meta.timings` (excluded from the determinism hash).
+**P2 setup:** the four deterministic detectors, evidence validation and ranking use the locked analyzer environment; no extra package, service, database or API key is needed. Documented-rule text is read from the pinned repository snapshot alongside source and build config files.
 **Native engine (stretch):** a Rust stage via PyO3 + maturin in `/engine`, only if profiling shows parse/extract > 50% of runtime and the "never cut" list is done. It must produce byte-identical output. Go/no-go at the Sun 00:00 checkpoint.
 
 ## 2. Viewer (TypeScript)

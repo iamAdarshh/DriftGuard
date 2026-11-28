@@ -3,10 +3,14 @@
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
+from driftguard import schema
+from driftguard.analyse.config import HOTSPOT_MIN_PERCENTILE
 from driftguard.analyse.evidence import ReadBlob, span_keys, validate_basics, validate_spans
+from driftguard.analyse.ranking import percentile_ranks
 
 if TYPE_CHECKING:
-    from driftguard.model.types import History, Method, ModelGraph, ParsedFile
+    from driftguard.model.types import History, Method, ModelGraph, Node, ParsedFile, TypeDecl
+    from driftguard.pipeline import AnalysisContext
     from driftguard.schema import Finding
 
 
@@ -64,3 +68,139 @@ def validate_hotspot_finding(
     if facts.get("method_branches") != method.branches:
         raise ValueError("hotspot branch-count fact disagrees with the current method")
     return finding
+
+
+def _most_branchy(file: ParsedFile) -> tuple[TypeDecl, Method] | None:
+    methods = ((decl, method) for decl in file.types for method in decl.methods)
+    return min(
+        methods,
+        key=lambda pair: (
+            -pair[1].branches,
+            pair[1].span.start,
+            pair[1].name,
+            pair[0].fqn,
+        ),
+        default=None,
+    )
+
+
+def _class_node(file: ParsedFile, decl: TypeDecl, nodes: dict[str, Node]) -> Node | None:
+    key = file.path if file.language == "typescript" else decl.fqn
+    return nodes.get(f"class:{key}") or nodes.get(f"class:{key}@{file.path}")
+
+
+class HotspotDetector:
+    """Find active production files whose current method is unusually branch-heavy.
+
+    File commits support activity only; we never claim that the cited method
+    itself changed in those commits.
+    """
+
+    def detect(self, context: AnalysisContext) -> tuple[schema.Finding, ...]:
+        graph = context.graph
+        nodes = {node.id: node for node in graph.nodes}
+        modules = {module.id: module for module in context.modules.modules}
+        churn = {item.path: item for item in context.history.churn}
+        findings: list[schema.Finding] = []
+
+        for language in ("java", "typescript"):
+            files = [file for file in context.files if file.language == language]
+            if not files:
+                continue
+            activity = {
+                file.path: float(churn[file.path].commits) if file.path in churn else 0.0
+                for file in files
+            }
+            branchiness = {
+                file.path: float(best[1].branches if (best := _most_branchy(file)) else 0)
+                for file in files
+            }
+            activity_pct = percentile_ranks(activity)
+            branch_pct = percentile_ranks(branchiness)
+            for file in files:
+                file_churn = churn.get(file.path)
+                best = _most_branchy(file)
+                if (
+                    file_churn is None
+                    or file_churn.commits < 3
+                    or best is None
+                    or activity_pct[file.path] < HOTSPOT_MIN_PERCENTILE
+                    or branch_pct[file.path] < HOTSPOT_MIN_PERCENTILE
+                ):
+                    continue
+                decl, method = best
+                node = _class_node(file, decl, nodes)
+                if node is None:
+                    continue
+                parent = nodes.get(node.parent or "")
+                module = nodes.get(parent.parent or "") if parent is not None else None
+                if module is None or module.id not in modules:
+                    continue
+                qualifying = sorted(
+                    (
+                        commit
+                        for commit in context.history.commits
+                        if not commit.is_bot and file.path in commit.files
+                    ),
+                    key=lambda commit: (commit.timestamp, commit.sha),
+                    reverse=True,
+                )
+                if len(qualifying) != file_churn.commits:
+                    continue
+                commits = tuple(sorted(commit.sha for commit in qualifying[:3]))
+                finding = schema.Finding(
+                    id=f"hotspot:{node.id}",
+                    type="hotspot",
+                    label="maintenance_hypothesis",
+                    dimension="change_risk",
+                    level="class",
+                    title=(
+                        f"{node.name} changed in {file_churn.commits} commits and has a "
+                        f"{method.branches}-branch method"
+                    ),
+                    group=modules[module.id].group,
+                    nodes=(node.id,),
+                    evidence=(
+                        schema.Evidence(
+                            file=file.path, start_line=method.span.start, end_line=method.span.end
+                        ),
+                    ),
+                    commits=commits,
+                    facts=(
+                        schema.Fact(
+                            name="file_churn",
+                            value=file_churn.lines_added + file_churn.lines_deleted,
+                            unit="lines changed",
+                        ),
+                        schema.Fact(
+                            name="method_branches",
+                            value=method.branches,
+                            unit="branches",
+                            percentile=branch_pct[file.path],
+                        ),
+                        schema.Fact(
+                            name="qualifying_commits",
+                            value=file_churn.commits,
+                            unit="commits",
+                            percentile=activity_pct[file.path],
+                        ),
+                    ),
+                    activity_percentile=activity_pct[file.path],
+                    exposure_percentile=branch_pct[file.path],
+                    first_inspection=(
+                        f"Inspect {node.name}.{method.name} at {file.path}:{method.span.start} "
+                        "and the cited file commits."
+                    ),
+                )
+                findings.append(
+                    validate_hotspot_finding(
+                        finding,
+                        graph,
+                        file,
+                        method,
+                        context.history,
+                        graph.snapshot.sha,
+                        context.read_blob,
+                    )
+                )
+        return tuple(sorted(findings, key=lambda finding: finding.id))

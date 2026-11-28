@@ -1,0 +1,8 @@
+{
+  "hot_file": "src/hot.service.ts",
+  "method": "run",
+  "minimum_branches": 5,
+  "qualifying_commits": 3,
+  "expected_findings_with_three_commits": 1,
+  "expected_findings_without_history": 0
+}

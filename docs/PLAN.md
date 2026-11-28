@@ -101,6 +101,10 @@ Tree-sitter for Java, TypeScript and TSX, plus the `<script>` blocks of Vue comp
 
 **Oversized, highly depended-on component (D3).** Size and incoming references both in the repo's top percentiles. Applies to all three repos.
 
+**Implemented detector boundary.** All four checks run through `analyse/registry.py` on parsed, resolved programs. A detector publishes a `schema.Finding` only after checking its graph node, source span, and pinned snapshot blob. The analyzer uses that same finding contract for ranking and `analysis.json`; it has no separate candidate schema. Cycles cite a source witness for every loop hop. Oversized components cite an outside-module incoming edge. Hotspots cite the current method span and up to three recent qualifying *file* commits; they do not claim that the method changed in those commits. Documented-rule findings cite both the exact forbidden use and the rule text in the pinned repository. If either witness is unavailable, no rule finding is published.
+
+Hotspot eligibility uses the midrank top decile for both qualifying file-commit count and the file's most branch-heavy current method, with all analysed files of the same language as peers. At least three qualifying commits are required. The project-rule matcher is shared between Artemis and n8n: Artemis requires an `EntityManager`/`EntityManagerFactory` injection into a Spring bean and an explicit `jakarta.persistence` or `javax.persistence` target; n8n checks `@n8n/typeorm` imports, including resolved subpaths, in business-logic roles. Documented persistence adapters and `@n8n/db` are exempt. Keycloak has no configured project rule. The n8n baseline comparison remains a separate corpus verification task (D3), so a finding is not described as newly introduced or baselined without that comparison.
+
 ### 4.2 Evidence labels
 **project rule violated** (requires a documented rule) · **structural observation** · **maintenance hypothesis**.
 
@@ -127,6 +131,8 @@ Remedies use only the modifiability-tactics catalogue (Bass, Clements & Kazman),
 4. **Variety rule (D2):** at most 2 of the Top 5 from the same module group.
 5. Raw measurements on every card. Ties broken by stable ID. Up to five findings shown, each with a specific first inspection.
 6. Thresholds and ranking are frozen at the Sat 20:00 checkpoint, before the reviewer evaluation.
+
+**Implemented ranking convention.** Percentiles use `(peers below + 0.5 × peers tied) / all peers`, rounded to six decimals; a singleton or all-equal population ranks at 0.5. The peer population includes entities without findings. Verified project-rule breaches sort first by stable finding ID. Other findings use the average of their activity and exposure percentiles, with stable-ID ties. A merged card keeps the best individual finding as its primary, carries the union of facts, evidence, reference IDs and commits, and takes the highest individual numeric score. The Top 5 contains at most two cards from any module group; unselected findings remain in `analysis.json` after the ranked cards.
 
 ---
 

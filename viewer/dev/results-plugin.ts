@@ -62,7 +62,10 @@ function readSource(
       return null;
     }
   }
-  const fixture = path.join(repoRoot, "fixtures", repo);
+  const fixtureName = repo.startsWith("fixture-")
+    ? repo.slice("fixture-".length)
+    : repo;
+  const fixture = path.join(repoRoot, "fixtures", fixtureName);
   const target = path.join(fixture, normal);
   if (!target.startsWith(fixture + path.sep) || !existsSync(target))
     return null;

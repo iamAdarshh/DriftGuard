@@ -20,6 +20,7 @@ import msgspec
 import orjson
 
 from driftguard import __version__, schema
+from driftguard.analyse.config import RULE_DOCUMENT_PATHS
 from driftguard.analyse.registry import analyse_findings
 from driftguard.config import RepoConfig, Snapshots
 from driftguard.emit.writer import (
@@ -168,6 +169,7 @@ class _Inputs:
     snap: Snapshot
     include: PathFilter
     sources: dict[str, bytes]
+    documents: dict[str, bytes]
     configs: ConfigIndex
     history: History
     read_other: Callable[[str], bytes | None]  # a file not analysed, at `snap.sha`
@@ -191,11 +193,19 @@ def analyze(
     snap = snapshot(checkout, snapshot_name, sha)
     include = PathFilter(repo.exclude)
     since = months_before(committed_date(snap), HISTORY_MONTHS)
+    auxiliary = dict(
+        snapshot_sources(
+            checkout, sha, lambda path: include.config(path) or path in RULE_DOCUMENT_PATHS
+        )
+    )
     inputs = _Inputs(
         snap=snap,
         include=include,
         sources=dict(snapshot_sources(checkout, sha, include)),
-        configs=index_configs(snapshot_sources(checkout, sha, include.config)),
+        documents={path: blob for path, blob in auxiliary.items() if path in RULE_DOCUMENT_PATHS},
+        configs=index_configs(
+            [(path, blob) for path, blob in auxiliary.items() if include.config(path)]
+        ),
         history=read_history(checkout, sha, since=since, include=include),
         read_other=lambda path: read_path(checkout, sha, path),
     )
@@ -219,9 +229,10 @@ def analyze_directory(
     include = PathFilter()
     files = sorted((p.relative_to(path).as_posix(), p) for p in path.rglob("*") if p.is_file())
     sources = {rel: p.read_bytes() for rel, p in files if include(rel)}
+    documents = {rel: p.read_bytes() for rel, p in files if rel in RULE_DOCUMENT_PATHS}
     configs = [(rel, p.read_bytes()) for rel, p in files if include.config(rel)]
     digest = hashlib.sha1(usedforsecurity=False)
-    for rel, data in sorted([*sources.items(), *configs]):
+    for rel, data in sorted([*sources.items(), *documents.items(), *configs]):
         digest.update(f"{rel}\0{len(data)}\0".encode())
         digest.update(data)
     sha = digest.hexdigest()
@@ -242,6 +253,7 @@ def analyze_directory(
         snap=Snapshot(name="head", sha=sha, committed_at=FIXTURE_DATE),
         include=include,
         sources=sources,
+        documents=documents,
         configs=index_configs(configs),
         history=History(
             since=FIXTURE_DATE[:10],
@@ -276,10 +288,11 @@ def _analyze(
         stages[stage] = now - clock
         clock = now
 
-    snap, include, sources, configs, history = (
+    snap, include, sources, documents, configs, history = (
         inputs.snap,
         inputs.include,
         inputs.sources,
+        inputs.documents,
         inputs.configs,
         inputs.history,
     )
