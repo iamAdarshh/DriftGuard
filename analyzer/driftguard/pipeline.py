@@ -393,6 +393,7 @@ def compare(
     parse_cache: Path | None = CACHE / "parse",
     workers: int | None = None,
     analyse: Analyse = analyse_findings,
+    judge: Judge | None = None,
 ) -> Comparison:
     """Analyse `pre_ai` and `head` with the same code and settings (equally long
     history windows, each anchored to its own snapshot), then match their nodes
@@ -405,6 +406,8 @@ def compare(
             parse_cache=parse_cache,
             workers=workers,
             analyse=analyse,
+            # the current report is judged; pre_ai only feeds the drift stage
+            judge=judge if name == "head" else None,
         )
         for name in ("pre_ai", "head")
     }

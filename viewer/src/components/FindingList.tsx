@@ -1,6 +1,6 @@
 import { Activity, Box, ClipboardCheck, Inbox, RefreshCw } from "lucide-react";
 import { Link } from "react-router";
-import { factName, factText, findingUrl, LABELS } from "../lib/findings";
+import { factText, findingUrl, LABELS } from "../lib/findings";
 import type { Analysis, Finding } from "../types/analysis";
 
 /* "Fix first": the ranked findings (at most 5), facts first (finding-copy skill). */
@@ -56,10 +56,7 @@ export function FindingList({ analysis }: { analysis: Analysis }) {
                 {f.title}
               </Link>
               <p className="text-xs text-text-2 wrap-anywhere">
-                {f.facts
-                  .slice(0, 2)
-                  .map((x) => `${factText(x)} ${factName(x.name)}`)
-                  .join("; ")}
+                {f.facts.slice(0, 2).map(factText).join("; ")}
               </p>
               <span className="inline-flex min-h-5.5 items-center gap-1 rounded border border-border px-2 text-xs text-text-2 xl:ml-auto">
                 <Icon aria-hidden="true" className="size-3.5" />

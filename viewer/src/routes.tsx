@@ -6,6 +6,7 @@ import { Explore } from "./routes/Explore";
 import { FindingPage } from "./routes/FindingPage";
 import { NotFound, RouteError } from "./routes/NotFound";
 import { RepoOverview } from "./routes/RepoOverview";
+import { Report } from "./routes/Report";
 import { Repos } from "./routes/Repos";
 
 /* All app state lives in the URL (DESIGN.md §2): repo, snapshot, finding, drill-down path. */
@@ -68,6 +69,20 @@ export const routes: RouteObject[] = [
               to: `/${encodeURIComponent(p.repo ?? "")}`,
             },
             { label: "Since March 2025" },
+          ],
+        } satisfies CrumbHandle,
+      },
+      {
+        path: ":repo/report",
+        element: <Report />,
+        handle: {
+          crumbs: (p) => [
+            { label: "Repos", to: "/" },
+            {
+              label: displayName(p.repo ?? ""),
+              to: `/${encodeURIComponent(p.repo ?? "")}`,
+            },
+            { label: "Report" },
           ],
         } satisfies CrumbHandle,
       },

@@ -13,9 +13,15 @@ const json = (body: unknown, status = 200) =>
     }),
   );
 
-function snap(snapshot: string, sha: string, lines: number) {
+function snap(
+  snapshot: string,
+  sha: string,
+  lines: number,
+  repo = "artemis",
+  role: string | null = null,
+) {
   return {
-    repo: "artemis",
+    repo,
     sha: sha.padEnd(40, "0"),
     snapshot,
     committed_at:
@@ -34,6 +40,9 @@ function snap(snapshot: string, sha: string, lines: number) {
     findings: 0,
     matches: [],
     drifts: [],
+    verdicts: null,
+    stability: null,
+    role,
   };
 }
 
@@ -98,7 +107,7 @@ describe("Repos page", () => {
     });
     expect(row).toHaveAttribute("href", "/artemis");
     expect(row).toHaveTextContent("d8fc451");
-    expect(row).toHaveTextContent("Since March 2025 available");
+    expect(row).toHaveTextContent("Since March 2025not compared yet");
     expect(row).toHaveTextContent("Java 99.8%");
     expect(screen.getAllByRole("link", { name: /^Artemis/ })).toHaveLength(1);
   });
@@ -268,5 +277,34 @@ describe("routing", () => {
     );
     renderAt("/a/b/c");
     expect(screen.getByText("This page does not exist")).toBeInTheDocument();
+  });
+
+  it("hides robustness and other runs behind a filter when delivery repos exist", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        json({
+          results: "/r",
+          snapshots: [
+            snap("head", "a", 1000, "artemis", "delivery"),
+            snap("head", "b", 500, "hadoop", null),
+            snap("head", "c", 100, "spring-petclinic", "robustness"),
+          ],
+        }),
+      ),
+    );
+    renderAt();
+    const list = await screen.findByRole("list", {
+      name: "Analysed repositories",
+    });
+    expect(within(list).getAllByRole("link")).toHaveLength(1);
+    await userEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Include robustness and other runs (2)",
+      }),
+    );
+    expect(within(list).getAllByRole("link")).toHaveLength(3);
+    expect(list).toHaveTextContent("Robustness run");
+    expect(list).toHaveTextContent("Not in the corpus");
   });
 });

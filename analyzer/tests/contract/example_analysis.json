@@ -62,5 +62,5 @@
     {"id": "package:org.keycloak.vault", "language": "java", "level": "package", "metrics": {"authors": 1, "classes": 1, "commits": 1, "files": 1, "lines": 30, "max_branches": 1, "methods": 5}, "name": "org.keycloak.vault", "parent": "module:services", "path": "services/src/main/java/org/keycloak/vault"}
   ],
   "ranking": ["oversized:class:org.keycloak.models.KeycloakSession"],
-  "schema_version": "1.0.0"
+  "schema_version": "1.1.0"
 }

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "repo": "keycloak",
   "sha": "f291cdda9895cc33986290e8dfcf38960c798327",
   "references": [
