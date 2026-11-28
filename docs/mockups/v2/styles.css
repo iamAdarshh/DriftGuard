@@ -161,27 +161,27 @@ main { min-height: 0; overflow: auto; }
 .react-flow__node.dim { opacity: .28; }
 .react-flow__edge { transition: opacity var(--base) var(--ease-out); }
 .react-flow__edge.dim { opacity: .12; }
-.gnode { position: relative; width: 100%; height: 100%; border: 1.5px solid var(--ink); border-radius: 8px; padding: 8px 10px; cursor: pointer; transition: box-shadow var(--fast) var(--ease-out), transform var(--fast) var(--ease-out); overflow: hidden; }
+.gnode { overflow: visible; position: relative; width: 100%; height: 100%; border: 2px solid var(--ink); border-radius: 10px; padding: 12px 14px; cursor: pointer; transition: box-shadow var(--fast) var(--ease-out), transform var(--fast) var(--ease-out); }
 .gnode:hover { box-shadow: 0 2px 10px rgba(31,42,51,.18); }
 .react-flow__node.selected .gnode, .gnode.picked { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--ink); }
-.gnode .code { position: absolute; top: 6px; right: 8px; font-weight: 700; font-size: 15px; }
-.gnode .name { font-weight: 600; font-size: 13px; line-height: 1.2; padding-right: 34px; }
-.gnode .m { font: 11px/1.4 var(--mono); color: #26323b; margin-top: 2px; font-variant-numeric: tabular-nums; }
-.gnode .hub { position: absolute; left: 8px; bottom: 6px; font: 11px var(--mono); color: #26323b; }
-.gnode .delta { position: absolute; right: 8px; bottom: 6px; font: 600 11px var(--mono); }
+.gnode .code { position: absolute; top: 9px; right: 12px; font-weight: 700; font-size: 22px; }
+.gnode .name { font-weight: 600; font-size: 20px; line-height: 1.15; padding-right: 44px; letter-spacing: -.01em; }
+.gnode .m { font: 15px/1.4 var(--mono); color: #26323b; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.gnode .hub { position: absolute; left: 14px; bottom: 9px; font: 600 15px var(--mono); color: #26323b; }
+.gnode .delta { position: absolute; right: 12px; bottom: 9px; font: 600 15px var(--mono); }
 .gnode .delta.up { color: #26323b; }
 .gnode.ext { background: var(--paper) !important; border-style: dashed; border-color: var(--ink-3); }
 .gnode.ext .name { font-weight: 500; color: var(--ink-2); }
 .gnode .fill { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--ink); transition: width var(--slow) var(--ease-out); }
 .gnode.new { border-style: dashed; }
-.badges { position: absolute; top: -11px; left: 8px; display: flex; gap: 4px; z-index: 3; }
-.badge { width: 22px; height: 22px; border-radius: 50%; background: var(--slate); color: var(--on-slate); font: 600 12px var(--mono); display: grid; place-items: center; border: 2px solid var(--paper); }
+.badges { position: absolute; top: -16px; left: 12px; display: flex; gap: 4px; z-index: 3; }
+.badge { width: 30px; height: 30px; border-radius: 50%; background: var(--slate); color: var(--on-slate); font: 600 15px var(--mono); display: grid; place-items: center; border: 2px solid var(--paper); }
 .badge.rule { background: var(--fault); }
 .badge.ero { background: var(--fault); }
 .badge.imp { background: var(--survey); }
 .pulse { animation: pulse 900ms var(--ease-out) 1; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(31,42,51,.55); } 100% { box-shadow: 0 0 0 18px rgba(31,42,51,0); } }
-.edge-label { font: 600 11px var(--mono); background: var(--paper); border: 1px solid var(--rule-2); border-radius: 4px; padding: 1px 5px; color: var(--ink); pointer-events: none; }
+.edge-label { font: 600 14px var(--mono); background: var(--paper); border: 1px solid var(--rule-2); border-radius: 4px; padding: 1px 5px; color: var(--ink); pointer-events: none; }
 .edge-label.fault { color: var(--fault); border-color: var(--fault); }
 .maplist { position: absolute; inset: 56px 12px 12px; overflow: auto; background: var(--paper); z-index: 4; border: 1px solid var(--rule); border-radius: var(--r-card); }
 .maplist table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -216,7 +216,7 @@ main { min-height: 0; overflow: auto; }
 .code { border: 1px solid var(--rule-2); border-radius: var(--r-card); overflow: hidden; background: var(--paper); }
 .code-h { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--rule); background: var(--sheet); font-size: 12px; }
 .code-h .path { font: 12px var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-.code pre { margin: 0; max-height: 460px; overflow: auto; font: 12.5px/1.6 var(--mono); }
+.code pre { margin: 0; font-variant-ligatures: none; max-height: 460px; overflow: auto; font: 12.5px/1.6 var(--mono); }
 .code .ln { display: grid; grid-template-columns: 52px 1fr; }
 .code .ln span:first-child { color: var(--ink-3); text-align: right; padding-right: 14px; user-select: none; border-right: 1px solid var(--rule); }
 .code .ln span:last-child { padding-left: 12px; white-space: pre; }
@@ -318,3 +318,7 @@ dialog.pal[open] { animation: palin var(--base) var(--ease-out); }
   main { overflow: visible; }
   body { background: #fff; }
 }
+
+.lane-label { font: 600 18px var(--sans); color: var(--ink-2); text-transform: uppercase; letter-spacing: .06em; border-bottom: 2px solid var(--rule-2); padding-bottom: 8px; }
+.react-flow__node-sheet { animation: nodein 320ms var(--ease-out) both; }
+@keyframes nodein { from { opacity: 0; transform: translateY(6px); } }
