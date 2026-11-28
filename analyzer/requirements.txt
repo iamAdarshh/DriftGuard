@@ -21,9 +21,6 @@ orjson==3.13.0
 pydantic==2.14.4
 pyyaml==6.0.4
 
-# --- LLM judge (judge/ only): CHECK24 proxy, Anthropic Messages API ---
-anthropic==2.14.0
-
 # --- CLI ---
 typer==0.29.3
 

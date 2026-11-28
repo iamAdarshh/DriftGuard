@@ -24,20 +24,10 @@ if TYPE_CHECKING:
     from driftguard.judge.store import JudgeStore, Pricing
     from driftguard.model.types import History
 
-MAX_INPUT_TOKENS = 3_000  # per-finding evidence packet (PLAN 6.1)
-# The one synthesis call restates up to five validated judgements, no source.
-MAX_SUMMARY_INPUT_TOKENS = 4_000
-MAX_OUTPUT_TOKENS = 2_048  # reply plus the model's thinking, which counts as output
-_JUDGE_VERSION = "judgement.v2"  # v2 adds effort (schema 1.1)
-_SUMMARY_VERSION = "summary.v2"  # v2: compact judgements, with effort
-# Packets shrink until they fit MAX_INPUT_TOKENS: context lines, commits, then
-# lines per excerpt (a 170-branch method does not fit whole).
-_SHRINK: tuple[tuple[int, int, int | None], ...] = (
-    (10, 5, None),
-    (0, 5, 80),
-    (0, 3, 40),
-    (0, 0, 20),
-)
+MAX_INPUT_TOKENS = 3_000
+MAX_OUTPUT_TOKENS = 768
+_JUDGE_VERSION = "judgement.v1"
+_SUMMARY_VERSION = "summary.v1"
 
 
 class _Claim(BaseModel):
@@ -100,8 +90,6 @@ def _judgement(
         )
     ):
         raise ValueError("judgement has an empty field")
-    if response.effort is None or not (response.effort_reason or "").strip():
-        raise ValueError("judgement needs an effort and its reason")
     if response.tactic != "insufficient_evidence" and (
         not response.evidence_ids or not _mentions_fact(response.interpretation, finding.facts)
     ):
@@ -154,7 +142,7 @@ class Judge:
         for fid in dict.fromkeys(analysis.ranking):
             finding = findings[fid]
             try:
-                for context_lines, commit_limit, max_lines in _SHRINK:
+                for context_lines, commit_limit in ((10, 5), (0, 5), (0, 0)):
                     packet, evidence = make_packet(
                         finding,
                         by_id,
@@ -162,7 +150,6 @@ class Judge:
                         history,
                         context_lines=context_lines,
                         commit_limit=commit_limit,
-                        max_lines=max_lines,
                     )
                     if not evidence:
                         break
@@ -196,27 +183,14 @@ class Judge:
                     _SUMMARY_VERSION,
                     {
                         "snapshot": analysis.meta.sha,
-                        # only what a summary may restate (no evidence ids,
-                        # model names or effort reasons): it must fit the cap
                         "judgements": [
-                            {
-                                "finding_id": fid,
-                                **judgement.model_dump(
-                                    include={
-                                        "maintenance_task",
-                                        "interpretation",
-                                        "uncertainty",
-                                        "tactic",
-                                        "effort",
-                                    }
-                                ),
-                            }
+                            {"finding_id": fid, **judgement.model_dump()}
                             for fid, judgement in accepted.items()
                         ],
                     },
                 )
                 input_tokens = self.gateway.count_input_tokens(summary_request)
-                if 0 < input_tokens <= MAX_SUMMARY_INPUT_TOKENS:
+                if 0 < input_tokens <= MAX_INPUT_TOKENS:
                     summary = self._dispatch(
                         summary_request,
                         input_tokens,

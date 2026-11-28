@@ -1,6 +1,5 @@
 """DriftGuard command line: `uv run driftguard analyze <repo-id>`."""
 
-import os
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, cast
@@ -11,9 +10,7 @@ import typer
 from driftguard import __version__
 from driftguard.config import load_corpus
 from driftguard.emit.writer import dumps
-from driftguard.judge.anthropic_gateway import PRICING, AnthropicGateway
 from driftguard.judge.service import Judge
-from driftguard.judge.store import JudgeStore
 from driftguard.pipeline import (
     CACHE,
     CORPUS,
@@ -49,12 +46,8 @@ WorkersOpt = Annotated[int | None, typer.Option(help="Parse workers (default: al
 
 
 @app.callback()
-def main(ctx: typer.Context) -> None:
+def main() -> None:
     """DriftGuard analyzer."""
-    # The LLM judge runs when the CHECK24 proxy credentials are in the shell
-    # (ANTHROPIC_BASE_URL + ANTHROPIC_API_KEY); `--no-judge` skips it per run.
-    if ctx.obj is None and os.environ.get("ANTHROPIC_API_KEY"):
-        ctx.obj = Judge(AnthropicGateway(), JudgeStore(CACHE / "judge.sqlite"), PRICING)
 
 
 @app.command()
