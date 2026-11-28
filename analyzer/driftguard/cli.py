@@ -34,6 +34,7 @@ app = typer.Typer(
 
 COLD_SECONDS_PER_MLOC = 180.0  # PLAN 3.5: <= 3 min per 1M analysed lines, cold
 WARM_SECONDS = 30.0  # PLAN 3.5: <= 30 s warm
+MIN_SLOWDOWN_SECONDS = 0.5  # below this, a bench difference is timing noise
 
 RepoArg = Annotated[str, typer.Argument(help="Repo id from corpus/corpus.yaml.")]
 CorpusOpt = Annotated[Path, typer.Option(help="Corpus file.")]
@@ -102,6 +103,7 @@ def bench(
     max_regression: Annotated[
         float, typer.Option(help="Allowed cold slowdown against --compare (0.30 = 30%).")
     ] = 0.30,
+    out: Annotated[Path, typer.Option(help="Where the bench JSON is written.")] = RESULTS / "bench",
     corpus: CorpusOpt = CORPUS,
 ) -> None:
     """Time the pipeline against the budget (PLAN 3.5); exit 1 when over it.
@@ -138,9 +140,10 @@ def bench(
             }
     if compare is not None:
         failed |= not _within_baseline(record, baseline, compare, max_regression)
-    out = RESULTS / "bench" / f"{target}.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(orjson.dumps(record, option=orjson.OPT_SORT_KEYS | orjson.OPT_INDENT_2))
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{target}.json").write_bytes(
+        orjson.dumps(record, option=orjson.OPT_SORT_KEYS | orjson.OPT_INDENT_2)
+    )
     if failed:
         raise typer.Exit(code=1)
 
@@ -211,7 +214,8 @@ def _within_baseline(
     new = float(cast("dict[str, float]", now)["total"])
     old = float(cast("dict[str, float]", before)["total"])
     slowdown = (new - old) / old if old else 0.0
-    ok = slowdown <= max_regression
+    # tiny inputs run in milliseconds: only a real slowdown can fail the gate
+    ok = slowdown <= max_regression or new - old < MIN_SLOWDOWN_SECONDS
     typer.echo(
         f"cold {new:.2f}s vs baseline {old:.2f}s: {slowdown:+.0%} "
         f"({'ok' if ok else f'OVER the {max_regression:.0%} limit'})"

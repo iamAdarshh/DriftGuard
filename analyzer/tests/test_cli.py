@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from typer.testing import CliRunner
 
 from driftguard import __version__
-from driftguard.cli import app
+from driftguard.cli import _within_baseline, app  # pyright: ignore[reportPrivateUsage]
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,9 +40,24 @@ def test_determinism_needs_exactly_one_target() -> None:
 
 def test_bench_compares_with_a_baseline(tmp_path: Path) -> None:
     baseline = tmp_path / "base.json"
-    baseline.write_text('{"cold": {"total": 1000.0}}')  # much slower: we are within it
+    out = tmp_path / "bench"  # never write into the repo's results/
     args = ["bench", "fixture-clean-chain", "--no-warm", "--compare", str(baseline)]
+    args += ["--out", str(out)]
+    baseline.write_text('{"cold": {"total": 1000.0}}')  # much slower: we are within it
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.stdout
-    baseline.write_text('{"cold": {"total": 0.000001}}')  # impossibly fast baseline
-    assert runner.invoke(app, args).exit_code == 1
+    assert (out / "fixture-clean-chain.json").is_file()
+    baseline.write_text('{"cold": {"total": 0.000001}}')  # +huge %, but only milliseconds
+    assert runner.invoke(app, args).exit_code == 0
+
+
+def test_regression_gate_needs_a_real_slowdown(tmp_path: Path) -> None:
+    def gate(new: float, old: float) -> bool:
+        record: dict[str, object] = {"cold": {"total": new}}
+        return _within_baseline(record, {"cold": {"total": old}}, tmp_path, 0.30)
+
+    assert gate(12.0, 10.0)  # +20%
+    assert not gate(14.0, 10.0)  # +40% and 4 s
+    assert gate(0.03, 0.01)  # +200%, but 20 ms is noise
+    assert gate(5.0, 5.0)
+    assert _within_baseline({"cold": {"total": 1.0}}, None, tmp_path, 0.30)  # no baseline
