@@ -1,4 +1,5 @@
 import { Link, NavLink } from "react-router";
+import CommandPalette from "./CommandPalette";
 
 const navigation = ["Overview", "Explore", "Settings"] as const;
 
@@ -32,6 +33,7 @@ function Navbar() {
           </NavLink>
         ))}
       </nav>
+      <CommandPalette />
     </header>
   );
 }
