@@ -9,7 +9,7 @@ const tokens = {
     return (
       (
         {
-          "--color-graph-edge-weak": "#aaaaaa",
+          "--color-graph-edge-weak": "#666666",
           "--color-graph-edge-strong": "#ffffff",
           "--graph-edge-width-min": "1",
           "--graph-edge-width-max": "4.5",
@@ -46,9 +46,9 @@ it("drift reveals new dependencies without changing coupling, and cited-cycle or
     headless: true, styleEnabled: true, layout: { name: "preset" }, style: graphStyle(tokens),
     elements: [
       ...["a", "b", "c", "d"].map((id, index) => ({ data: { id, label: id }, position: { x: index * 100, y: 20 }, classes: "directory" })),
-      { data: { id: "old", source: "a", target: "b", strength: 0 } },
-      { data: { id: "new", source: "b", target: "c", strength: 0.5 } },
-      { data: { id: "new-cycle", source: "c", target: "a", strength: 1 }, classes: "connection-hidden" },
+      { data: { id: "old", source: "a", target: "b", strength: 0, intensity: 0 } },
+      { data: { id: "new", source: "b", target: "c", strength: 0.5, intensity: 0.5 } },
+      { data: { id: "new-cycle", source: "c", target: "a", strength: 1, intensity: 1 }, classes: "connection-hidden" },
     ],
   });
   const diff: MapDiff = {
@@ -97,10 +97,10 @@ it("issue hue overrides node-selection dimming while retaining continuous widths
         data: { id, label: id },
         classes: "directory",
       })),
-      { data: { id: "weak", source: "a", target: "b", strength: 0 } },
-      { data: { id: "medium", source: "b", target: "c", strength: 0.5 } },
+      { data: { id: "weak", source: "a", target: "b", strength: 0, intensity: 0 } },
+      { data: { id: "medium", source: "b", target: "c", strength: 0.5, intensity: 0.5 } },
       {
-        data: { id: "strong", source: "c", target: "a", strength: 1 },
+        data: { id: "strong", source: "c", target: "a", strength: 1, intensity: 1 },
         classes: "connection-hidden",
       },
     ],
@@ -141,8 +141,8 @@ it("fades unrelated nodes, including drift-marked ones, and draws the selected p
       { data: { id: "b", label: "B" }, position: { x: 400, y: 0 }, classes: "directory" },
       { data: { id: "c", label: "C" }, position: { x: 200, y: 0 }, classes: "directory" },
       { data: { id: "d", label: "D" }, position: { x: 600, y: 0 }, classes: "directory" },
-      { data: { id: "a-b", source: "a", target: "b", strength: 1 } },
-      { data: { id: "b-d", source: "b", target: "d", strength: 0.5 } },
+      { data: { id: "a-b", source: "a", target: "b", strength: 1, intensity: 1 } },
+      { data: { id: "b-d", source: "b", target: "d", strength: 0.5, intensity: 0.5 } },
     ],
   });
   const diff: MapDiff = { edges: new Map(), groups: new Map([["c", "erosion"]]) };

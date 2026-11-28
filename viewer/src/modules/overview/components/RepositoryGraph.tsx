@@ -116,7 +116,7 @@ function RepositoryGraph({ analysis }: { analysis: Analysis }) {
       </p>
       <div className="absolute inset-x-10 bottom-6 flex h-[60px] items-end justify-between border-t border-[#303341] pb-px max-[640px]:inset-x-[18px] max-[640px]:bottom-[18px] max-[640px]:h-[54px]">
         <div className="flex min-w-0 flex-wrap items-center gap-3 text-[15px] text-[#9298ab] max-[640px]:gap-2 max-[640px]:text-[10px]">
-          <span className="flex items-center gap-2.5 max-[640px]:gap-1">
+          <span title="White is reserved for edges among the two strongest incoming/outgoing connections at both endpoints." className="flex items-center gap-2.5 max-[640px]:gap-1">
             <svg width="64" height="12" viewBox="0 0 64 12" aria-hidden="true">
               {[0, 1, 2, 3, 4].map((step) => (
                 <line
@@ -128,7 +128,9 @@ function RepositoryGraph({ analysis }: { analysis: Analysis }) {
                   stroke="currentColor"
                   strokeWidth={1 + step * 0.875}
                   style={{
-                    color: `color-mix(in srgb, var(--color-graph-edge-weak), var(--color-graph-edge-strong) ${step * 25}%)`,
+                    color: step === 4
+                      ? "var(--color-graph-edge-strong)"
+                      : `color-mix(in srgb, var(--color-graph-edge-weak), var(--color-graph-edge-strong) ${step * 15}%)`,
                   }}
                 />
               ))}

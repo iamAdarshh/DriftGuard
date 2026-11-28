@@ -58,7 +58,7 @@ export default function DriftGraph({ analysis, diff: groupDiff, file }: { analys
         <div ref={containerRef} className="size-full" role="img" aria-label="Dependency graph with drift overlay" />
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-graph-muted/30 pt-4 text-xs text-graph-muted">
-        <p>Coupling: thin gray → bold white (source files)</p>
+        <p>Coupling: thin gray → bold white (source files) · ≤2 white links/node</p>
         <div className="flex items-center gap-2" role="group" aria-label="Drift graph zoom">
           <button type="button" className="rounded-lg border p-2" aria-label="Zoom out" onClick={() => changeZoom(1 / 1.15)}><Minus size={16} aria-hidden="true" /></button>
           <span>{zoom}%</span>

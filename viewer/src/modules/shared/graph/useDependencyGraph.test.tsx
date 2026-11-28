@@ -19,7 +19,7 @@ vi.mock("cytoscape", async () => {
 const elements: ElementDefinition[] = [
   { data: { id: "a", label: "a" }, position: { x: 0, y: 0 } },
   { data: { id: "b", label: "b" }, position: { x: 200, y: 0 } },
-  { data: { id: "a-b", source: "a", target: "b", source_files: 1, strength: 0.5 } },
+  { data: { id: "a-b", source: "a", target: "b", source_files: 1, strength: 0.5, intensity: 0.5 } },
 ];
 const noIssue = new Set<string>();
 function Harness({ diff, selectedId, issueEdges = noIssue, data = elements }: { diff: MapDiff | null; selectedId: string | null; issueEdges?: Set<string>; data?: ElementDefinition[] }) {

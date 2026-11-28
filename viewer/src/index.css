@@ -79,7 +79,7 @@
 }
 
 :root {
-    --color-graph-edge-weak: #aaaaaa;
+    --color-graph-edge-weak: #666666;
     --color-graph-edge-strong: #ffffff;
     --graph-selection: #b8a6ef;
     --graph-issue: #f4925f;

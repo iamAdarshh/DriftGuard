@@ -1,6 +1,6 @@
 import cytoscape, { type Core, type ElementDefinition } from "cytoscape";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { dependencyLayout } from "./layout";
+import { dependencyLayout, removeOverlaps } from "./layout";
 import { graphStyle } from "../../overview/components/graphStyle";
 import { highlightConnections, highlightIssue } from "../../overview/components/graphConnections";
 import { highlightDrift, type MapDiff } from "../../../lib/drift-map";
@@ -30,13 +30,25 @@ export function useDependencyGraph({
       layout: dependencyLayout, minZoom: 0.04, maxZoom: 1.6,
     });
     cyRef.current = cy;
+    removeOverlaps(cy);
+    const container = containerRef.current;
     const updateZoom = () => setZoom(Math.round(cy.zoom() * 100));
-    const fitGraph = () => { cy.fit(cy.nodes(), 56); updateZoom(); };
+    let size = { width: 0, height: 0 };
+    // Refit only when the container's box really changes; selection restyles
+    // must never move or rescale the graph.
+    const fitGraph = () => {
+      const { clientWidth: width, clientHeight: height } = container;
+      if (width === size.width && height === size.height) return;
+      size = { width, height };
+      cy.resize();
+      cy.fit(cy.nodes(), 40);
+      updateZoom();
+    };
     cy.on("zoom", updateZoom);
     cy.on("tap", (event) => select(event.target === cy ? null : event.target.id()));
     fitGraph();
     const observer = new ResizeObserver(fitGraph);
-    observer.observe(containerRef.current);
+    observer.observe(container);
     return () => { observer.disconnect(); cy.destroy(); cyRef.current = null; };
   }, [elements, active]);
   useEffect(() => {

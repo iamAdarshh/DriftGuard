@@ -110,9 +110,11 @@ function Explore() {
     });
   };
   return (
-    <>
+    // On wide screens the page is exactly one viewport tall so the module map
+    // fits on screen at a fixed size; the graph refits to it, never the reverse.
+    <div className="flex min-h-dvh flex-col bg-[#f4f5f8] min-[1101px]:h-dvh">
       <Navbar repoId={selectedRepoId} />
-      <main id="main" tabIndex={-1} className="min-h-screen bg-[#f4f5f8] px-[3.8%] pb-8 pt-8 max-[900px]:px-6 max-[640px]:px-4">
+      <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col px-[3.8%] pb-8 pt-8 max-[900px]:px-6 max-[640px]:px-4">
         <section className="mb-8 flex flex-wrap items-end justify-between gap-5">
           <div>
             <p className="text-sm font-semibold tracking-wide text-[#7d879e]">
@@ -166,10 +168,10 @@ function Explore() {
             This analysis has no module nodes to explore.
           </p>
         ) : (
-          <section className="grid grid-cols-[minmax(0,1.7fr)_minmax(320px,0.8fr)] items-stretch gap-6 max-[1100px]:grid-cols-1">
+          <section className="grid min-h-[460px] flex-1 grid-cols-[minmax(0,1.7fr)_minmax(320px,0.8fr)] grid-rows-[minmax(0,1fr)] gap-6 max-[1100px]:min-h-0 max-[1100px]:flex-none max-[1100px]:grid-cols-1 max-[1100px]:grid-rows-none">
             <section
               aria-label="Module map"
-              className="relative flex min-h-[680px] flex-col overflow-hidden rounded-[20px] bg-[#131621] p-7 text-[#e9eaf2] max-[640px]:min-h-[580px] max-[640px]:p-4"
+              className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-[20px] bg-[#131621] p-7 text-[#e9eaf2] max-[1100px]:h-[max(460px,calc(100dvh-160px))] max-[640px]:p-4"
             >
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -222,7 +224,7 @@ function Explore() {
                   </div>
                   <div className="absolute inset-x-7 bottom-5 flex items-center justify-between border-t border-[#303341] pt-4 text-xs text-[#aeb4c8] max-[640px]:inset-x-3">
                     <span aria-live="polite">
-                      {modules.length} modules · {graph.connections.length} connections · Source files: fewer → more (thin gray → bold white)
+                      {modules.length} modules · {graph.connections.length} connections · Source files: fewer → more (thin gray → bold white) · ≤2 white links/node
                     </span>
                     <div className="flex items-center gap-1 rounded-lg border border-[#393d4d] bg-[#232634] p-1">
                       <button
@@ -321,7 +323,7 @@ function Explore() {
             {selectedModule && (
               <aside
                 aria-label="Selected module details"
-                className="flex flex-col rounded-[20px] border border-[#e0e3ea] bg-white p-7 text-[#42485b] max-[640px]:p-5"
+                className="flex min-h-0 flex-col overflow-y-auto rounded-[20px] border border-[#e0e3ea] bg-white p-7 text-[#42485b] max-[640px]:p-5"
               >
                 <p className="text-xs font-bold tracking-wide text-[#8790a3]">
                   SELECTION DETAILS
@@ -422,7 +424,7 @@ function Explore() {
           </section>
         )}
       </main>
-    </>
+    </div>
   );
 }
 
