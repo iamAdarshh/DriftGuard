@@ -1,4 +1,4 @@
-"""Internal hot-path types: the handoff from Adarsh's stages to Iva's (parse, git and model outputs).
+"""Internal hot-path types handed from Adarsh's stages to Iva's (parse, git, model outputs).
 
 These are NOT the `analysis.json` contract (that is `driftguard/schema.py`, pydantic).
 They are frozen `msgspec.Struct`s: fast, immutable, and serialisable for the
