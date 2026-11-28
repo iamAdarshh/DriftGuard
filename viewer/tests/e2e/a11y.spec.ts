@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-const PAGES = ["/", "/no-such-page"];
+const PAGES = ["/", "/dependency-cycle", "/no-such-repo", "/a/b/c"];
 
 for (const path of PAGES) {
   test(`no serious or critical axe violations on ${path}`, async ({ page }) => {
@@ -36,6 +36,6 @@ test("theme toggle switches and remembers dark mode", async ({ page }) => {
 
 test("the fixture results are listed", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("dependency-cycle")).toBeVisible();
-  await expect(page.getByText("clean-chain")).toBeVisible();
+  await expect(page.getByRole("link", { name: /^dependency-cycle:/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^clean-chain:/ })).toBeVisible();
 });
