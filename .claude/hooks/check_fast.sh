@@ -4,6 +4,9 @@
 # Only runs if something changed in the working tree.
 set -uo pipefail
 
+# Run from the repo root: the shell may be in a subfolder (viewer/, viewerv2/, analyzer/).
+cd "$(dirname "$0")/../.." || exit 0
+
 if git diff --quiet && git diff --cached --quiet; then
   exit 0
 fi
