@@ -5,7 +5,7 @@
 
 **Goal:** build an interactive architecture map and a ranked maintainability report for **Artemis, Keycloak and n8n**. A developer opening an unfamiliar repository should understand its main modules within two minutes and be able to follow any finding to the source that supports it. Complete and test all three reports before starting the March 2025 bonus.
 
-**Team:** P1 Adarsh (git, parse, model, performance) · P2 (analysis, ranking, drift) · P3 Abdulla (viewer, design) · P4 Anmol (corpus, fixtures, CI, LLM judge).
+**Team:** Adarsh (git, parse, model, performance) · Iva (analysis, ranking, drift) · Abdulla (viewer, design) · Anmol (corpus, fixtures, CI, LLM judge).
 **Key times:** project registration Sat 10:00 · checkpoints Sat 10:00 / 14:00 / 20:00, Sun 00:00 / 05:00 · code freeze Sun 07:00 · submission Sun 10:00.
 
 ---
@@ -39,19 +39,19 @@ From CHECK24's deep-dive slides ("Visualise and judge a codebase"):
 | n8n | [71e12b4b1283](https://github.com/n8n-io/n8n/tree/71e12b4b1283a464b860f467b92a8029400d0759) | Created June 2019. 1,726,929 filtered TypeScript code lines. A large pnpm workspace with many packages. |
 
 - The eligibility check used cloc 2.06 and excluded blanks, comments, assets, common test and fixture paths, vendor directories and generated files. Keep the counting configuration with the results.
-- **n8n backup (D2):** by Sat 10:00, P4 pre-verifies one backup TypeScript repo (2+ years, 300k+ lines, same cloc filters). Switch if n8n can't produce a correct report by the 14:00 checkpoint.
-- **Robustness corpus (D5):** three extra repos, not delivered and with no size requirement, used only for determinism, runtime and resolver coverage: `spring-projects/spring-petclinic` (small Java sanity check), `angular/components` (tsconfig paths, barrels, re-exports), `vitejs/vite` (pnpm workspace, `exports` fields). P4 verifies them and pins SHAs in `corpus/corpus.yaml`.
+- **n8n backup (D2):** by Sat 10:00, Anmol pre-verifies one backup TypeScript repo (2+ years, 300k+ lines, same cloc filters). Switch if n8n can't produce a correct report by the 14:00 checkpoint.
+- **Robustness corpus (D5):** three extra repos, not delivered and with no size requirement, used only for determinism, runtime and resolver coverage: `spring-projects/spring-petclinic` (small Java sanity check), `angular/components` (tsconfig paths, barrels, re-exports), `vitejs/vite` (pnpm workspace, `exports` fields). Anmol verifies them and pins SHAs in `corpus/corpus.yaml`.
 
 ---
 
 ## 3. Pipeline
 
-### 3.1 Repository (deterministic, P1)
+### 3.1 Repository (deterministic, Adarsh)
 - Pin each input to a commit. Record the full SHA, inclusion and exclusion rules, tool versions, source lines by language, and lines covered by the analyzer.
 - Collect 12 months of reachable git history ending at each snapshot, in a single `git log --numstat -M` pass. Follow detected renames, count non-merge commits once, and report the number of bot commits and bulk changes (> 50 files) excluded from activity metrics.
 - **n8n exclusions (D2):** `packages/quality/**`, `scripts/experimental/*`, plus tests, fixtures and generated files (same filters as the eligibility count), disclosed in the report's methods section. `packages/extensions/**` stays unless it turns out to be samples.
 
-### 3.2 Parse (deterministic, P1)
+### 3.2 Parse (deterministic, Adarsh)
 Tree-sitter for Java, TypeScript and TSX, plus the `<script>` blocks of Vue components (D11), in two passes:
 - **Pass 1, index** (parallel per file, cached by content hash): declarations, packages, workspace names, configured aliases, exports and re-exports, raw import specifiers.
 - **Pass 2, resolve** (single process, dictionary lookups): tsconfig `paths` (longest prefix) → `baseUrl` → relative → workspace package → external.
@@ -70,26 +70,26 @@ Tree-sitter for Java, TypeScript and TSX, plus the `<script>` blocks of Vue comp
 - Branch points per method are counted from the same AST, using a versioned list of constructs per language.
 - **Real extraction test:** Keycloak `services/.../vault/FilesKeystoreVaultProviderFactory.java` imports `KeycloakSession` on **line 9** and uses it on **line 25** (`create(KeycloakSession session)`; line 24 is `@Override`, verified against the pinned blob by the Java resolver). Its target interface lives in `server-spi`, so expect a navigable `services` → `server-spi` dependency, visible even when it produces no finding. [Use site](https://github.com/keycloak/keycloak/blob/f291cdda9895cc33986290e8dfcf38960c798327/services/src/main/java/org/keycloak/vault/FilesKeystoreVaultProviderFactory.java#L9-L25) · [Declaration](https://github.com/keycloak/keycloak/blob/f291cdda9895cc33986290e8dfcf38960c798327/server-spi/src/main/java/org/keycloak/models/KeycloakSession.java#L38)
 
-### 3.3 Model (deterministic, P1)
+### 3.3 Model (deterministic, Adarsh)
 - A directed graph with three levels: module → package/folder → class/file. Boundaries come from build manifests, workspace packages and explicit feature-directory mappings. Preserve Artemis's client/server grouping.
 - An arrow from A to B means a source entity in A has a resolved reference to an entity in B. Module arrows keep the distinct source-file count and the underlying evidence IDs. Each finding is labelled with its level, so a module-level loop can't be mistaken for a runtime call sequence.
 - **Module groups (D2):** a fixed group map per repo in `corpus.yaml` keeps the overview at 10–25 boxes. n8n, roughly: core · workflow · cli/server · editor-ui · design-system/frontend libs · `@n8n` backend libs · modules · nodes-base (collapsed, with a node count) · extensions · other.
 - Publish stable IDs, typed edges, evidence, coverage and metrics through the versioned `analysis.json` contract. Sort records canonically before hashing. Load large evidence tables on demand.
 
-### 3.4 Visualise (deterministic, P3)
+### 3.4 Visualise (deterministic, Abdulla)
 - Open on roughly 10–25 named module groups, with positions precomputed from sorted inputs and pinned layout settings. Neutral colours, visible arrow direction, coverage per module, and a keyboard-accessible list of the same relationships.
 - Selecting a finding opens its graph path next to the highlighted source; selecting another arrow changes the source excerpt. The repository, SHA and finding ID live in the URL.
 - Local excerpts and pinned upstream links let the demo navigate evidence without a model call.
 - UI qualities (accessibility, hierarchy, feedback, motion, responsiveness) follow [`DESIGN.md`](DESIGN.md) and the UI section of [`TECH_STACK.md`](TECH_STACK.md).
 
-### 3.5 Performance budget (P1, D2)
+### 3.5 Performance budget (Adarsh, D2)
 ≤ 3 min per 1M analysed lines from cold (≈ 5 min for n8n), ≤ 30 s warm for any repo. The report shows per-stage runtime and lines analysed per second. **n8n runs first:** pass-1 indexing on n8n before the resolver is finished, to measure time and memory early. Only the compact index stays in memory, never all syntax trees.
 
 ---
 
 ## 4. Findings
 
-### 4.1 Detectors (deterministic, P2)
+### 4.1 Detectors (deterministic, Iva)
 **Dependency cycles.** Find strongly connected components in the module graph. For each component with at least two modules, emit one finding with a reproducible example loop: start with the edge supported by the most frequently changed participating file, find a shortest return path, and break ties by stable ID. Provide a source witness for every hop, and mark loops that involve type-only references.
 
 **Maintenance hotspots.** Count distinct qualifying commits per production file, excluding bot commits and bulk commits (> 50 files). Find the most branch-heavy method in the current file. A file qualifies when both its activity and that method's branch count are in the top 10% for its language in the repository, and at least three qualifying commits touched it. Link representative commits and the current method. Claims that the method itself changed repeatedly need method-level diff evidence.
@@ -97,7 +97,7 @@ Tree-sitter for Java, TypeScript and TSX, plus the `<script>` blocks of Vue comp
 **Documented project rules (D3).** One shared detector, configured per rule: rule text + source link at the pinned SHA, roles it applies to, forbidden targets, exemptions, one violating and one conforming fixture. A clean scan is a valid outcome.
 - **Artemis:** no direct `EntityManager` / `EntityManagerFactory` injection into services, controllers or other Spring beans (Artemis server development guidelines). Confirm the class role and injected type, and link the exact use site.
 - **n8n:** TypeORM (`@n8n/typeorm`) stays in the persistence layer. Services, controllers, handlers, commands and factories must not import it, including subpaths. Tests, migrations and helper-only adapters are exempt (root `AGENTS.md`). Roles come from file naming (`*.service.ts`, `*.controller.ts`, …). Compare detections with n8n's maintained baseline of known violations (a precision/recall check on real ground truth). Label matches "project rule violated (known, baselined by maintainers)".
-- **Keycloak:** P4 spends at most 20 minutes looking for a written internal rule (contributor docs, ArchUnit tests, enforcer configs). `server-spi-private` is a private API for *external* extensions and must not be flagged. If no rule exists, the report says so.
+- **Keycloak:** Anmol spends at most 20 minutes looking for a written internal rule (contributor docs, ArchUnit tests, enforcer configs). `server-spi-private` is a private API for *external* extensions and must not be flagged. If no rule exists, the report says so.
 
 **Oversized, highly depended-on component (D3).** Size and incoming references both in the repo's top percentiles. Applies to all three repos.
 
@@ -115,7 +115,7 @@ Remedies use only the modifiability-tactics catalogue (Bass, Clements & Kazman),
 
 ---
 
-## 5. Ranking (deterministic, P2, D8)
+## 5. Ranking (deterministic, Iva, D8)
 1. Verified project-rule breaches first.
 2. All other candidates are ranked by the **average of two repo-relative percentiles: change activity and structural exposure**.
    | Finding | Activity | Exposure |
@@ -130,7 +130,7 @@ Remedies use only the modifiability-tactics catalogue (Bass, Clements & Kazman),
 
 ---
 
-## 6. LLM stages (P4)
+## 6. LLM stages (Anmol)
 
 ### 6.1 Judge
 - One evidence packet per top finding, capped at 3,000 input tokens: metrics, the relevant path, numbered excerpts, representative history.
@@ -157,12 +157,12 @@ Remedies use only the modifiability-tactics catalogue (Bass, Clements & Kazman),
 | Efficiency | Report per-stage runtime, analysed lines, model calls, tokens, cache hits and € cost. |
 
 **People (D7)**
-- **Reviewers:** Abdulla (P3) and Anmol (P4), because they didn't build the ranking. Right after the ranking freeze at the Sat 20:00 checkpoint, ≈ 20 min per repo each.
+- **Reviewers:** Abdulla and Anmol, because they didn't build the ranking. Right after the ranking freeze at the Sat 20:00 checkpoint, ≈ 20 min per repo each.
 - **Newcomers:** three people from other teams (a CHECK24 mentor is a welcome bonus). Sat ~21:00, combined with the hallway usability test, ≈ 5 min each. Recruit by Sat afternoon via Discord and neighbouring tables.
-- **Materials (P4):** a one-page task sheet per test plus a CSV form (participant, task, time, success, where stuck).
+- **Materials (Anmol):** a one-page task sheet per test plus a CSV form (participant, task, time, success, where stuck).
 - If fewer people show up, report the real number. Never quietly substitute teammates.
 
-**Fixtures (P4, with `fixture-writer`)**
+**Fixtures (Anmol, with `fixture-writer`)**
 - **Graph:** clean dependency chain, introduced and removed cycle, type-only import, unresolved reference, bulk-formatting commit.
 - **Resolver (D1):** java-wildcard, java-static, ts-paths-extends, ts-barrel (2 levels + loop), ts-workspace-exports, ts-type-only, ts-dynamic-import, external.
 - **Rules (D3):** a violating and a conforming example per documented rule.
@@ -176,17 +176,17 @@ Observed results are reported next to targets.
 
 ## 8. Historical bonus (D6)
 Starts only after the three current-state reports pass their checks.
-1. **Re-run stages 1–5 on `pre_ai`**, the last default-branch commit before 1 March 2025 UTC, with identical detector versions, equally long history windows anchored to each snapshot, and renamed files matched. Disclose coverage changes. (P1)
-2. **Overall changes per 1k analysed lines:** module arrows added/removed, cycles appeared/broken, hotspots entering/leaving the top 10%, oversized components, documented-rule violations (Artemis EntityManager; n8n TypeORM baseline count at both snapshots). (P2)
+1. **Re-run stages 1–5 on `pre_ai`**, the last default-branch commit before 1 March 2025 UTC, with identical detector versions, equally long history windows anchored to each snapshot, and renamed files matched. Disclose coverage changes. (Adarsh)
+2. **Overall changes per 1k analysed lines:** module arrows added/removed, cycles appeared/broken, hotspots entering/leaving the top 10%, oversized components, documented-rule violations (Artemis EntityManager; n8n TypeORM baseline count at both snapshots). (Iva)
 3. **"Drift isn't automatically bad":**
    - **improvement:** cycle broken, rule violations down, oversized component split
    - **erosion:** new cycle, rule violations up, oversized component grew further
    - **neutral:** new arrows following the existing direction between modules
 
-   Verdict **Better / Worse / Mixed** per dimension (Structure, Change risk), each linked to its changes. (P2)
-4. **Case study:** a documented Artemis change with a maintainer-written rationale. Inspect its parent and merge commits to isolate the local change. Present *observed structural change*, *documented intent* and *observed consequence* separately. If follow-up evidence is missing, the consequence stays open. An LLM may explain the maintainer's rationale; the measured event and ranking stay deterministic. (P4)
-5. **AI involvement** is attributed only where explicit provenance exists (AI co-author trailers, bot authors). Report the counts and whether those commits touch eroded areas. (P4)
-6. **View:** a before/after table plus highlights on the module map. (P3)
+   Verdict **Better / Worse / Mixed** per dimension (Structure, Change risk), each linked to its changes. (Iva)
+4. **Case study:** a documented Artemis change with a maintainer-written rationale. Inspect its parent and merge commits to isolate the local change. Present *observed structural change*, *documented intent* and *observed consequence* separately. If follow-up evidence is missing, the consequence stays open. An LLM may explain the maintainer's rationale; the measured event and ranking stay deterministic. (Anmol)
+5. **AI involvement** is attributed only where explicit provenance exists (AI co-author trailers, bot authors). Report the counts and whether those commits touch eroded areas. (Anmol)
+6. **View:** a before/after table plus highlights on the module map. (Abdulla)
 7. Artemis first; Keycloak and n8n as time permits (re-runs only).
 
 ---
@@ -197,7 +197,7 @@ Starts only after the three current-state reports pass their checks.
 3. Freeze the rule and ranking configuration (20:00). Produce three interactive maps and three reports, audit source links, and run the repeatability and usability checks.
 4. Bonus (§8). Then protect time for fixes and rehearse the demo on local artifacts: show an unfamiliar module, open a finding, follow an arrow to the source, and display measured runtime, repeatability and spend.
 
-**P1 timeline (D1):** now → ~04:00 index + Java resolver · Sat 08–12 TS core (relative, paths + extends, workspaces) · 12–14 barrels, dynamic imports, coverage · 14:00 all three repos.
+**Adarsh's timeline (D1):** now → ~04:00 index + Java resolver · Sat 08–12 TS core (relative, paths + extends, workspaces) · 12–14 barrels, dynamic imports, coverage · 14:00 all three repos.
 
 **Never cut:** traceability links, Top 5 with first inspections, the robustness check, fixtures.
 **Cut first, in order:** evaluation corpus → bonus beyond Artemis → TS "Should" resolver items → print export.

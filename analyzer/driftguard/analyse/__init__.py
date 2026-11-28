@@ -1,1 +1,1 @@
-"""Stage 5 (P2): detectors and deterministic ranking."""
+"""Stage 5 (Iva): detectors and deterministic ranking."""

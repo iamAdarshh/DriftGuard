@@ -31,7 +31,7 @@ After editing a skill or agent: run **`make sync-agents`**. CI (`make check-agen
 3. Run **`/hooks`** and **review + trust** the two project hooks (format after edits, `make check-fast` on stop). Codex skips new or changed hooks until they're trusted. Re-check after anyone changes `hooks.json`.
 4. Check that skills load: ask "which repo skills are available?" You should see add-detector, schema-change, determinism-check, llm-judge, ui-component, corpus-add-repo, finding-copy, perf-check, plus impeccable and design-taste-frontend.
 5. Review agents only run when you ask for them explicitly, e.g. *"Use the determinism-auditor agent to review my diff against main."* Use `/agent` to watch or switch between agent threads.
-6. Optional: Playwright MCP for UI checks (P3), via `codex mcp add playwright -- npx -y @playwright/mcp@latest` (or the equivalent `[mcp_servers]` entry in your `~/.codex/config.toml`).
+6. Optional: Playwright MCP for UI checks (Abdulla), via `codex mcp add playwright -- npx -y @playwright/mcp@latest` (or the equivalent `[mcp_servers]` entry in your `~/.codex/config.toml`).
 7. Personal settings (model, reasoning effort) go in `~/.codex/config.toml`, never in the repo.
 8. **Windows note:** Codex hooks don't run on Windows. On Windows, run `make check-fast` manually before every commit (CI catches it anyway).
 
@@ -50,7 +50,7 @@ cd analyzer && uv run driftguard --help
 `analyzer/pyproject.toml` reads its dependencies from `requirements.txt`, and `analyzer/uv.lock` pins the full tree. `analyzer/.python-version` makes uv pick 3.15.2.
 To add or upgrade a package, pin the exact version in `requirements.txt` and tell the team. Different versions can change the output and break the determinism check.
 
-## 5. Profiling tool (P1, and anyone touching the hot path)
+## 5. Profiling tool (Adarsh, and anyone touching the hot path)
 `uv tool install py-spy` (on macOS it may need `sudo` to attach to processes).
 
 ---

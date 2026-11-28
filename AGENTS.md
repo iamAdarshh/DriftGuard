@@ -29,7 +29,7 @@ This file is the single source of rules for Codex and Claude Code (`CLAUDE.md` i
 `make check-fast` green · new behaviour has a fixture or test · determinism unaffected · no budget regression on hot-path changes · schema changes regenerate types · UI changes pass axe and match DESIGN.md · reviewed by the CODEOWNER.
 
 ## Ownership
-P1 Adarsh: git/parse/model, `schema.py`, performance · P2: analyse/drift/ranking · P3 Abdulla: viewer/design · P4 Anmol: fixtures/corpus/CI/judge.
+Adarsh: git/parse/model, `schema.py`, performance · Iva: analyse/drift/ranking · Abdulla: viewer/design · Anmol: fixtures/corpus/CI/judge.
 
 ## Working style
 Small PRs (< 400 lines), rebase often. Checkpoints Sat 10:00 / 14:00 / 20:00, Sun 00:00 / 05:00. Code freeze Sun 07:00. If unsure whether something breaks a non-negotiable, ask the owner.

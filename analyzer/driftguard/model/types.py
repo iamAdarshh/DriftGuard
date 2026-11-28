@@ -1,4 +1,4 @@
-"""Internal hot-path types: the P1 -> P2 handoff (parse, git and model outputs).
+"""Internal hot-path types: the handoff from Adarsh's stages to Iva's (parse, git and model outputs).
 
 These are NOT the `analysis.json` contract (that is `driftguard/schema.py`, pydantic).
 They are frozen `msgspec.Struct`s: fast, immutable, and serialisable for the
@@ -196,7 +196,7 @@ class ResolvedRef(_Struct, frozen=True):
 
 
 class NodeMetrics(_Struct, frozen=True):
-    """Intrinsic size/complexity. Graph metrics (fan-in, PageRank, I) are P2's.
+    """Intrinsic size/complexity. Graph metrics (fan-in, PageRank, I) are Iva's.
 
     Complexity counts AST branch points per method (versioned lists, PLAN 3.2):
     `complexity_sum` over all methods, `complexity_max` of the most branchy one.

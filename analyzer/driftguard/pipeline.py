@@ -2,7 +2,7 @@
 
 git (clone, snapshot, 12-month history) -> parse (pass 1, cached) -> resolve
 (pass 2) -> model (modules, graph, roles, coverage, activity, layout) ->
-analyse (detectors: a hook, P2) -> emit. The LLM judge (P4) runs after this,
+analyse (detectors: a hook, Iva) -> emit. The LLM judge (Anmol) runs after this,
 on the emitted findings, and never changes them.
 
 Every stage's wall time goes into `meta.timings`, the only part of the output
@@ -70,7 +70,7 @@ type ReadBlob = Callable[[str, str], bytes | None]  # (snapshot SHA, repo path)
 
 @dataclass(frozen=True, slots=True)
 class AnalysisContext:
-    """Everything a detector may use (P2). Read-only."""
+    """Everything a detector may use (Iva). Read-only."""
 
     repo: RepoConfig
     graph: ModelGraph
@@ -241,7 +241,7 @@ def _analyze(
     activity = node_activity(graph, history)
     lap("model")
 
-    # 4-5. analyse (detectors + ranking, P2)
+    # 4-5. analyse (detectors + ranking, Iva)
     def read_blob(blob_sha: str, path: str) -> bytes | None:
         return sources.get(path) if blob_sha == sha else None
 
