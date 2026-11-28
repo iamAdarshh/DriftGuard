@@ -1,6 +1,6 @@
 # DriftGuard: decisions log
 
-Decisions from reviewing Anmol's implementation plan, one concern at a time. Base plan: Anmol's "DriftGuard implementation plan" (repos: Artemis `d8fc4519563d`, Keycloak `f291cdda9895`, n8n `71e12b4b1283`).
+Decisions from reviewing the implementation plan, one concern at a time. All of them are merged into [`PLAN.md`](PLAN.md); this log keeps the rationale (repos: Artemis `d8fc4519563d`, Keycloak `f291cdda9895`, n8n `71e12b4b1283`).
 Roles: **P1 Adarsh** (parse/model/git + performance) · **P2** (analysis/ranking) · **P3 Abdulla** (viewer) · **P4 Anmol** (corpus/fixtures/CI/judge).
 
 Format: what was decided, why, who acts.

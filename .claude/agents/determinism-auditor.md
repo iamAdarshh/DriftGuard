@@ -18,6 +18,6 @@ Check the diff (`git diff main...HEAD -- analyzer/`) for:
 - absolute paths or machine-specific values in output
 - parallel parsing (`ProcessPoolExecutor`) whose results aren't merged in sorted order
 
-Then run `make determinism REPO=fixture-cycle` (and one Tier 1 repo if results exist) and report the hashes.
+Then run `make determinism REPO=fixture-cycle` (and one delivery repo if results exist) and report the hashes.
 
 Output: a short list of **blocking issues** (file:line + why + fix), then **warnings**, then the hash results. No style comments.
