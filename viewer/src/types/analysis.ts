@@ -42,6 +42,8 @@ export type Facts = Fact[];
 export type FirstInspection = string;
 export type Group = string;
 export type Id1 = string;
+export type Effort = ("small" | "medium" | "large") | null;
+export type EffortReason = string | null;
 export type EvidenceIds = string[];
 export type FirstInspection1 = string;
 export type Interpretation = string;
@@ -251,6 +253,8 @@ export interface Fact {
  * LLM judge output (PLAN 6.1); validated, cached, excluded from the hash.
  */
 export interface Judgement {
+  effort?: Effort;
+  effort_reason?: EffortReason;
   evidence_ids: EvidenceIds;
   first_inspection: FirstInspection1;
   interpretation: Interpretation;

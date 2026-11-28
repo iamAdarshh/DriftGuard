@@ -84,8 +84,10 @@ def analyze_command(
 
 @app.command("compare")
 def compare_command(
+    ctx: typer.Context,
     repo_id: RepoArg,
     workers: WorkersOpt = None,
+    no_judge: Annotated[bool, typer.Option("--no-judge", help="Skip the LLM judge.")] = False,
     out: Annotated[Path, typer.Option(help="Results directory.")] = RESULTS,
     corpus: CorpusOpt = CORPUS,
 ) -> None:
@@ -94,7 +96,8 @@ def compare_command(
 
     Writes both result folders and results/<repo>/<head>/{match,drift}-<pre_ai>.json.
     """
-    result = compare(_repo(corpus, repo_id), workers=workers)
+    judge = None if no_judge else ctx.find_object(Judge)
+    result = compare(_repo(corpus, repo_id), workers=workers, judge=judge)
     for run in (result.pre_ai, result.head):
         write(run, out)
         _report(run)
@@ -197,10 +200,14 @@ def determinism(
         bool, typer.Option("--all-fixtures", help="Every directory under fixtures/.")
     ] = False,
     runs: Annotated[int, typer.Option(min=2, help="Runs; the last uses 1 parse worker.")] = 3,
+    out: Annotated[Path, typer.Option(help="Results directory for stability.json.")] = RESULTS,
     corpus: CorpusOpt = CORPUS,
 ) -> None:
     """Stages 1-5 must be byte-identical across runs (PLAN 7): empty parse cache
-    each run, and a different worker count on the last one. Exit 1 if not."""
+    each run, and a different worker count on the last one. Exit 1 if not.
+
+    For a corpus repo, writes results/<repo>/<sha>/stability.json (the viewer's
+    stability %)."""
     if all_fixtures == (repo_id is not None):
         raise typer.BadParameter("give a repo id or --all-fixtures (not both)")
     targets = (
@@ -210,21 +217,41 @@ def determinism(
     )
     if not targets:
         raise typer.BadParameter(f"no fixtures under {FIXTURES}")
-    different = [t for t in targets if not _deterministic(t, corpus, runs)]
+    different = [t for t in targets if not _deterministic(t, corpus, runs, out)]
     typer.echo("identical" if not different else f"DIFFERENT: {', '.join(different)}")
     if different:
         raise typer.Exit(code=1)
 
 
-def _deterministic(target: str, corpus: Path, runs: int) -> bool:
-    seen: set[tuple[str, bytes]] = set()
+def _deterministic(target: str, corpus: Path, runs: int, out: Path) -> bool:
+    records: list[dict[str, object]] = []
+    keys: list[tuple[str, bytes]] = []
+    run: Run | None = None
     for i in range(runs):
         workers = 1 if i == runs - 1 else None
         with tempfile.TemporaryDirectory(prefix="driftguard-det-") as tmp:
             run = _run_target(target, corpus, parse_cache=Path(tmp), workers=workers)
-        seen.add((run.hash, dumps(run.references)))
+        keys.append((run.hash, dumps(run.references)))
+        records.append(
+            {"workers": workers or "all", "hash": run.hash, "ranking": list(run.analysis.ranking)}
+        )
         typer.echo(f"{target} run {i + 1} (workers={workers or 'all'}): {run.hash[:16]}")
-    return len(seen) == 1
+    if run is not None and not target.startswith("fixture-"):
+        meta = run.analysis.meta
+        identical = sum(k == keys[0] for k in keys)
+        stability = {
+            "repo": meta.repo,
+            "sha": meta.sha,
+            "runs": records,
+            "identical_runs": identical,  # byte-identical analysis + references to run 1
+            "stability": round(identical / len(keys), 6),
+            "top5_identical": all(r["ranking"] == records[0]["ranking"] for r in records),
+        }
+        path = out / meta.repo / meta.sha / "stability.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(orjson.dumps(stability, option=orjson.OPT_SORT_KEYS | orjson.OPT_INDENT_2))
+        typer.echo(f"  wrote {path}")
+    return len(set(keys)) == 1
 
 
 def _run_target(target: str, corpus: Path, *, parse_cache: Path, workers: int | None) -> Run:

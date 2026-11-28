@@ -6,7 +6,7 @@ import { RepoData } from "../components/RepoData";
 import { EmptyState, ErrorState, Skeleton } from "../components/states";
 import { Button } from "../components/ui/button";
 import { useSource } from "../lib/data";
-import { factName, factText, LABELS, TACTICS, TYPES } from "../lib/findings";
+import { describeFact, LABELS, TACTICS, TYPES } from "../lib/findings";
 import { exploreUrl, graphIndex } from "../lib/graph";
 import { cn } from "../lib/utils";
 import type { Analysis, Finding } from "../types/analysis";
@@ -177,20 +177,28 @@ function FindingView({
           <div className="grid gap-2 p-4">
             <h2 className="text-sm font-semibold">Facts</h2>
             <ul className="grid gap-2">
-              {finding.facts.map((f) => (
-                <li
-                  key={f.name}
-                  className="grid grid-cols-[auto_1fr] items-baseline gap-3"
-                >
-                  <span className="font-mono text-lg font-semibold">
-                    {factText(f).split(" ")[0]}
-                  </span>
-                  <span className="text-text-2">
-                    {factText(f).split(" ").slice(1).join(" ")} ·{" "}
-                    {factName(f.name)}
-                  </span>
-                </li>
-              ))}
+              {finding.facts.map((f) => {
+                const { value, label, note } = describeFact(f);
+                return (
+                  <li
+                    key={f.name}
+                    className="grid grid-cols-[auto_1fr] items-baseline gap-3"
+                  >
+                    <span className="font-mono text-lg font-semibold">
+                      {value}
+                    </span>
+                    <span className="text-text-2">
+                      {label}
+                      {note && (
+                        <span className="font-semibold text-text">
+                          {" "}
+                          · {note}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           </div>
           <div className="grid gap-2 p-4">
@@ -201,13 +209,40 @@ function FindingView({
                   <Sparkles aria-hidden="true" className="size-3.5" />
                   LLM judgement · {finding.judgement.model}
                 </span>
-                <p>{finding.judgement.interpretation}</p>
-                <p className="text-xs text-text-2">
-                  Harder: {finding.judgement.maintenance_task}
-                </p>
-                <p className="text-xs text-text-2">
-                  Uncertain: {finding.judgement.uncertainty}
-                </p>
+                <div className="grid gap-1">
+                  <h3 className="text-xs font-semibold text-text-2">
+                    Why it matters
+                  </h3>
+                  <p>
+                    <span className="font-semibold">
+                      {finding.judgement.maintenance_task.replace(
+                        /[.\s]+$/,
+                        "",
+                      )}
+                      .
+                    </span>{" "}
+                    {finding.judgement.interpretation}
+                  </p>
+                </div>
+                {finding.judgement.effort && (
+                  <div className="grid gap-1">
+                    <h3 className="text-xs font-semibold text-text-2">
+                      Effort of the first fix
+                    </h3>
+                    <p>
+                      <span className="rounded border border-border px-1.5 py-0.5 text-xs font-semibold capitalize">
+                        {finding.judgement.effort}
+                      </span>{" "}
+                      {finding.judgement.effort_reason}
+                    </p>
+                  </div>
+                )}
+                <div className="grid gap-1">
+                  <h3 className="text-xs font-semibold text-text-2">
+                    What is uncertain
+                  </h3>
+                  <p className="text-text-2">{finding.judgement.uncertainty}</p>
+                </div>
               </div>
             ) : (
               <p className="text-text-2">
@@ -218,7 +253,7 @@ function FindingView({
           </div>
           <div className="grid gap-2 p-4">
             <h2 className="text-sm font-semibold">First step</h2>
-            <p>
+            <p className="[overflow-wrap:anywhere]">
               {finding.judgement?.first_inspection ?? finding.first_inspection}
             </p>
             {tactics.length > 0 && (

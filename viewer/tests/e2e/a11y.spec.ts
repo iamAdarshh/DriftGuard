@@ -7,6 +7,8 @@ const PAGES = [
   "/dependency-cycle?group=group%3Acheckout",
   "/dependency-cycle/drift",
   "/acme-drift/drift",
+  "/acme-drift/report",
+  "/dependency-cycle/report",
   "/dependency-cycle/explore?node=missing",
   `/dependency-cycle/findings/${encodeURIComponent("cycle:module:catalog+module:checkout+module:pricing")}`,
   "/no-such-repo",

@@ -1,6 +1,9 @@
 import { CircleAlert, CircleCheck, CircleMinus } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { ModuleMap } from "../components/ModuleMap";
+import { driftOnMap } from "../lib/drift-map";
+import { defaultThreshold } from "../lib/map";
 import { EmptyState, ErrorState, Loading } from "../components/states";
 import { Button } from "../components/ui/button";
 import { useAnalysis, useDriftFile, useIndex, useMatch } from "../lib/data";
@@ -551,15 +554,8 @@ function EventGroup({
 
 const KIND_ORDER = Object.keys(EVENT_LABEL) as DriftEvent["kind"][];
 
-function Events({
-  file,
-  old,
-  neu,
-}: {
-  file: DriftFile;
-  old: Analysis;
-  neu: Analysis;
-}) {
+/** Names for both snapshots' node ids, and where each event links to. */
+function useEventLinks(old: Analysis, neu: Analysis) {
   const repo = neu.meta.repo;
   const names = useMemo(
     () =>
@@ -580,6 +576,162 @@ function Events({
     const node = e.nodes.find((id) => headNodes.has(id));
     return node ? exploreUrl(repo, node) : null;
   };
+  return { name: (id: string) => names.get(id) ?? id, link };
+}
+
+// Most significant first: cycles, then rules, oversized components, hotspots;
+// within a kind, the largest change.
+const KIND_WEIGHT = (k: DriftEvent["kind"]) =>
+  k.startsWith("cycle")
+    ? 0
+    : k.startsWith("rule")
+      ? 1
+      : k.startsWith("oversized")
+        ? 2
+        : 3;
+const bySignificance = (a: DriftEvent, b: DriftEvent) =>
+  KIND_WEIGHT(a.kind) - KIND_WEIGHT(b.kind) ||
+  Math.abs(b.after - b.before) - Math.abs(a.after - a.before) ||
+  a.id.localeCompare(b.id);
+
+function TopChanges({
+  file,
+  old,
+  neu,
+}: {
+  file: DriftFile;
+  old: Analysis;
+  neu: Analysis;
+}) {
+  const { name, link } = useEventLinks(old, neu);
+  const columns = [
+    ["improvement", "Top 3 improvements"],
+    ["erosion", "Top 3 erosions"],
+  ] as const;
+  return (
+    <section
+      aria-label="Most significant changes"
+      className="grid grid-cols-2 divide-x divide-border rounded-card border border-border bg-surface max-md:grid-cols-1 max-md:divide-x-0 max-md:divide-y"
+    >
+      {columns.map(([cls, title]) => {
+        const top = file.events
+          .filter((e) => e.classification === cls)
+          .sort(bySignificance)
+          .slice(0, 3);
+        return (
+          <div key={cls} className="grid content-start gap-2 p-4">
+            <div className="flex items-center gap-2">
+              <Chip tone={CLASS_TONE[cls]}>{CLASS_LABEL[cls]}</Chip>
+              <h2 className="text-sm font-semibold">{title}</h2>
+            </div>
+            {top.length === 0 ? (
+              <p className="text-text-2">None.</p>
+            ) : (
+              <ol className="grid gap-1">
+                {top.map((e) => {
+                  const href = link(e);
+                  const label = `${EVENT_LABEL[e.kind]}: ${
+                    e.nodes.length > 2
+                      ? `${e.nodes.slice(0, 2).map(name).join(", ")} and ${e.nodes.length - 2} more`
+                      : e.nodes.map(name).join(", ") || "whole repository"
+                  }`;
+                  return (
+                    <li
+                      key={e.id}
+                      className="flex flex-wrap items-baseline justify-between gap-x-3"
+                    >
+                      {href ? (
+                        <Link to={href} className="[overflow-wrap:anywhere]">
+                          {label}
+                        </Link>
+                      ) : (
+                        <span>{label}</span>
+                      )}
+                      <span className="shrink-0 font-mono text-xs text-text-2">
+                        {eventMeasure(e)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+const CLASS_FILTERS = ["all", "erosion", "improvement", "neutral"] as const;
+const DIMENSION_FILTERS = ["all", "structure", "change_risk"] as const;
+
+function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  names,
+  onChange,
+}: {
+  label: string;
+  options: readonly T[];
+  value: T;
+  names: Record<T, string>;
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex rounded-control border border-border bg-bg p-0.5"
+    >
+      {options.map((o) => (
+        <button
+          key={o}
+          type="button"
+          aria-pressed={value === o}
+          onClick={() => onChange(o)}
+          className={cn(
+            "cursor-pointer rounded px-3 py-1 text-sm font-medium transition-colors duration-(--duration-fast)",
+            value === o
+              ? "bg-surface text-text shadow-1"
+              : "text-text-2 hover:text-text",
+          )}
+        >
+          {names[o]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Events({
+  file,
+  old,
+  neu,
+}: {
+  file: DriftFile;
+  old: Analysis;
+  neu: Analysis;
+}) {
+  const { name, link } = useEventLinks(old, neu);
+  const [params, setParams] = useSearchParams();
+  const pick = <T extends string>(key: string, options: readonly T[]): T => {
+    const v = params.get(key);
+    return options.includes(v as T) ? (v as T) : options[0];
+  };
+  const cls = pick("class", CLASS_FILTERS);
+  const dim = pick("dimension", DIMENSION_FILTERS);
+  const set = (key: string, v: string) => {
+    const next = new URLSearchParams(params);
+    if (v === "all") next.delete(key);
+    else next.set(key, v);
+    setParams(next, { replace: true });
+  };
+  const events = file.events.filter(
+    (e) =>
+      (cls === "all" || e.classification === cls) &&
+      (dim === "all" || e.dimension === dim),
+  );
   // one group per kind and class: "became oversized" is erosion for existing
   // code and neutral for code added since March 2025
   const byKind = KIND_ORDER.flatMap((k) =>
@@ -587,7 +739,7 @@ function Events({
       (c) =>
         [
           k,
-          file.events.filter((e) => e.kind === k && e.classification === c),
+          events.filter((e) => e.kind === k && e.classification === c),
         ] as const,
     ),
   ).filter(([, list]) => list.length > 0);
@@ -603,9 +755,38 @@ function Events({
         <span className="text-text-2">
           classified by fixed rules: drift isn&apos;t automatically bad
         </span>
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <Segmented
+            label="Class of change"
+            options={CLASS_FILTERS}
+            value={cls}
+            names={{
+              all: "All",
+              erosion: "Erosion",
+              improvement: "Improvement",
+              neutral: "Neutral",
+            }}
+            onChange={(v) => set("class", v)}
+          />
+          <Segmented
+            label="Dimension"
+            options={DIMENSION_FILTERS}
+            value={dim}
+            names={{
+              all: "Both",
+              structure: "Structure",
+              change_risk: "Change risk",
+            }}
+            onChange={(v) => set("dimension", v)}
+          />
+        </div>
       </div>
       {byKind.length === 0 ? (
-        <p className="px-4 py-3 text-text-2">No classified changes.</p>
+        <p className="px-4 py-3 text-text-2">
+          {file.events.length === 0
+            ? "No classified changes."
+            : "No changes match these filters."}
+        </p>
       ) : (
         <ul>
           {byKind.map(([kind, list]) => (
@@ -613,12 +794,108 @@ function Events({
               key={`${kind}|${list[0].classification}`}
               kind={kind}
               events={list}
-              name={(id) => names.get(id) ?? id}
+              name={name}
               link={link}
             />
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+function DriftMap({ file, neu }: { file: DriftFile; neu: Analysis }) {
+  const navigate = useNavigate();
+  const groups = useMemo(
+    () => neu.nodes.filter((n) => n.level === "group"),
+    [neu],
+  );
+  const edges = useMemo(
+    () => neu.edges.filter((e) => e.level === "group"),
+    [neu],
+  );
+  const { diff, rows } = useMemo(() => driftOnMap(file, neu), [file, neu]);
+  const threshold = useMemo(
+    () => defaultThreshold(edges.map((e) => e.source_files)),
+    [edges],
+  );
+  // a new arrow is always drawn, whatever its size
+  const drawn = edges.filter(
+    (e) => e.source_files >= threshold || diff.edges.has(e.id),
+  );
+  return (
+    <section
+      aria-labelledby="drift-map-title"
+      className="rounded-card border border-border bg-surface"
+    >
+      <div className="flex flex-wrap items-baseline gap-3 border-b border-border px-4 py-3">
+        <h2 id="drift-map-title" className="text-base font-semibold">
+          Where it changed
+        </h2>
+        <span className="text-text-2">
+          dashed: a dependency between groups that did not exist before ·
+          orange: it is part of a cycle · marks above a group: its net drift
+        </span>
+      </div>
+      <div className="grid">
+        <div className="max-h-[70vh] overflow-auto border-b border-border bg-bg p-2 max-sm:hidden">
+          <ModuleMap
+            groups={groups}
+            edges={drawn}
+            threshold={1}
+            selected={null}
+            onSelect={(id) => id && navigate(exploreUrl(neu.meta.repo, id))}
+            label={`Module groups of ${displayName(neu.meta.repo)} with their changes since March 2025`}
+            diff={diff}
+          />
+        </div>
+        <div className="max-h-[60vh] overflow-auto">
+          <table className="w-full border-collapse text-sm">
+            <caption className="sr-only">
+              Changes per module group since March 2025, most eroded first
+            </caption>
+            <thead className="sticky top-0 bg-surface">
+              <tr className="text-xs text-text-2">
+                <th scope="col" className="px-4 py-2 text-left font-medium">
+                  Group
+                </th>
+                <th scope="col" className="px-4 py-2 text-right font-medium">
+                  Erosions
+                </th>
+                <th scope="col" className="px-4 py-2 text-right font-medium">
+                  Improvements
+                </th>
+                <th scope="col" className="px-4 py-2 text-right font-medium">
+                  New module arrows out (in cycles)
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.group} className="border-t border-border">
+                  <th scope="row" className="px-4 py-2 text-left font-normal">
+                    <Link to={exploreUrl(neu.meta.repo, r.group)}>
+                      {r.name}
+                    </Link>
+                  </th>
+                  <td className="px-4 py-2 text-right font-mono text-xs">
+                    {fmt(r.erosions)}
+                  </td>
+                  <td className="px-4 py-2 text-right font-mono text-xs">
+                    {fmt(r.improvements)}
+                  </td>
+                  <td className="px-4 py-2 text-right font-mono text-xs">
+                    {fmt(r.newArrows)} ({fmt(r.newArrowsInCycles)})
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {rows.length === 0 && (
+            <p className="px-4 py-3 text-text-2">No group changed.</p>
+          )}
+        </div>
+      </div>
     </section>
   );
 }
@@ -638,7 +915,7 @@ function DriftView({
   const appearedKept = drift.mutual.appeared.filter((p) => !p.withNewModule);
   const appearedNew = drift.mutual.appeared.filter((p) => p.withNewModule);
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <div className="grid gap-1">
         <h1 className="text-xl font-bold tracking-tight">
           {displayName(repo)} since March 2025
@@ -666,6 +943,8 @@ function DriftView({
       {file ? (
         <>
           <Verdicts verdicts={file.verdicts} />
+          <TopChanges file={file} old={old} neu={neu} />
+          <DriftMap file={file} neu={neu} />
           <FindingCounts file={file} />
           <Events file={file} old={old} neu={neu} />
         </>

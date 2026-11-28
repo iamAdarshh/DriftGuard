@@ -20,7 +20,36 @@ type Props = {
   onSelect: (id: string | null) => void;
   label: string;
   viewportRef?: RefObject<HTMLDivElement | null>;
+  /** drift diff mode: marks per group edge id and per group id */
+  diff?: MapDiff;
 };
+
+/** "added": a new arrow; "erosion": a new arrow inside a cycle. */
+export type EdgeMark = "added" | "erosion";
+/** Net drift of a group's code: more erosions, more improvements, or both. */
+export type GroupMark = "erosion" | "healthy" | "mixed";
+export type MapDiff = {
+  edges: Map<string, EdgeMark>;
+  groups: Map<string, GroupMark>;
+};
+
+const GROUP_MARK = {
+  erosion: {
+    text: "! erosion",
+    fill: "fill-erosion",
+    stroke: "stroke-erosion",
+  },
+  healthy: {
+    text: "✓ improved",
+    fill: "fill-healthy",
+    stroke: "stroke-healthy",
+  },
+  mixed: {
+    text: "± mixed",
+    fill: "fill-neutral",
+    stroke: "stroke-border-strong",
+  },
+} as const;
 
 function clip(text: string, max: number) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
@@ -35,6 +64,7 @@ export function ModuleMap({
   onSelect,
   label,
   viewportRef,
+  diff,
 }: Props) {
   const placed = useMemo(
     () =>
@@ -91,7 +121,7 @@ export function ModuleMap({
       }}
     >
       <defs>
-        {(["edge", "edge-strong"] as const).map((c) => (
+        {(["edge", "edge-strong", "erosion"] as const).map((c) => (
           <marker
             key={c}
             id={`arrow-${c}`}
@@ -114,6 +144,9 @@ export function ModuleMap({
             selected !== null && (e.src === selected || e.dst === selected);
           const dim = selected !== null && !on;
           const offset = pairs.has(`${e.dst}>${e.src}`) ? 5 : 0;
+          const mark = diff?.edges.get(e.id);
+          const color =
+            mark === "erosion" ? "erosion" : on ? "edge-strong" : "edge";
           return (
             <path
               key={e.id}
@@ -125,15 +158,16 @@ export function ModuleMap({
               )}
               fill="none"
               strokeWidth={strokeWidth(e.source_files, maxFiles)}
-              markerEnd={`url(#arrow-${on ? "edge-strong" : "edge"})`}
+              markerEnd={`url(#arrow-${color})`}
+              strokeDasharray={mark ? "6 4" : undefined}
               style={{
-                stroke: on ? "var(--color-edge-strong)" : "var(--color-edge)",
-                strokeOpacity: dim ? 0.12 : on ? 1 : 0.7,
+                stroke: `var(--color-${color})`,
+                strokeOpacity: dim ? 0.12 : on || mark ? 1 : diff ? 0.25 : 0.7,
                 transition:
                   "stroke-opacity var(--duration-fast) var(--ease-out)",
               }}
             >
-              <title>{`${e.src.replace("group:", "")} uses ${e.dst.replace("group:", "")}: ${e.source_files} source files, ${e.references} references`}</title>
+              <title>{`${e.src.replace("group:", "")} uses ${e.dst.replace("group:", "")}: ${e.source_files} source files, ${e.references} references${mark === "erosion" ? " (new since March 2025, inside a cycle)" : mark ? " (new since March 2025)" : ""}`}</title>
             </path>
           );
         })}
@@ -145,6 +179,7 @@ export function ModuleMap({
         const [prefix, rest] = splitGroupName(g.name);
         const isSelected = g.id === selected;
         const dim = linked !== null && !linked.has(g.id);
+        const gm = diff?.groups.get(g.id);
         const toggle = () => onSelect(isSelected ? null : g.id);
         return (
           <g
@@ -152,7 +187,7 @@ export function ModuleMap({
             role="button"
             tabIndex={0}
             aria-pressed={isSelected}
-            aria-label={`${g.name}: ${g.metrics.lines} lines, ${g.metrics.commits} commits`}
+            aria-label={`${g.name}: ${g.metrics.lines} lines, ${g.metrics.commits} commits${gm ? `, ${GROUP_MARK[gm].text.slice(2)} since March 2025` : ""}`}
             className={cn(
               "group cursor-pointer outline-none",
               dim && "opacity-40",
@@ -175,9 +210,21 @@ export function ModuleMap({
                 "transition-colors duration-(--duration-fast) group-hover:stroke-accent group-focus-visible:stroke-accent group-focus-visible:stroke-2",
                 isSelected
                   ? "fill-accent-soft stroke-accent stroke-2"
-                  : "fill-surface stroke-border-strong stroke-1",
+                  : gm
+                    ? `fill-surface stroke-2 ${GROUP_MARK[gm].stroke}`
+                    : "fill-surface stroke-border-strong stroke-1",
               )}
             />
+            {gm && (
+              <text
+                x={b.x + BOX_W}
+                y={b.y - 5}
+                textAnchor="end"
+                className={cn("text-xs font-semibold", GROUP_MARK[gm].fill)}
+              >
+                {GROUP_MARK[gm].text}
+              </text>
+            )}
             {prefix && (
               <text x={b.x + 10} y={b.y + 16} className="fill-text-2 text-xs">
                 {clip(prefix, 26)}

@@ -162,8 +162,8 @@ class HotspotDetector:
                     dimension="change_risk",
                     level="class",
                     title=(
-                        f"{node.name} changed in {file_churn.commits} commits and has a "
-                        f"{method.branches}-branch method"
+                        f"{node.name} changed in {file_churn.commits:,} commits and has a "
+                        f"{method.branches:,}-branch method"
                     ),
                     group=modules[module.id].group,
                     nodes=(node.id,),
