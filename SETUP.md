@@ -41,7 +41,16 @@ After editing a skill or agent: run **`make sync-agents`**. CI (`make check-agen
 3. Playwright MCP: `claude mcp add playwright -- npx -y @playwright/mcp@latest`
 4. Personal tweaks go in `.claude/settings.local.json` (gitignored).
 
-## 4. Profiling tool (P1, and anyone touching the hot path)
+## 4. Python environment (everyone running the analyzer)
+The analyzer uses **Python 3.15.2**, with packages pinned in `analyzer/requirements.txt`. The virtual env lives in `analyzer/.venv` (gitignored). Only the analyzer uses Python: the viewer is Node, and the repo scripts need only the standard library.
+```
+uv sync --project analyzer        # from the repo root: creates analyzer/.venv on 3.15.2 and installs everything
+cd analyzer && uv run driftguard --help
+```
+`analyzer/pyproject.toml` reads its dependencies from `requirements.txt`, and `analyzer/uv.lock` pins the full tree. `analyzer/.python-version` makes uv pick 3.15.2.
+To add or upgrade a package, pin the exact version in `requirements.txt` and tell the team. Different versions can change the output and break the determinism check.
+
+## 5. Profiling tool (P1, and anyone touching the hot path)
 `uv tool install py-spy` (on macOS it may need `sudo` to attach to processes).
 
 ---

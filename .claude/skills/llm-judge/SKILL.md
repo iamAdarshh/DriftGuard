@@ -8,11 +8,11 @@ description: Rules for building evidence packs, prompts and validation for Drift
 **Purpose:** add one evidence-backed judgement on top of deterministic facts. The LLM never finds, removes or ranks.
 
 ## Inputs (only these)
-1. Top-K findings per repo (K=15, configurable)
-2. Module one-liners (name, top classes, README snippet → 1 sentence)
-3. Drift events with class `needs_review` (intent check)
+1. The top findings per repo (at most 5 judgement calls)
+2. One synthesis call per repo over the validated judgements (maintainer summary citing finding IDs)
+3. Bonus case study only: explaining a maintainer's documented rationale (the measured event stays deterministic)
 
-## Evidence pack (≤ 4k tokens, enforced)
+## Evidence pack (≤ 3,000 input tokens, enforced)
 - facts (metrics, cycle members, offending edges)
 - neighbour names (in/out), class and method signatures
 - **one** bounded code snippet: the largest/most complex methods ±10 lines, **with line numbers**
@@ -34,4 +34,4 @@ Drift intent: `intentional` (yes/no/unclear), `which_tactic`, `evidence` (commit
 - ledger entry per call: purpose, model, tokens in/out, € estimate, cache_hit
 
 ## Budget
-€150/day/team. Estimate before full runs: calls × avg tokens × price. Run Tier 2 judges only on the test half.
+€150/day/team. Estimate before full runs: calls × avg tokens × price. Initial budget: ≤ 18 calls across all three repos; a cached rerun makes zero calls. Enforce the budget before dispatch.

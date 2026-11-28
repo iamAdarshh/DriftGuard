@@ -8,8 +8,8 @@ description: How to measure and improve DriftGuard analyzer speed against the pe
 ## Budget
 | Scenario | Target |
 |---|---|
-| Cold full analysis, ~1M LOC, laptop, no LLM | ≤ 3 min |
-| Warm run (parse cache hit for unchanged files) | ≤ 20 s |
+| Cold full analysis, laptop, no LLM | ≤ 3 min per 1M analysed lines (≈ 5 min for n8n) |
+| Warm run (parse cache hit for unchanged files), any repo | ≤ 30 s |
 | `pre_ai` snapshot reusing the file cache | ≤ 50% of cold |
 
 ## 1. Measure
