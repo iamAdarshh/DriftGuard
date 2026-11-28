@@ -217,3 +217,37 @@ def test_coverage_excludes_external() -> None:
 
 def test_local_types_resolve_to_their_own_file_and_are_dropped() -> None:
     assert _from("org.keycloak.local.UsesLocal") == {}
+
+
+SHADED = "hadoop-common/src/main/java/org/apache/hadoop/ipc/Client.java"
+HADOOP: dict[str, bytes] = {
+    SHADED: b"""package org.apache.hadoop.ipc;
+import org.apache.hadoop.thirdparty.protobuf.ServiceException;
+import org.apache.hadoop.ipc.Missing;
+import org.apache.hadoop.ipc.protobuf.RpcProtos.RpcRequestProto;
+public class Client {
+    ServiceException e;
+    RpcRequestProto r;
+}
+""",
+}
+
+
+def _hadoop_refs(generated: tuple[str, ...]) -> dict[str, ResolvedRef]:
+    files = [parse_java(p, s) for p, s in sorted(HADOOP.items())]
+    return {r.target_text: r for r in resolve_java(files, generated) if r.kind == "import"}
+
+
+def test_shaded_library_under_the_repo_prefix_is_external() -> None:
+    # `org.apache.hadoop` is a repo package prefix, but `thirdparty` is not a repo
+    # sub-package: a shaded dependency, not a missing repo type.
+    refs = _hadoop_refs(())
+    assert refs["org.apache.hadoop.thirdparty.protobuf.ServiceException"].status == "external"
+    assert refs["org.apache.hadoop.ipc.Missing"].status == "unresolved"  # repo package, no type
+
+
+def test_protobuf_generated_packages_stay_unresolved() -> None:
+    proto = "org.apache.hadoop.ipc.protobuf.RpcProtos.RpcRequestProto"
+    assert _hadoop_refs(())[proto].status == "external"  # looks like a library on its own
+    generated = ("org.apache.hadoop.ipc.protobuf",)  # from a .proto `java_package`
+    assert _hadoop_refs(generated)[proto].status == "unresolved"  # generated: never external

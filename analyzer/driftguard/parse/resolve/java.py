@@ -24,7 +24,7 @@ from driftguard.model.types import ResolvedRef
 from driftguard.parse.resolve.common import class_entity_id, reference_id
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
 
     from driftguard.model.types import Import, ParsedFile, ReferenceKind, ReferenceStatus, Usage
 
@@ -161,7 +161,7 @@ _UNRESOLVED = _Hit("unresolved")
 class JavaIndex:
     """Every Java type (top-level and nested) mapped to its declaring entity."""
 
-    def __init__(self, files: Sequence[ParsedFile]) -> None:
+    def __init__(self, files: Sequence[ParsedFile], generated_packages: Iterable[str] = ()) -> None:
         java = [f for f in files if f.language == "java"]
         declared: defaultdict[str, int] = defaultdict(int)
         for f in java:
@@ -186,14 +186,24 @@ class JavaIndex:
                     self.members[parent][name] = nested
         for ids in self.entities.values():
             ids.sort()
+        self.packages.update(generated_packages)
 
     def is_type(self, fqn: str) -> bool:
         return fqn in self.entities
 
     def in_repo_package(self, dotted: str) -> bool:
-        """True if any proper prefix of `dotted` is a package declared in the repo."""
+        """True if `dotted` names a type the repo should declare (or generate).
+
+        The longest prefix that is a repo package decides. A type name after it
+        (`org.apache.hadoop.fs.Missing`) is the repo's, and missing; a lower-case
+        sub-package after it (`org.apache.hadoop.thirdparty.protobuf.Message`) is a
+        library sharing the repo's prefix, such as a shaded dependency: external.
+        """
         parts = dotted.split(".")
-        return any(".".join(parts[:i]) in self.packages for i in range(len(parts) - 1, 0, -1))
+        for i in range(len(parts) - 1, 0, -1):
+            if ".".join(parts[:i]) in self.packages:
+                return parts[i][:1].isupper() or i == len(parts) - 1
+        return False
 
     def lookup(self, fqn: str) -> _Hit:
         if fqn in self.entities:
@@ -226,9 +236,9 @@ class _FileScope:
 
 
 class JavaResolver:
-    def __init__(self, files: Sequence[ParsedFile]) -> None:
+    def __init__(self, files: Sequence[ParsedFile], generated_packages: Iterable[str] = ()) -> None:
         self.files = [f for f in files if f.language == "java"]
-        self.index = JavaIndex(self.files)
+        self.index = JavaIndex(self.files, generated_packages)
         self.supertypes: dict[str, tuple[str, ...]] = {}  # type fqn -> internal super fqns
 
     def resolve(self) -> list[ResolvedRef]:
@@ -398,5 +408,9 @@ def _primary_type(f: ParsedFile) -> str | None:
     return f.types[0].fqn
 
 
-def resolve_java(files: Sequence[ParsedFile]) -> list[ResolvedRef]:
-    return JavaResolver(files).resolve()
+def resolve_java(
+    files: Sequence[ParsedFile], generated_packages: Iterable[str] = ()
+) -> list[ResolvedRef]:
+    """`generated_packages`: Java packages generated at build time (protobuf
+    `java_package`); references into them stay unresolved, never external."""
+    return JavaResolver(files, generated_packages).resolve()

@@ -7,6 +7,7 @@ from driftguard.parse.config import (
     parse_ng_package,
     parse_package_json,
     parse_pnpm_workspace,
+    parse_proto,
     parse_tsconfig,
     parse_vite_config,
 )
@@ -148,6 +149,7 @@ def test_index_routes_by_basename_and_sorts() -> None:
         ("build.gradle", "manifest"),
         ("app/build.gradle.kts", "manifest"),
         ("js/libs/ui/vite.config.ts", "vite"),
+        ("hadoop-common/src/main/proto/RpcHeader.proto", "proto"),
         ("src/app.ts", None),
         ("jsconfig.json", None),
     ],
@@ -179,3 +181,18 @@ def test_path_filter_selects_configs_and_honours_excludes() -> None:
 )
 def test_vite_library_entry(source: bytes, entry: str | None) -> None:
     assert parse_vite_config("vite.config.ts", source).entry_file == entry
+
+
+def test_proto_java_package() -> None:
+    src = (
+        b'syntax = "proto2";\n// option java_package = "commented.out";\n'
+        b'option java_package = "org.apache.hadoop.ipc.protobuf";\n'
+        b'option java_outer_classname = "X";\n'
+    )
+    assert parse_proto("a.proto", src).java_package == "org.apache.hadoop.ipc.protobuf"
+    assert parse_proto("b.proto", b'syntax = "proto3";\n').java_package is None
+    index = index_configs([("a.proto", src), ("b.proto", src.replace(b"ipc", b"fs"))])
+    assert index.generated_java_packages == (
+        "org.apache.hadoop.fs.protobuf",
+        "org.apache.hadoop.ipc.protobuf",
+    )

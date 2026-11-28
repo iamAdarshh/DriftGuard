@@ -233,7 +233,7 @@ def _analyze(
 
     # 3a. resolve (pass 2)
     refs = sorted(
-        resolve_java([f for f in files if f.language == "java"])
+        resolve_java([f for f in files if f.language == "java"], configs.generated_java_packages)
         + resolve_typescript([f for f in files if f.language == "typescript"], configs),
         key=lambda r: r.id,
     )

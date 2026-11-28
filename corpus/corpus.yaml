@@ -150,3 +150,16 @@ repos:
       - name: other
         paths: ["**"]
     why: Created June 2019; 1,726,929 filtered TypeScript code lines; large pnpm workspace.
+
+  # Robustness corpus (D5): not delivered; determinism, runtime and coverage only.
+  - id: hadoop
+    url: https://github.com/apache/hadoop
+    role: robustness
+    snapshots:
+      head: 429bf2ee95ad823179d320aa2570f1ad2ef57ccd  # trunk, 2026-11-27
+    languages: [java, typescript]  # TS: the YARN web UI
+    why: Large multi-module Maven Java (history since 2009, still active); the Java
+      counterpart to n8n for the size budget and resolver coverage at scale.
+    # 1,070,150 analysed lines (8,179 Java + 221 TS files). Java coverage 94.4%: 93% of
+    # the rest are protobuf classes generated at build time (`java_package` in .proto
+    # files), reported as unresolved by design; without them 99.6%.

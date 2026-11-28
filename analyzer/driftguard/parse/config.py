@@ -24,6 +24,7 @@ _VITE_LIB = re.compile(rb"\blib\s*:\s*\{")
 _VITE_ENTRY = re.compile(
     rb"\bentry\s*:\s*(?:path\.(?:resolve|join)\(\s*__dirname\s*,\s*)?([\"'])([^\"'\n]+)\1"
 )
+_PROTO_JAVA_PACKAGE = re.compile(rb'^\s*option\s+java_package\s*=\s*"([\w.]+)"\s*;', re.MULTILINE)
 _VITE_LIB_WINDOW = 400  # bytes after `lib: {` searched for `entry:`
 
 
@@ -81,6 +82,11 @@ class ViteLib(_Struct, frozen=True):
     entry_file: str | None = None  # `build.lib.entry`, relative to the file's directory
 
 
+class ProtoFile(_Struct, frozen=True):
+    path: str
+    java_package: str | None = None  # `option java_package`: generated at build time
+
+
 class ConfigIndex(_Struct, frozen=True):
     tsconfigs: tuple[TsConfig, ...] = ()  # each sorted by path
     packages: tuple[PackageJson, ...] = ()
@@ -88,6 +94,11 @@ class ConfigIndex(_Struct, frozen=True):
     ng_packages: tuple[NgPackage, ...] = ()
     vite_libs: tuple[ViteLib, ...] = ()
     manifests: tuple[str, ...] = ()  # Maven / Gradle build files (module boundaries only)
+    protos: tuple[ProtoFile, ...] = ()
+
+    @property
+    def generated_java_packages(self) -> tuple[str, ...]:
+        return tuple(sorted({p.java_package for p in self.protos if p.java_package}))
 
 
 def config_kind(path: str) -> str | None:
@@ -97,6 +108,8 @@ def config_kind(path: str) -> str | None:
         return "tsconfig"
     if name in VITE_CONFIGS:
         return "vite"
+    if name.endswith(".proto"):
+        return "proto"
     return {
         "package.json": "package",
         "pnpm-workspace.yaml": "pnpm",
@@ -118,6 +131,7 @@ def index_configs(sources: list[tuple[str, bytes]]) -> ConfigIndex:
     ng: list[NgPackage] = []
     vite: list[ViteLib] = []
     manifests: list[str] = []
+    protos: list[ProtoFile] = []
     for path, data in sorted(sources):
         match config_kind(path):
             case "tsconfig":
@@ -132,6 +146,8 @@ def index_configs(sources: list[tuple[str, bytes]]) -> ConfigIndex:
                 vite.append(parse_vite_config(path, data))
             case "manifest":
                 manifests.append(path)
+            case "proto":
+                protos.append(parse_proto(path, data))
             case _:
                 continue
     return ConfigIndex(
@@ -141,6 +157,7 @@ def index_configs(sources: list[tuple[str, bytes]]) -> ConfigIndex:
         ng_packages=tuple(ng),
         vite_libs=tuple(vite),
         manifests=tuple(manifests),
+        protos=tuple(protos),
     )
 
 
@@ -276,3 +293,8 @@ def parse_vite_config(path: str, data: bytes) -> ViteLib:
     if entry is None:
         return ViteLib(path=path)
     return ViteLib(path=path, entry_file=entry.group(2).decode().removeprefix("./"))
+
+
+def parse_proto(path: str, data: bytes) -> ProtoFile:
+    match = _PROTO_JAVA_PACKAGE.search(data)
+    return ProtoFile(path=path, java_package=match.group(1).decode() if match else None)
