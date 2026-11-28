@@ -1,0 +1,253 @@
+"""`driftguard analyze`: stages 1-3 and 7 for one repo and snapshot (PLAN 3).
+
+git (clone, snapshot, 12-month history) -> parse (pass 1, cached) -> resolve
+(pass 2) -> model (modules, graph, roles, coverage, activity, layout) ->
+analyse (detectors: a hook, P2) -> emit. The LLM judge (P4) runs after this,
+on the emitted findings, and never changes them.
+
+Every stage's wall time goes into `meta.timings`, the only part of the output
+besides `generated_at` that may differ between runs.
+"""
+
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Protocol
+
+from driftguard import __version__, schema
+from driftguard.emit.writer import (
+    analysis_hash,
+    to_analysis,
+    to_coverage,
+    to_references,
+    write_results,
+)
+from driftguard.git.history import HISTORY_MONTHS, read_history
+from driftguard.git.paths import PathFilter
+from driftguard.git.repo import (
+    AI_CUTOFF,
+    committed_date,
+    ensure_clone,
+    last_commit_before,
+    months_before,
+    snapshot,
+    snapshot_sources,
+)
+from driftguard.model.activity import node_activity
+from driftguard.model.graph import build_graph
+from driftguard.model.layout import LAYOUT_VERSION, compute_layout
+from driftguard.model.modules import build_modules, group_coverage, module_coverage
+from driftguard.model.roles import ROLE_RULES_VERSION
+from driftguard.parse.config import index_configs
+from driftguard.parse.driver import BRANCH_RULES, parse_sources, parser_fingerprint
+from driftguard.parse.resolve.common import coverage
+from driftguard.parse.resolve.java import resolve_java
+from driftguard.parse.resolve.typescript import resolve_typescript
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from driftguard.config import RepoConfig
+    from driftguard.model.modules import ModuleMap
+    from driftguard.model.types import History, Language, ModelGraph, ParsedFile, ResolvedRef
+
+ROOT = Path(__file__).resolve().parents[2]  # the repository checkout
+CORPUS = ROOT / "corpus" / "corpus.yaml"
+RESULTS = ROOT / "results"
+CACHE = ROOT / ".cache"
+COVERAGE_TARGETS: dict[Language, float] = {"java": 0.95, "typescript": 0.90}  # D1
+# One clone serves both snapshots: pre_ai's window starts 12 months before 2025-03-01.
+CLONE_SINCE = months_before(AI_CUTOFF, HISTORY_MONTHS + 1)
+
+type ReadBlob = Callable[[str, str], bytes | None]  # (snapshot SHA, repo path)
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisContext:
+    """Everything a detector may use (P2). Read-only."""
+
+    repo: RepoConfig
+    graph: ModelGraph
+    modules: ModuleMap
+    files: Sequence[ParsedFile]
+    refs: Sequence[ResolvedRef]
+    history: History
+    read_blob: ReadBlob
+
+
+class Analyse(Protocol):
+    """Stage 4-5 hook: findings (any order) and the Top-5 ranking (D8)."""
+
+    def __call__(
+        self, context: AnalysisContext
+    ) -> tuple[Sequence[schema.Finding], Sequence[str]]: ...
+
+
+def no_findings(context: AnalysisContext) -> tuple[Sequence[schema.Finding], Sequence[str]]:
+    del context
+    return (), ()
+
+
+@dataclass(slots=True)
+class Run:
+    analysis: schema.Analysis
+    references: schema.ReferenceTable
+    parse_cache_hits: int
+    stages: dict[str, float] = field(default_factory=dict[str, float])
+
+    @property
+    def hash(self) -> str:
+        return analysis_hash(self.analysis)
+
+
+def analyze(
+    repo: RepoConfig,
+    *,
+    snapshot_name: schema.SnapshotName = "head",
+    clones: Path = CACHE / "repos",
+    parse_cache: Path | None = CACHE / "parse",
+    workers: int | None = None,
+    analyse: Analyse = no_findings,
+) -> Run:
+    stages: dict[str, float] = {}
+    clock = time.perf_counter()
+
+    def lap(stage: str) -> None:
+        nonlocal clock
+        now = time.perf_counter()
+        stages[stage] = now - clock
+        clock = now
+
+    # 1. git
+    pinned = [s for s in (repo.snapshots.head, repo.snapshots.pre_ai) if s]
+    checkout = ensure_clone(repo.url, clones / repo.id, shallow_since=CLONE_SINCE, need=pinned)
+    sha = _snapshot_sha(checkout, repo, snapshot_name)
+    snap = snapshot(checkout, snapshot_name, sha)
+    include = PathFilter(repo.exclude)
+    sources = dict(snapshot_sources(checkout, sha, include))
+    configs = index_configs(snapshot_sources(checkout, sha, include.config))
+    since = months_before(committed_date(snap), HISTORY_MONTHS)
+    history = read_history(checkout, sha, since=since, include=include)
+    lap("git")
+
+    # 2. parse (pass 1)
+    parsed = parse_sources(sources.items(), cache_dir=parse_cache, workers=workers)
+    files = parsed.files
+    lap("parse")
+
+    # 3a. resolve (pass 2)
+    refs = sorted(
+        resolve_java([f for f in files if f.language == "java"])
+        + resolve_typescript([f for f in files if f.language == "typescript"], configs),
+        key=lambda r: r.id,
+    )
+    lap("resolve")
+
+    # 3b. model
+    modules = build_modules(repo, files, configs)
+    graph = build_graph(snap, files, refs, modules)
+    per_module = module_coverage(refs, modules)
+    node_coverage = {**per_module, **group_coverage(per_module, modules)}
+    layout = compute_layout(graph)
+    activity = node_activity(graph, history)
+    lap("model")
+
+    # 4-5. analyse (detectors + ranking, P2)
+    def read_blob(blob_sha: str, path: str) -> bytes | None:
+        return sources.get(path) if blob_sha == sha else None
+
+    context = AnalysisContext(repo, graph, modules, files, refs, history, read_blob)
+    findings, ranking = analyse(context)
+    lap("analyse")
+
+    # 7. emit (validated contract)
+    lines = sum(f.loc for f in files)
+    meta = schema.Meta(
+        repo=repo.id,
+        url=repo.url,
+        snapshot=snapshot_name,
+        sha=sha,
+        committed_at=snap.committed_at,
+        tool_version=f"{__version__}+{ROLE_RULES_VERSION}+{LAYOUT_VERSION}",
+        parser_fingerprint=parser_fingerprint(),
+        branch_rules={"java": BRANCH_RULES["java"], "typescript": BRANCH_RULES["typescript"]},
+        excludes=include.patterns,
+        languages=_language_stats(files),
+        history=schema.HistoryStats(
+            since=history.since,
+            commits=sum(not c.is_bot for c in history.commits),
+            excluded_bulk=history.excluded_bulk,
+            excluded_bot=history.excluded_bot,
+        ),
+        coverage=_language_coverage(files, refs),
+    )
+    analysis = to_analysis(
+        generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+        meta=meta,
+        graph=graph,
+        modules=modules,
+        coverage=node_coverage,
+        layout=layout,
+        activity=activity,
+        findings=sorted(findings, key=_rank_order(ranking)),
+        ranking=ranking,
+    )
+    references = to_references(repo.id, sha, refs, graph)
+    lap("emit")
+
+    total = sum(stages.values())
+    timings = schema.Timings(
+        stages=stages, total=total, lines_per_second=lines / total if total else 0.0
+    )
+    analysis = analysis.model_copy(update={"meta": meta.model_copy(update={"timings": timings})})
+    return Run(analysis, references, parsed.cache_hits, stages)
+
+
+def write(run: Run, results: Path = RESULTS) -> Path:
+    """`results/<repo>/<sha>/`: both files, written atomically."""
+    out = results / run.analysis.meta.repo / run.analysis.meta.sha
+    write_results(out, run.analysis, run.references)
+    return out
+
+
+# ------------------------------------------------------------------ internals
+
+
+def _snapshot_sha(checkout: Path, repo: RepoConfig, name: schema.SnapshotName) -> str:
+    if name == "head":
+        return repo.snapshots.head
+    return repo.snapshots.pre_ai or last_commit_before(checkout, repo.snapshots.head)
+
+
+def _language_stats(files: Sequence[ParsedFile]) -> tuple[schema.LanguageStats, ...]:
+    stats: dict[Language, tuple[int, int]] = {}
+    for f in files:
+        count, lines = stats.get(f.language, (0, 0))
+        stats[f.language] = (count + 1, lines + f.loc)
+    return tuple(
+        schema.LanguageStats(language=lang, files=count, lines=lines)
+        for lang, (count, lines) in sorted(stats.items())
+    )
+
+
+def _language_coverage(
+    files: Sequence[ParsedFile], refs: Sequence[ResolvedRef]
+) -> tuple[schema.LanguageCoverage, ...]:
+    language_of: dict[str, Language] = {f.path: f.language for f in files}
+    by_language: dict[Language, list[ResolvedRef]] = {
+        lang: [] for lang in set(language_of.values())
+    }
+    for r in refs:
+        by_language[language_of[r.file]].append(r)
+    return tuple(
+        schema.LanguageCoverage(
+            language=lang, coverage=to_coverage(coverage(rs)), target=COVERAGE_TARGETS[lang]
+        )
+        for lang, rs in sorted(by_language.items())
+    )
+
+
+def _rank_order(ranking: Sequence[str]) -> Callable[[schema.Finding], tuple[int, str]]:
+    position = {fid: i for i, fid in enumerate(ranking)}
+    return lambda f: (position.get(f.id, len(position)), f.id)
