@@ -63,7 +63,9 @@ def validate_project_rule_finding(
     ):
         raise ValueError("resolved rule target is absent from the graph")
     if not any(
-        reference.target_text == target or reference.target_text.startswith(target + "/")
+        reference.target_text == target
+        or reference.target_text.startswith(target + "/")
+        or reference.target_text.startswith(target + "#")
         for target in rule.forbidden_targets
     ):
         raise ValueError("rule use does not name a forbidden target")

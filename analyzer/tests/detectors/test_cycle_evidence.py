@@ -1,59 +1,51 @@
-"""A two-module loop: app imports db, and db imports app."""
+"""Two parsed TypeScript modules import each other through real exports."""
 
 from typing import TYPE_CHECKING
 
 import pytest
 
 from driftguard.analyse.detectors.dependency_cycle import validate_cycle_finding
-from driftguard.model.types import (
-    Edge,
-    ModelGraph,
-    Node,
-    NodeMetrics,
-    Snapshot,
-    Span,
-)
-from driftguard.model.types import Evidence as GraphEvidence
+from driftguard.config import RepoConfig, Snapshots
+from driftguard.model.graph import build_graph
+from driftguard.model.modules import build_modules
+from driftguard.model.types import Snapshot
+from driftguard.parse.config import ConfigIndex
+from driftguard.parse.driver import parse_sources
+from driftguard.parse.resolve.typescript import resolve_typescript
 from driftguard.schema import Evidence, Fact, Finding
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
+    from driftguard.model.types import ModelGraph
+
 SHA = "a" * 40
 APP = "module:app"
 DB = "module:db"
 SOURCES: dict[str, bytes] = {
-    "app/main.ts": b"import { save } from '../db/store';\nrun();\n",
-    "db/store.ts": b"import { config } from '../app/main';\nsave();\n",
+    "app/main.ts": b'import { save } from "../db/store";\nexport const config = 1;\nsave();\n',
+    "db/store.ts": b"""import { config } from "../app/main";
+export function save() { return config; }
+""",
 }
+REPO = RepoConfig(
+    id="cycle-demo",
+    url="https://example.com/cycle-demo",
+    role="robustness",
+    snapshots=Snapshots(head=SHA),
+    languages=("typescript",),
+)
+CONFIGS = ConfigIndex(manifests=("app/package.json", "db/package.json"))
 
 
-def _module(name: str) -> Node:
-    return Node(
-        id=f"module:{name}",
-        level="module",
-        parent=None,
-        name=name,
-        path=name,
-        language="typescript",
-        role="other",
-        metrics=NodeMetrics(loc=2, types=0, methods=0, complexity_sum=0, complexity_max=0),
-    )
-
-
-def _edge(src: str, dst: str, file: str, *, witnessed: bool = True) -> Edge:
-    evidence = (GraphEvidence(file=file, span=Span(start=1, end=1)),) if witnessed else ()
-    return Edge(src=src, dst=dst, level="module", weight=1, kinds=("import",), evidence=evidence)
-
-
-def _graph(*, return_witnessed: bool = True) -> ModelGraph:
-    return ModelGraph(
-        snapshot=Snapshot(name="head", sha=SHA, committed_at="2026-11-28T10:00:00Z"),
-        nodes=(_module("app"), _module("db")),
-        edges=(
-            _edge(APP, DB, "app/main.ts"),
-            _edge(DB, APP, "db/store.ts", witnessed=return_witnessed),
-        ),
+def _graph(sources: Mapping[str, bytes] = SOURCES) -> ModelGraph:
+    files = parse_sources(sources.items(), workers=1).files
+    refs = resolve_typescript(files, CONFIGS)
+    return build_graph(
+        Snapshot(name="head", sha=SHA, committed_at="2026-11-28T10:00:00Z"),
+        files,
+        refs,
+        build_modules(REPO, files, CONFIGS),
     )
 
 
@@ -65,7 +57,7 @@ def _finding() -> Finding:
         dimension="structure",
         level="module",
         title="app and db depend on each other",
-        group="core",
+        group="app",
         nodes=(APP, DB),
         evidence=(
             Evidence(file="app/main.ts", start_line=1, end_line=1),
@@ -85,22 +77,30 @@ def _read_blob(sources: Mapping[str, bytes]) -> Callable[[str, str], bytes | Non
     return read_blob
 
 
-def test_two_module_cycle_has_a_source_witness_for_each_arrow() -> None:
+def test_parsed_two_module_cycle_has_a_witness_for_each_arrow() -> None:
+    graph = _graph()
+    assert {(e.src, e.dst) for e in graph.edges if e.level == "module"} == {
+        (APP, DB),
+        (DB, APP),
+    }
     finding = _finding()
     assert (
-        validate_cycle_finding(finding, _graph(), (APP, DB, APP), SHA, _read_blob(SOURCES))
-        is finding
+        validate_cycle_finding(finding, graph, (APP, DB, APP), SHA, _read_blob(SOURCES)) is finding
     )
 
 
-def test_missing_return_arrow_witness_rejects_cycle() -> None:
-    with pytest.raises(ValueError, match="has no cited source witness"):
+def test_removing_return_import_breaks_the_cycle() -> None:
+    sources = {
+        **SOURCES,
+        "db/store.ts": b"export function save() { return 1; }\n",
+    }
+    with pytest.raises(ValueError, match="has no module edge"):
         validate_cycle_finding(
-            _finding(), _graph(return_witnessed=False), (APP, DB, APP), SHA, _read_blob(SOURCES)
+            _finding(), _graph(sources), (APP, DB, APP), SHA, _read_blob(sources)
         )
 
 
-def test_module_absent_from_graph_rejects_cycle() -> None:
+def test_module_absent_from_parsed_graph_rejects_cycle() -> None:
     missing = "module:worker"
     finding = _finding().model_copy(update={"nodes": (APP, missing)})
     with pytest.raises(ValueError, match="absent from the graph"):
@@ -137,19 +137,11 @@ def test_source_must_exist_in_pinned_snapshot() -> None:
 
 
 def test_span_must_fit_pinned_source() -> None:
-    finding = _finding()
-    bad_evidence = Evidence(file="db/store.ts", start_line=3, end_line=3)
-    finding = finding.model_copy(update={"evidence": (finding.evidence[0], bad_evidence)})
-    graph = _graph()
-    bad_edge = _edge(DB, APP, "db/store.ts")
-    bad_edge = Edge(
-        src=bad_edge.src,
-        dst=bad_edge.dst,
-        level=bad_edge.level,
-        weight=bad_edge.weight,
-        kinds=bad_edge.kinds,
-        evidence=(GraphEvidence(file="db/store.ts", span=Span(start=3, end=3)),),
-    )
-    graph = ModelGraph(snapshot=graph.snapshot, nodes=graph.nodes, edges=(graph.edges[0], bad_edge))
     with pytest.raises(ValueError, match="source span exceeds"):
-        validate_cycle_finding(finding, graph, (APP, DB, APP), SHA, _read_blob(SOURCES))
+        validate_cycle_finding(
+            _finding(),
+            _graph(),
+            (APP, DB, APP),
+            SHA,
+            _read_blob({**SOURCES, "db/store.ts": b""}),
+        )

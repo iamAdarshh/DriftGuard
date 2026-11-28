@@ -27,17 +27,19 @@ The analyzer's locked Python 3.15.2 environment already includes `rustworkx`, Po
 
 Test inputs in different orders, equal measurements, fewer than five candidates, duplicate findings on one entity, and a module group that would otherwise fill the Top 5. Fix the percentile tie convention explicitly in code and tests so results do not depend on input order. Do not tune thresholds against evaluation repos.
 
-**Alignment needed before finalizing this step:** `analyzer/AGENTS.md` still describes a multiplicative ranking formula, while PLAN §5 and D8 specify the percentile average. Confirm the intended rule with the team and update the stale instruction through its owner; do not silently ship two ranking definitions.
+**Implemented convention:** a percentile is `(number of peers below + half the peers tied) / peer count`, rounded to six decimals; a singleton or all-equal population is 0.5. Callers supply the full appropriate repository peer population, including entities that are not findings. Verified project-rule findings form the first tier and sort by stable ID within that tier. The selected card is the best individual finding on an entity; it carries the union of facts, evidence, reference IDs and commits from the other findings on that entity. The selected card keeps the highest individual numeric score, when one exists. The ranked five appear first in `findings`; remaining findings follow by ID.
+
+**Ranking rule:** `analyzer/AGENTS.md`, PLAN §5 and D8 all specify the average of the activity and exposure percentiles. D8 explicitly drops the earlier noisy-OR card-score idea. No formula alignment is needed for this step.
 
 The `add-detector` skill also requires one tactic for every detector, while PLAN §4.3 intentionally allows no tactic for a standalone hotspot. Resolve that instruction conflict before finalizing hotspot output.
 
-## 3. Implement two detectors against synthetic graphs
+## 3. Implement two detectors against parsed programs
 
 **Dependency cycle:** run `rustworkx` SCC on module-level edges. Emit one finding for each SCC with at least two modules. Select a reproducible example loop: start with the edge supported by the most frequently changed participating file, find a shortest return path, and break ties by stable IDs. Every hop needs its own `Edge.evidence` source span. Tests: clean chain, two-node cycle, three-node cycle with multiple valid paths, missing evidence, and input order permutations. Use the graph snapshot SHA for the report. Add the type-only label when P1 exposes that edge property.
 
 **Oversized depended-on component:** compute size and outside-module incoming-reference measures from `Node.metrics` and resolved edges, then apply repository-relative thresholds. Emit a structural observation with a concrete incoming-edge witness and the `split module` tactic. Tests: large isolated node, small high-fan-in node, qualifying node, equal-percentile boundary, and missing evidence. The `increase cohesion` suggestion remains gated on cited LLM judgement, so the deterministic detector should not assert it.
 
-These are small, independent PR candidates. Keep the detector interface compatible with `run(graph, history, calibration) -> list[Finding]` in `analyzer/AGENTS.md`. Use the existing `schema.Finding`; defer only the full pipeline wiring and any missing graph inputs.
+**Implemented:** both detectors implement the registry's `detect(AnalysisContext) -> tuple[Finding, ...]` protocol and run by default in the full pipeline. Cycle findings come from `rustworkx` module SCCs; oversized findings require both class LOC and outside-module incoming references to reach the top-decile midrank percentile. The cutoff is in `analyse/config.py`. Detector findings are verified against source blobs, then scored and ranked before `analysis.json` is emitted. Parsed positive and negative fixtures, alternate-loop, missing-witness, order-stability and percentile-boundary tests cover the first two detectors. Hotspot and documented-rule detection remain separate later steps.
 
 ## 4. Prepare hotspot and documented-rule logic without claiming integration
 

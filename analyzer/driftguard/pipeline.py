@@ -1,8 +1,8 @@
-"""`driftguard analyze`: stages 1-3 and 7 for one repo and snapshot (PLAN 3).
+"""`driftguard analyze`: stages 1-5 and 7 for one repo and snapshot (PLAN 3).
 
 git (clone, snapshot, 12-month history) -> parse (pass 1, cached) -> resolve
 (pass 2) -> model (modules, graph, roles, coverage, activity, layout) ->
-analyse (detectors: a hook, Iva) -> emit. The LLM judge (Anmol) runs after this,
+analyse (registered detectors and ranking) -> emit. The LLM judge runs after this,
 on the emitted findings, and never changes them.
 
 Every stage's wall time goes into `meta.timings`, the only part of the output
@@ -20,6 +20,7 @@ import msgspec
 import orjson
 
 from driftguard import __version__, schema
+from driftguard.analyse.registry import analyse_findings
 from driftguard.config import RepoConfig, Snapshots
 from driftguard.emit.writer import (
     analysis_hash,
@@ -179,7 +180,7 @@ def analyze(
     clones: Path = CACHE / "repos",
     parse_cache: Path | None = CACHE / "parse",
     workers: int | None = None,
-    analyse: Analyse = no_findings,
+    analyse: Analyse = analyse_findings,
     judge: Judge | None = None,
 ) -> Run:
     """Analyse a corpus repo at a pinned snapshot (clone reused across runs)."""
@@ -207,7 +208,7 @@ def analyze_directory(
     *,
     parse_cache: Path | None = None,
     workers: int | None = None,
-    analyse: Analyse = no_findings,
+    analyse: Analyse = analyse_findings,
 ) -> Run:
     """Analyse a plain directory (fixtures: no git, so no history).
 
@@ -389,7 +390,7 @@ def compare(
     clones: Path = CACHE / "repos",
     parse_cache: Path | None = CACHE / "parse",
     workers: int | None = None,
-    analyse: Analyse = no_findings,
+    analyse: Analyse = analyse_findings,
 ) -> Comparison:
     """Analyse `pre_ai` and `head` with the same code and settings (equally long
     history windows, each anchored to its own snapshot), then match their nodes

@@ -1,0 +1,74 @@
+{
+  "class_count": 10,
+  "module_ids": [
+    "module:clients",
+    "module:core"
+  ],
+  "large_class": {
+    "id": "class:dev.driftguard.fixture.core.LargeLedger",
+    "file": "core/src/main/java/dev/driftguard/fixture/core/LargeLedger.java",
+    "minimum_loc": 80
+  },
+  "high_fan_in_class": {
+    "id": "class:dev.driftguard.fixture.core.SmallFacade",
+    "incoming_references": 10,
+    "outside_module": "module:clients"
+  },
+  "outside_references": [
+    {
+      "source_class": "class:dev.driftguard.fixture.clients.ClientOne",
+      "target_class": "class:dev.driftguard.fixture.core.SmallFacade",
+      "file": "clients/src/main/java/dev/driftguard/fixture/clients/ClientOne.java",
+      "lines": [
+        3,
+        6
+      ]
+    },
+    {
+      "source_class": "class:dev.driftguard.fixture.clients.ClientTwo",
+      "target_class": "class:dev.driftguard.fixture.core.SmallFacade",
+      "file": "clients/src/main/java/dev/driftguard/fixture/clients/ClientTwo.java",
+      "lines": [
+        3,
+        6
+      ]
+    },
+    {
+      "source_class": "class:dev.driftguard.fixture.clients.ClientThree",
+      "target_class": "class:dev.driftguard.fixture.core.SmallFacade",
+      "file": "clients/src/main/java/dev/driftguard/fixture/clients/ClientThree.java",
+      "lines": [
+        3,
+        6
+      ]
+    },
+    {
+      "source_class": "class:dev.driftguard.fixture.clients.ClientFour",
+      "target_class": "class:dev.driftguard.fixture.core.SmallFacade",
+      "file": "clients/src/main/java/dev/driftguard/fixture/clients/ClientFour.java",
+      "lines": [
+        3,
+        6
+      ]
+    },
+    {
+      "source_class": "class:dev.driftguard.fixture.clients.ClientFive",
+      "target_class": "class:dev.driftguard.fixture.core.SmallFacade",
+      "file": "clients/src/main/java/dev/driftguard/fixture/clients/ClientFive.java",
+      "lines": [
+        3,
+        6
+      ]
+    },
+    {
+      "source_class": "class:dev.driftguard.fixture.clients.ClientSix",
+      "target_class": "class:dev.driftguard.fixture.core.LocalHelper",
+      "file": "clients/src/main/java/dev/driftguard/fixture/clients/ClientSix.java",
+      "lines": [
+        3,
+        6
+      ]
+    }
+  ],
+  "oversized_findings": []
+}
