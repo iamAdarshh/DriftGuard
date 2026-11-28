@@ -108,7 +108,14 @@ def _refs() -> list[ResolvedRef]:
 
 
 def _from(path: str) -> dict[tuple[str, str], ResolvedRef]:
-    return {(r.kind, r.target_text): r for r in _refs() if r.file == path}
+    """References of one file keyed by (kind, text); named imports also by specifier."""
+    refs: dict[tuple[str, str], ResolvedRef] = {}
+    for r in _refs():
+        if r.file == path:
+            refs[(r.kind, r.target_text)] = r
+            if r.kind == "import" and "#" in r.target_text:
+                refs.setdefault((r.kind, r.target_text.split("#", 1)[0]), r)
+    return refs
 
 
 MAIN = "src/app/main.ts"
@@ -119,7 +126,7 @@ MAIN = "src/app/main.ts"
     [
         ("@acme/db", "resolved", "packages/db/src/index.ts"),  # main dist -> src (rootDir/outDir)
         ("@acme/db/dist/entities/user", "resolved", "packages/db/src/entities/user.ts"),
-        ("@ui/lib", "resolved", "packages/ui/src/public-api.ts"),  # paths -> dist -> ng entry
+        ("@ui/lib", "resolved", "packages/ui/src/button.ts"),  # paths -> dist -> entry -> barrel
         ("./util.js", "resolved", "src/app/util.ts"),  # ESM-style specifier
         ("app/config", "resolved", "src/app/config/index.ts"),  # paths + directory index
         ("app/missing", "unresolved", None),  # alias matched, no file: never guessed
@@ -157,7 +164,7 @@ def test_duplicate_workspace_package_names_stay_ambiguous() -> None:
     )
 
 
-def test_type_uses_bind_through_imports_and_flag_barrels() -> None:
+def test_type_uses_bind_through_imports_and_follow_barrels() -> None:
     refs = _from(MAIN)
     db = refs[("type_ref", "Db")]
     assert (db.status, db.target, db.via_barrel) == (
@@ -166,8 +173,9 @@ def test_type_uses_bind_through_imports_and_flag_barrels() -> None:
         False,
     )
     button = refs[("type_ref", "Button")]
-    assert button.target == "class:packages/ui/src/public-api.ts"
-    assert button.via_barrel  # declared in button.ts, re-exported by the entry (D1 fallback)
+    assert button.target == "class:packages/ui/src/button.ts"
+    assert button.barrel_chain == ("packages/ui/src/public-api.ts",)
+    assert not button.via_barrel
     # globals and undeclared names are not repo dependencies
     assert ("type_ref", "Promise") not in refs
     assert ("type_ref", "Undeclared") not in refs
