@@ -44,15 +44,21 @@ Role = Literal[
     "other",
 ]
 
-# How one type refers to another.
-RefKind = Literal[
-    "import",
+# How a type name is used in code (pass-1 index). Resolved references carry the
+# PLAN 3.2 kind (`ReferenceKind`); `usage` keeps the detail rule detectors need,
+# e.g. the Artemis EntityManager rule checks "injected into a Spring bean".
+Usage = Literal[
     "extends",
     "implements",
     "injects",  # constructor / field DI (Spring, Angular)
-    "instantiates",  # `new Foo()`: defer-binding check on injectable types
+    "instantiates",  # `new Foo()`
     "type_ref",  # field, parameter, return, generic or annotation type
 ]
+
+# Import statements by kind (PLAN 3.2): `type_ref` is used for in-code `Ref`s.
+ImportKind = Literal["import", "static_import", "reexport", "dynamic"]
+# Kind of a resolved reference (PLAN 3.2).
+ReferenceKind = Literal["import", "type_ref", "static_import", "reexport", "dynamic"]
 
 TypeKind = Literal["class", "interface", "enum", "record", "annotation", "file"]
 
@@ -80,28 +86,54 @@ class Evidence(_Struct, frozen=True):
 # ---------------------------------------------------------------- parse/ output
 
 
+class ImportedName(_Struct, frozen=True):
+    """One TS binding: `import {A as B}` -> imported="A", local="B".
+
+    Default imports use imported="default"; namespace imports and `export * as ns`
+    use imported="*". For re-exports, `local` is the exported name.
+    """
+
+    imported: str
+    local: str
+    type_only: bool = False  # `import { type A }`
+
+
 class Import(_Struct, frozen=True):
-    target: str  # as written: `de.tum.Foo`, `de.tum.*`, `../shared/foo.service`
+    """A raw import / re-export / dynamic-import specifier (resolved in pass 2)."""
+
+    target: str  # as written: `de.tum.Foo`, `de.tum.*`, `../shared/foo.service`, `@n8n/db`
     line: int
-    is_static: bool = False
-    is_wildcard: bool = False  # Java `.*`, TS `import * as ns`
-    names: tuple[str, ...] = ()  # TS: sorted local names bound by the import (Java: empty)
+    kind: ImportKind = "import"
+    is_wildcard: bool = False  # Java `.*`, TS `export * from` (all names, unqualified)
+    type_only: bool = False  # TS `import type ...` / `export type ... from`
+    names: tuple[ImportedName, ...] = ()  # TS bindings, sorted by (local, imported)
+
+
+class ExportedName(_Struct, frozen=True):
+    """A name a TS file exports itself: `export class X` -> ("X", "X").
+
+    `local` is the binding it exports; if that binding is an import, the resolver
+    follows it (barrels written as `import {A} from './a'; export {A}`).
+    """
+
+    exported: str  # "default" for default exports
+    local: str
 
 
 class Method(_Struct, frozen=True):
     name: str
     signature: str  # one line, used in LLM evidence packs
     span: Span
-    complexity: int  # cyclomatic, counted from the tree-sitter AST
+    branches: int  # decision points from the AST (versioned per-language list)
     is_public: bool
 
 
 class Ref(_Struct, frozen=True):
-    """A reference from a type declared in this file to another (unresolved) name."""
+    """A type name used in code by a type declared in this file (unresolved)."""
 
     src: str  # FQN (Java) or file path (TS) of the referring type
-    target: str  # name as written; model/ resolves it via imports
-    kind: RefKind
+    target: str  # name as written; pass 2 resolves it via imports
+    usage: Usage
     line: int
 
 
@@ -113,17 +145,21 @@ class TypeDecl(_Struct, frozen=True):
     is_public: bool
     annotations: tuple[str, ...]  # sorted, without `@`: ("RestController", "RequestMapping")
     methods: tuple[Method, ...]  # sorted by (span.start, name)
+    nested: tuple[str, ...] = ()  # Java: sorted FQNs of nested types (`p.Outer.Inner`)
 
 
 class ParsedFile(_Struct, frozen=True):
+    """Pass-1 index of one file (cached by content hash)."""
+
     path: str
     language: Language
     content_hash: str  # sha256 hex of the file bytes; parse-cache key
     package: str  # Java package, or the TS folder path
     loc: int  # non-blank, non-comment lines
-    imports: tuple[Import, ...]
+    imports: tuple[Import, ...]  # sorted by (line, target, kind)
     types: tuple[TypeDecl, ...]
-    refs: tuple[Ref, ...]
+    refs: tuple[Ref, ...]  # sorted by (line, usage, target, src)
+    exports: tuple[ExportedName, ...] = ()  # TS: sorted by (exported, local)
     parse_errors: int = 0  # tree-sitter ERROR nodes; > 0 lowers finding confidence
 
 
@@ -158,7 +194,7 @@ class Edge(_Struct, frozen=True):
     dst: str
     level: Level
     weight: int  # number of underlying class-level refs
-    kinds: tuple[RefKind, ...]  # sorted, unique
+    kinds: tuple[ReferenceKind, ...]  # sorted, unique
     evidence: tuple[Evidence, ...]  # sorted by (file, span.start, span.end)
 
 

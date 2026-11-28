@@ -2,8 +2,8 @@
 
 Produces a `ParsedFile`: package, imports, top-level type declarations (nested
 types are folded into their top-level type), methods with cyclomatic
-complexity, and type references with their kind. Names are emitted as
-written; `model/` resolves them through imports.
+branch counts, nested type names, and type references with their usage.
+Names are emitted as written; pass 2 (the resolver) resolves them via imports.
 """
 
 import hashlib
@@ -18,26 +18,43 @@ from driftguard.model.types import (
     Method,
     ParsedFile,
     Ref,
-    RefKind,
     TypeDecl,
     TypeKind,
+    Usage,
 )
 from driftguard.parse.common import line, loc, one_line, own_branches, span, text
 
 _LANGUAGE = ts.Language(tsj.language())
 _PARSER = ts.Parser(_LANGUAGE)
+
+# Branch points per method (PLAN 3.2): a versioned list, published in the report.
+# Bump the version (and PARSER_REVISION) whenever the list changes.
+BRANCH_RULES_VERSION = "java-1"
+BRANCH_NODES: tuple[str, ...] = (
+    "catch_clause",
+    "do_statement",
+    "enhanced_for_statement",
+    "for_statement",
+    "if_statement",
+    "switch_label",  # `case` only; `default` is not a branch
+    "ternary_expression",
+    "while_statement",
+)
+BRANCH_OPERATORS: tuple[str, ...] = ("&&", "||")
+
 _QUERY = ts.Query(
     _LANGUAGE,
-    """
+    f"""
     (type_identifier) @type
     (scoped_type_identifier) @scoped
     (type_parameter (type_identifier) @type_param)
     [(method_declaration) (constructor_declaration) (compact_constructor_declaration)] @method
+    [{" ".join(f"({n})" for n in BRANCH_NODES)}] @branch
+    (binary_expression operator: [{" ".join(f'"{o}"' for o in BRANCH_OPERATORS)}]) @branch
     [
-      (if_statement) (while_statement) (for_statement) (enhanced_for_statement)
-      (do_statement) (catch_clause) (ternary_expression) (switch_label)
-    ] @branch
-    (binary_expression operator: ["&&" "||"]) @branch
+      (class_declaration) (interface_declaration) (enum_declaration)
+      (record_declaration) (annotation_type_declaration)
+    ] @decl
     [(line_comment) (block_comment)] @comment
     (ERROR) @error
     """,
@@ -72,9 +89,10 @@ _STOP_NODES = frozenset(
     }
 )
 _IGNORED_TYPES = frozenset({"var"})
+_CODE_BODIES = frozenset({"block", "constructor_body", "lambda_expression"})
 _NAME_NODES = frozenset({"scoped_identifier", "identifier"})
 
-_Kind = RefKind | Literal["ctor_param", "field"]
+_Context = Usage | Literal["ctor_param", "field"]
 
 
 class _Decl:
@@ -117,6 +135,7 @@ def parse_java(path: str, source: bytes) -> ParsedFile:
     package = _package(root)
     decls = _Decls(root, package)
     methods = _methods(captures.get("method", []), captures.get("branch", []), decls)
+    nested = _nested(captures.get("decl", []), decls)
     types = tuple(
         TypeDecl(
             name=d.name,
@@ -126,6 +145,7 @@ def parse_java(path: str, source: bytes) -> ParsedFile:
             is_public=d.is_public,
             annotations=d.annotations,
             methods=methods[i],
+            nested=nested[i],
         )
         for i, d in enumerate(decls.items)
     )
@@ -190,11 +210,13 @@ def _imports(root: ts.Node) -> tuple[Import, ...]:
             Import(
                 target=f"{target}.*" if is_wildcard else target,
                 line=line(child),
-                is_static=any(c.type == "static" for c in child.children),
+                kind="static_import"
+                if any(c.type == "static" for c in child.children)
+                else "import",
                 is_wildcard=is_wildcard,
             )
         )
-    return tuple(sorted(imports, key=lambda i: (i.line, i.target)))
+    return tuple(sorted(imports, key=lambda i: (i.line, i.target, i.kind)))
 
 
 # ------------------------------------------------------------------- methods
@@ -226,7 +248,7 @@ def _methods(
                 name=text(name_node) if name_node is not None else "",
                 signature=_signature(node, modifiers),
                 span=span(node),
-                complexity=1 + branch_count,
+                branches=branch_count,
                 is_public=_has_keyword(modifiers, "public")
                 or (in_interface and not _has_keyword(modifiers, "private")),
             )
@@ -247,6 +269,28 @@ def _signature(node: ts.Node, modifiers: ts.Node | None) -> str:
     return one_line(raw)
 
 
+def _nested(decl_nodes: list[ts.Node], decls: _Decls) -> list[tuple[str, ...]]:
+    """FQNs of nested types per top-level declaration (`p.Outer.Inner`)."""
+    result: list[set[str]] = [set() for _ in decls.items]
+    for node in decl_nodes:
+        owner = decls.owner(node.start_byte)
+        if owner is None or node.id == decls.items[owner].node.id:
+            continue
+        names: list[str] = []
+        current: ts.Node | None = node
+        local = False  # declared inside a method body: not nameable from outside
+        while current is not None and current.id != decls.items[owner].node.id:
+            if current.type in _CODE_BODIES:
+                local = True
+                break
+            if current.type in _DECL_KINDS and (name := current.child_by_field_name("name")):
+                names.append(text(name))
+            current = current.parent
+        if not local:
+            result[owner].add(".".join([decls.items[owner].fqn, *reversed(names)]))
+    return [tuple(sorted(n)) for n in result]
+
+
 # ---------------------------------------------------------------------- refs
 
 
@@ -258,7 +302,7 @@ def _refs(captures: dict[str, list[ts.Node]], decls: _Decls) -> tuple[Ref, ...]:
         if n.parent is None or n.parent.type != "scoped_type_identifier"
     ]
 
-    found: set[tuple[int, RefKind, str, str]] = set()
+    found: set[tuple[int, Usage, str, str]] = set()
     for node in candidates:
         target = "".join(text(node).split())
         owner = decls.owner(node.start_byte)
@@ -267,14 +311,14 @@ def _refs(captures: dict[str, list[ts.Node]], decls: _Decls) -> tuple[Ref, ...]:
         decl = decls.items[owner]
         if target == decl.name:
             continue
-        found.add((line(node), _resolve_kind(_context(node), node, decl), target, decl.fqn))
+        found.add((line(node), _resolve_usage(_context(node), node, decl), target, decl.fqn))
     return tuple(
-        Ref(src=src, target=target, kind=kind, line=line)
-        for line, kind, target, src in sorted(found)
+        Ref(src=src, target=target, usage=usage, line=line)
+        for line, usage, target, src in sorted(found)
     )
 
 
-def _context(node: ts.Node) -> _Kind:
+def _context(node: ts.Node) -> _Context:
     """Classify a type name by the nearest meaningful ancestor."""
     current = node
     while (parent := current.parent) is not None:
@@ -302,7 +346,7 @@ def _context(node: ts.Node) -> _Kind:
     return "type_ref"
 
 
-def _resolve_kind(context: _Kind, node: ts.Node, decl: _Decl) -> RefKind:
+def _resolve_usage(context: _Context, node: ts.Node, decl: _Decl) -> Usage:
     if context == "ctor_param":
         return "injects" if decl.is_bean else "type_ref"
     if context == "field":

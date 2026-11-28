@@ -38,7 +38,7 @@ def _node(nid: str) -> Node:
 
 def _edge(src: str, dst: str) -> Edge:
     ev = Evidence(file="A.java", span=Span(start=3, end=3))
-    return Edge(src=src, dst=dst, level="class", weight=1, kinds=("injects",), evidence=(ev,))
+    return Edge(src=src, dst=dst, level="class", weight=1, kinds=("import",), evidence=(ev,))
 
 
 def _parsed_file() -> ParsedFile:
@@ -46,7 +46,7 @@ def _parsed_file() -> ParsedFile:
         name="run",
         signature="public void run(Repo repo)",
         span=Span(start=5, end=9),
-        complexity=2,
+        branches=1,
         is_public=True,
     )
     decl = TypeDecl(
@@ -66,7 +66,7 @@ def _parsed_file() -> ParsedFile:
         loc=8,
         imports=(Import(target="q.Repo", line=1),),
         types=(decl,),
-        refs=(Ref(src="p.AService", target="Repo", kind="injects", line=5),),
+        refs=(Ref(src="p.AService", target="Repo", usage="injects", line=5),),
     )
 
 

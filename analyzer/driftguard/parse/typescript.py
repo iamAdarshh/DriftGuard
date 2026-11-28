@@ -12,10 +12,35 @@ from typing import Literal
 import tree_sitter as ts
 import tree_sitter_typescript as tsts
 
-from driftguard.model.types import Import, Method, ParsedFile, Ref, RefKind, Span, TypeDecl
+from driftguard.model.types import (
+    ExportedName,
+    Import,
+    ImportedName,
+    Method,
+    ParsedFile,
+    Ref,
+    Span,
+    TypeDecl,
+    Usage,
+)
 from driftguard.parse.common import line, loc, one_line, own_branches, span, text
 
-_QUERY_SOURCE = """
+# Branch points per function (PLAN 3.2): a versioned list, published in the report.
+# Bump the version (and PARSER_REVISION) whenever the list changes.
+BRANCH_RULES_VERSION = "typescript-1"
+BRANCH_NODES: tuple[str, ...] = (
+    "catch_clause",
+    "do_statement",
+    "for_in_statement",
+    "for_statement",
+    "if_statement",
+    "switch_case",  # `default` is a separate node and not a branch
+    "ternary_expression",
+    "while_statement",
+)
+BRANCH_OPERATORS: tuple[str, ...] = ("&&", "||", "??")
+
+_QUERY_SOURCE = f"""
 (type_identifier) @type
 (nested_type_identifier) @scoped
 (type_parameter name: (type_identifier) @type_param)
@@ -30,11 +55,8 @@ _QUERY_SOURCE = """
 [(method_definition) (function_declaration) (generator_function_declaration)] @method
 (variable_declarator value: [(arrow_function) (function_expression)]) @fn_var
 (public_field_definition value: [(arrow_function) (function_expression)]) @fn_field
-[
-  (if_statement) (for_statement) (for_in_statement) (while_statement) (do_statement)
-  (catch_clause) (ternary_expression) (switch_case)
-] @branch
-(binary_expression operator: ["&&" "||" "??"]) @branch
+[{" ".join(f"({n})" for n in BRANCH_NODES)}] @branch
+(binary_expression operator: [{" ".join(f'"{o}"' for o in BRANCH_OPERATORS)}]) @branch
 (comment) @comment
 (ERROR) @error
 """
@@ -119,6 +141,7 @@ def parse_typescript(path: str, source: bytes) -> ParsedFile:
         package=posixpath.dirname(path),
         loc=loc(source, captures.get("comment", [])),
         imports=_imports(root, captures.get("dynamic_import", [])),
+        exports=_exports(root),
         types=(file_decl,),
         refs=_refs(path, captures, decls, angular),
         parse_errors=errors if errors or not root.has_error else 1,  # MISSING nodes only
@@ -168,39 +191,115 @@ def _imports(root: ts.Node, dynamic: list[ts.Node]) -> tuple[Import, ...]:
         source = child.child_by_field_name("source")
         if source is None or child.type not in ("import_statement", "export_statement"):
             continue
-        names: set[str] = set()
-        wildcard = child.type == "export_statement" and any(c.type == "*" for c in child.children)
+        reexport = child.type == "export_statement"
+        names: set[ImportedName] = set()
         for clause in child.named_children:
-            if clause.type in ("import_clause", "export_clause"):
-                wildcard |= _collect_bound_names(clause, names)
+            if clause.type in ("import_clause", "export_clause", "namespace_export"):
+                _collect_bindings(clause, names)
         imports.append(
             Import(
                 target=_string_value(source),
                 line=line(child),
-                is_wildcard=wildcard,
-                names=tuple(sorted(names)),
+                kind="reexport" if reexport else "import",
+                is_wildcard=reexport and any(c.type == "*" for c in child.children),
+                type_only=_has_type_keyword(child),
+                names=tuple(sorted(names, key=lambda n: (n.local, n.imported))),
             )
         )
-    imports += [Import(target=_string_value(s), line=line(s)) for s in dynamic]  # lazy routes
-    return tuple(sorted(imports, key=lambda i: (i.line, i.target, i.names)))
+    imports += [
+        Import(target=_string_value(s), line=line(s), kind="dynamic") for s in dynamic
+    ]  # literal `import('./x')`: Angular lazy routes
+    return tuple(sorted(imports, key=lambda i: (i.line, i.target, i.kind)))
 
 
-def _collect_bound_names(clause: ts.Node, names: set[str]) -> bool:
-    """Add the local names an import/export clause binds; True for `* as ns`."""
-    wildcard = False
+def _has_type_keyword(node: ts.Node) -> bool:
+    return any(c.type == "type" and not c.is_named for c in node.children)
+
+
+def _collect_bindings(clause: ts.Node, names: set[ImportedName]) -> None:
+    """Bindings of an import / export clause (`import {A as B}`, `export * as ns`)."""
+    if clause.type == "namespace_export":  # export * as ns from '...'
+        for c in clause.named_children:
+            if c.type == "identifier":
+                names.add(ImportedName(imported="*", local=text(c)))
+        return
     for part in clause.named_children:
         if part.type == "identifier":  # default import
-            names.add(text(part))
-        elif part.type == "namespace_import":
-            wildcard = True
-            names.update(text(c) for c in part.named_children if c.type == "identifier")
+            names.add(ImportedName(imported="default", local=text(part)))
+        elif part.type == "namespace_import":  # import * as ns
+            for c in part.named_children:
+                if c.type == "identifier":
+                    names.add(ImportedName(imported="*", local=text(c)))
         elif part.type in ("named_imports", "export_clause"):
-            wildcard |= _collect_bound_names(part, names)
+            _collect_bindings(part, names)
         elif part.type in ("import_specifier", "export_specifier"):
-            bound = part.child_by_field_name("alias") or part.child_by_field_name("name")
-            if bound is not None:
-                names.add(text(bound))
-    return wildcard
+            name = part.child_by_field_name("name")
+            alias = part.child_by_field_name("alias")
+            if name is not None:
+                names.add(
+                    ImportedName(
+                        imported=text(name),
+                        local=text(alias if alias is not None else name),
+                        type_only=_has_type_keyword(part),
+                    )
+                )
+
+
+_DECLARATIONS = frozenset(
+    {
+        "class_declaration",
+        "abstract_class_declaration",
+        "interface_declaration",
+        "type_alias_declaration",
+        "enum_declaration",
+        "function_declaration",
+        "generator_function_declaration",
+    }
+)
+
+
+def _exports(root: ts.Node) -> tuple[ExportedName, ...]:
+    """Names the file exports itself (re-exports with a source are imports)."""
+    found: set[ExportedName] = set()
+    for stmt in root.named_children:
+        if stmt.type != "export_statement" or stmt.child_by_field_name("source") is not None:
+            continue
+        is_default = any(c.type == "default" for c in stmt.children)
+        declaration = stmt.child_by_field_name("declaration")
+        value = stmt.child_by_field_name("value")
+        if declaration is not None:
+            for name in _declared_names(declaration):
+                found.add(ExportedName(exported="default" if is_default else name, local=name))
+            if is_default and not _declared_names(declaration):
+                found.add(ExportedName(exported="default", local="default"))
+        elif value is not None and is_default:  # export default foo;
+            local = text(value) if value.type == "identifier" else "default"
+            found.add(ExportedName(exported="default", local=local))
+        for clause in stmt.named_children:
+            if clause.type != "export_clause":
+                continue
+            for spec in clause.named_children:
+                name = spec.child_by_field_name("name")
+                alias = spec.child_by_field_name("alias")
+                if name is not None:
+                    exported = text(alias if alias is not None else name)
+                    found.add(ExportedName(exported=exported, local=text(name)))
+    return tuple(sorted(found, key=lambda e: (e.exported, e.local)))
+
+
+def _declared_names(declaration: ts.Node) -> list[str]:
+    if declaration.type in _DECLARATIONS:
+        name = declaration.child_by_field_name("name")
+        return [text(name)] if name is not None else []
+    if declaration.type in ("lexical_declaration", "variable_declaration"):
+        return [
+            text(n)
+            for d in declaration.named_children
+            if d.type == "variable_declarator"
+            and (n := d.child_by_field_name("name")) is not None
+            and n.type == "identifier"
+        ]
+    return []
 
 
 # ------------------------------------------------------------------- methods
@@ -222,7 +321,7 @@ def _methods(captures: dict[str, list[ts.Node]]) -> tuple[Method, ...]:
             name=_method_name(node),
             signature=_signature(node),
             span=span(node),
-            complexity=1 + branches,
+            branches=branches,
             is_public=_is_public(node),
         )
         for node, branches in zip(nodes, own, strict=True)
@@ -277,12 +376,12 @@ def _refs(
     skip = {text(n) for n in captures.get("type_param", [])}
     skip.update(text(name) for d in decls if (name := d.child_by_field_name("name")) is not None)
 
-    found: set[tuple[int, RefKind, str]] = set()
+    found: set[tuple[int, Usage, str]] = set()
 
-    def add(node: ts.Node, kind: RefKind) -> None:
+    def add(node: ts.Node, usage: Usage) -> None:
         target = "".join(text(node).split())
         if target and target not in skip:
-            found.add((line(node), kind, target))
+            found.add((line(node), usage, target))
 
     for node in (*captures.get("type", []), *captures.get("scoped", [])):
         parent = node.parent
@@ -304,11 +403,11 @@ def _refs(
             add(first, "injects")
 
     return tuple(
-        Ref(src=path, target=target, kind=kind, line=ln) for ln, kind, target in sorted(found)
+        Ref(src=path, target=target, usage=usage, line=ln) for ln, usage, target in sorted(found)
     )
 
 
-def _context(node: ts.Node, angular: set[int]) -> RefKind:
+def _context(node: ts.Node, angular: set[int]) -> Usage:
     """Classify a type name by the nearest meaningful ancestor."""
     current = node
     while (parent := current.parent) is not None:

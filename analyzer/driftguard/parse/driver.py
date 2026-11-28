@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import msgspec
 
 from driftguard.model.types import ParsedFile
+from driftguard.parse import java, typescript
 from driftguard.parse.java import parse_java
 from driftguard.parse.typescript import parse_typescript
 
@@ -22,7 +23,13 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 # Bump whenever extraction logic changes: invalidates every cached parse.
-PARSER_REVISION = 2
+PARSER_REVISION = 3
+
+# Versioned branch-point rules per language (PLAN 3.2), published in the report.
+BRANCH_RULES: dict[str, str] = {
+    "java": java.BRANCH_RULES_VERSION,
+    "typescript": typescript.BRANCH_RULES_VERSION,
+}
 
 _PARSERS: dict[str, Callable[[str, bytes], ParsedFile]] = {
     ".java": parse_java,
@@ -59,7 +66,8 @@ def parse_file(path: str, source: bytes) -> ParsedFile:
 def parser_fingerprint() -> str:
     """Everything that can change a `ParsedFile` for the same input bytes."""
     packages = ("driftguard", "tree-sitter", "tree-sitter-java", "tree-sitter-typescript")
-    return ";".join([f"rev={PARSER_REVISION}", *(f"{p}={version(p)}" for p in packages)])
+    rules = (f"{lang}={rules}" for lang, rules in sorted(BRANCH_RULES.items()))
+    return ";".join([f"rev={PARSER_REVISION}", *rules, *(f"{p}={version(p)}" for p in packages)])
 
 
 def parse_sources(

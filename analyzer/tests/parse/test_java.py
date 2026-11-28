@@ -1,6 +1,6 @@
 import msgspec
 
-from driftguard.model.types import ParsedFile, Ref, RefKind
+from driftguard.model.types import ParsedFile, Ref, Usage
 from driftguard.parse.java import parse_java
 
 SERVICE = b"""package de.tum.app;
@@ -53,18 +53,18 @@ def _parse() -> ParsedFile:
     return parse_java("src/main/java/de/tum/app/UserService.java", SERVICE)
 
 
-def _refs(pf: ParsedFile, kind: RefKind) -> set[str]:
-    return {r.target for r in pf.refs if r.kind == kind}
+def _refs(pf: ParsedFile, usage: Usage) -> set[str]:
+    return {r.target for r in pf.refs if r.usage == usage}
 
 
 def test_package_imports_and_types() -> None:
     pf = _parse()
     assert pf.language == "java"
     assert pf.package == "de.tum.app"
-    assert [(i.target, i.line, i.is_static, i.is_wildcard) for i in pf.imports] == [
-        ("java.util.Map.entry", 3, True, False),
-        ("de.tum.repo.*", 4, False, True),
-        ("de.tum.repo.UserRepository", 5, False, False),
+    assert [(i.target, i.line, i.kind, i.is_wildcard) for i in pf.imports] == [
+        ("java.util.Map.entry", 3, "static_import", False),
+        ("de.tum.repo.*", 4, "import", True),
+        ("de.tum.repo.UserRepository", 5, "import", False),
     ]
     assert [(t.fqn, t.kind, t.is_public) for t in pf.types] == [
         ("de.tum.app.UserService", "class", True),
@@ -76,7 +76,7 @@ def test_package_imports_and_types() -> None:
     assert pf.parse_errors == 0
 
 
-def test_ref_kinds() -> None:
+def test_ref_usages() -> None:
     pf = _parse()
     assert _refs(pf, "extends") == {"Base"}
     assert _refs(pf, "implements") == {"Api", "de.tum.x.Other"}
@@ -102,14 +102,14 @@ def test_refs_attributed_to_their_top_level_type() -> None:
     assert all(isinstance(r, Ref) for r in pf.refs)
 
 
-def test_methods_signatures_and_complexity() -> None:
+def test_methods_signatures_and_branches() -> None:
     service, internal = _parse().types
     methods = {m.name: m for m in service.methods}
     assert set(methods) == {"UserService", "score", "run", "self"}
-    # 1 + if + && + || + for + while + catch + ternary + 2 cases; anonymous run() counts alone
-    assert methods["score"].complexity == 10
-    assert methods["run"].complexity == 2
-    assert methods["self"].complexity == 1
+    # if + && + || + for + while + catch + ternary + 2 cases; anonymous run() counts alone
+    assert methods["score"].branches == 9
+    assert methods["run"].branches == 1
+    assert methods["self"].branches == 0
     assert methods["score"].signature == "public int score(int a, T t) throws IOException"
     assert methods["score"].is_public
     assert not methods["self"].is_public
@@ -148,5 +148,18 @@ def test_output_is_deterministic() -> None:
 
 
 def test_refs_sorted_and_unique() -> None:
-    refs = [(r.line, r.kind, r.target, r.src) for r in _parse().refs]
+    refs = [(r.line, r.usage, r.target, r.src) for r in _parse().refs]
     assert refs == sorted(set(refs))
+
+
+def test_nested_types_are_named_under_their_top_level_type() -> None:
+    src = b"""package p;
+public class Outer {
+    public static class Inner { enum Mode { A } }
+    interface Callback {}
+    void f() { class Local {} }
+}
+"""
+    (outer,) = parse_java("Outer.java", src).types
+    # `Local` is declared inside a method body and is not nameable from outside
+    assert outer.nested == ("p.Outer.Callback", "p.Outer.Inner", "p.Outer.Inner.Mode")
