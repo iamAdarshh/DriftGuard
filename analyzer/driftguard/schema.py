@@ -294,7 +294,8 @@ class LedgerEntry(_Model):
     model: str
     input_tokens: int
     output_tokens: int
-    cost_eur: Number
+    cost_eur: Number | None = None
+    cost_usd: Number | None = None
     cached: bool
 
 

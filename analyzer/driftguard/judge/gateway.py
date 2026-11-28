@@ -7,6 +7,13 @@ from typing import Protocol
 class GatewayError(RuntimeError):
     """A gateway request failed or returned an unusable envelope."""
 
+    def __init__(
+        self, message: str, *, usage: tuple[int, int] | None = None, dispatched: bool = True
+    ) -> None:
+        super().__init__(message)
+        self.usage = usage
+        self.dispatched = dispatched
+
 
 @dataclass(frozen=True, slots=True)
 class Request:
@@ -14,6 +21,7 @@ class Request:
     evidence: str
     max_output_tokens: int
     temperature: int = 0
+    output_schema: dict[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +43,7 @@ class Gateway(Protocol):
         ...
 
     def count_input_tokens(self, request: Request) -> int:
-        """Count or safely upper-bound all input tokens locally."""
+        """Count or safely upper-bound the full input before generation."""
         ...
 
     def complete(self, request: Request) -> Completion:

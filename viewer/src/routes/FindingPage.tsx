@@ -1,10 +1,12 @@
 import { Check, ExternalLink, Link2, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { CitationLinks } from "../components/CitationLinks";
 import { ModuleMap } from "../components/ModuleMap";
 import { RepoData } from "../components/RepoData";
 import { EmptyState, ErrorState, Skeleton } from "../components/states";
 import { Button } from "../components/ui/button";
+import { judgementCitations, sourceLink } from "../lib/citations";
 import { useSource } from "../lib/data";
 import { describeFact, LABELS, TACTICS, TYPES } from "../lib/findings";
 import { exploreUrl, graphIndex } from "../lib/graph";
@@ -18,11 +20,9 @@ import type { Analysis, Finding } from "../types/analysis";
 type Evidence = Finding["evidence"][number];
 
 function CodeExcerpt({ analysis, ev }: { analysis: Analysis; ev: Evidence }) {
-  const { repo, sha, url } = analysis.meta;
+  const { repo, sha } = analysis.meta;
   const source = useSource(repo, sha, ev.file, ev.start_line, ev.end_line);
-  const upstream = url.startsWith("https://")
-    ? `${url}/blob/${sha}/${ev.file}#L${ev.start_line}-L${ev.end_line}`
-    : null;
+  const upstream = sourceLink(analysis.meta, ev);
   return (
     <div className="min-w-0">
       <div className="flex items-center gap-3 border-b border-border px-4 py-2 font-mono text-xs text-text-2">
@@ -104,6 +104,7 @@ function FindingView({
 }) {
   const navigate = useNavigate();
   const [selected, setSelected] = useState(0);
+  const [cited, setCited] = useState<Evidence | null>(null);
   const [copied, setCopied] = useState(false);
   const index = graphIndex(analysis);
   const repo = analysis.meta.repo;
@@ -124,7 +125,7 @@ function FindingView({
       ),
     [analysis, finding, nodeSet],
   );
-  const ev = finding.evidence[selected];
+  const ev = cited ?? finding.evidence[selected];
   const tactics = finding.tactics ?? [];
 
   return (
@@ -222,6 +223,11 @@ function FindingView({
                       .
                     </span>{" "}
                     {finding.judgement.interpretation}
+                    <CitationLinks
+                      meta={analysis.meta}
+                      spans={judgementCitations(finding)}
+                      onSelect={setCited}
+                    />
                   </p>
                 </div>
                 {finding.judgement.effort && (
@@ -309,11 +315,14 @@ function FindingView({
                 key={`${e.file}:${e.start_line}`}
                 type="button"
                 role="tab"
-                aria-selected={i === selected}
-                onClick={() => setSelected(i)}
+                aria-selected={i === selected && !cited}
+                onClick={() => {
+                  setSelected(i);
+                  setCited(null);
+                }}
                 className={cn(
                   "cursor-pointer rounded-control border px-3 py-1 text-sm transition-colors duration-(--duration-fast)",
-                  i === selected
+                  i === selected && !cited
                     ? "border-accent bg-accent text-accent-ink"
                     : "border-border bg-surface hover:bg-surface-2",
                 )}
@@ -325,7 +334,7 @@ function FindingView({
           <div role="tabpanel">
             {ev && (
               <CodeExcerpt
-                key={`${ev.file}:${ev.start_line}`}
+                key={`${ev.file}:${ev.start_line}:${ev.end_line}`}
                 analysis={analysis}
                 ev={ev}
               />

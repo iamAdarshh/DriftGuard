@@ -15,6 +15,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { EdgeTable } from "../components/EdgeTable";
 import { FindingList } from "../components/FindingList";
 import { ModuleMap } from "../components/ModuleMap";
+import { ReportJudgements } from "../components/ReportJudgements";
 import { EmptyState, ErrorState, Loading } from "../components/states";
 import { Button } from "../components/ui/button";
 import { useAnalysis, useIndex } from "../lib/data";
@@ -30,8 +31,7 @@ import {
 import { cn, formatLines, formatPercent } from "../lib/utils";
 import type { Analysis, Edge, Node } from "../types/analysis";
 
-/* DESIGN.md §2.2: verdict strip → Fix first (Top 5) → module map. Shows only what
-   the analysis contains: no findings yet means an explained empty state, not samples. */
+/* Facts and ranked findings lead into the judgements and module map. */
 
 function Cell({
   label,
@@ -350,6 +350,7 @@ function Overview({
 
   const m = analysis.meta;
   const snapshot = m.snapshot;
+  const showVerdictStrip = verdicts && snapshot === "head";
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-end gap-4">
@@ -391,7 +392,7 @@ function Overview({
               ))}
             </nav>
           )}
-          {hasPreAi && (
+          {hasPreAi && !showVerdictStrip && (
             <Button asChild>
               <Link to={`/${encodeURIComponent(m.repo)}/drift`}>
                 <History aria-hidden="true" />
@@ -427,9 +428,7 @@ function Overview({
         </div>
       </div>
 
-      {verdicts && snapshot === "head" && (
-        <VerdictStrip repo={m.repo} verdicts={verdicts} />
-      )}
+      {showVerdictStrip && <VerdictStrip repo={m.repo} verdicts={verdicts} />}
 
       <FactStrip analysis={analysis} />
 
@@ -450,6 +449,8 @@ function Overview({
           </div>
           <FindingList analysis={analysis} />
         </section>
+
+        <ReportJudgements key={`${m.repo}:${m.sha}`} analysis={analysis} />
 
         <section
           aria-labelledby="map-title"
