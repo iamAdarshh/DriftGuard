@@ -1,5 +1,7 @@
 import { Moon, Search, Sun } from "lucide-react";
+import { KBarProvider, useKBar } from "kbar";
 import { Link, Outlet, useMatches } from "react-router";
+import { CommandPalette } from "./CommandPalette";
 import { useTheme } from "../lib/theme";
 import { Button } from "./ui/button";
 
@@ -70,7 +72,22 @@ function Breadcrumbs() {
 }
 
 export function AppShell() {
+  return (
+    <KBarProvider
+      options={{
+        animations: { enterMs: 120, exitMs: 100 },
+        disableScrollbarManagement: true,
+      }}
+    >
+      <Shell />
+      <CommandPalette />
+    </KBarProvider>
+  );
+}
+
+function Shell() {
   const { theme, toggle } = useTheme();
+  const { query } = useKBar();
   return (
     <>
       <a
@@ -86,8 +103,8 @@ export function AppShell() {
         <Button
           variant="shell"
           className="min-w-60 justify-start max-lg:min-w-0"
-          disabled
-          title="Command palette: coming with the search page"
+          onClick={() => query.toggle()}
+          aria-keyshortcuts="Meta+K Control+K"
         >
           <Search aria-hidden="true" />
           <span className="max-lg:sr-only">Jump to module, class, finding</span>

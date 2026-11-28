@@ -4,15 +4,15 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { resultsPlugin } from "./dev/results-plugin.ts";
 
+const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const results = fileURLToPath(new URL("../results", import.meta.url));
 
 // https://vite.dev/config/
 export default defineConfig({
-  devtools: {
-    // Remove this `apply` property to enable devtools for build as well
-    apply: "serve",
-  },
-  plugins: [react(), tailwindcss(), resultsPlugin(results)],
+  // Off: Vite DevTools claims ⌘K / Ctrl+K for its own palette, which is DriftGuard's
+  // command palette (DESIGN.md §2), and adds a floating button over the app.
+  devtools: false,
+  plugins: [react(), tailwindcss(), resultsPlugin(results, repoRoot)],
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],

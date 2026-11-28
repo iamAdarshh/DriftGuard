@@ -14,6 +14,7 @@ import { ModuleMap } from "../components/ModuleMap";
 import { EmptyState, ErrorState, Loading } from "../components/states";
 import { Button } from "../components/ui/button";
 import { useAnalysis, useIndex } from "../lib/data";
+import { exploreUrl } from "../lib/graph";
 import { defaultThreshold } from "../lib/map";
 import {
   displayName,
@@ -103,10 +104,12 @@ function FactStrip({ analysis }: { analysis: Analysis }) {
 }
 
 function SelectionSummary({
+  repo,
   group,
   edges,
   byId,
 }: {
+  repo: string;
   group: Node | null;
   edges: Edge[];
   byId: Map<string, Node>;
@@ -138,6 +141,9 @@ function SelectionSummary({
     <div className="grid gap-1">
       <p>
         <span className="font-semibold">{group.name}</span>{" "}
+        <Link to={exploreUrl(repo, group.id)} className="text-sm">
+          Open its modules
+        </Link>{" "}
         <span className="font-mono text-xs text-text-2">
           {m.lines.toLocaleString("en-US")} lines · {m.classes} classes ·{" "}
           {m.commits} commits · {m.authors} authors · max {m.max_branches}{" "}
@@ -364,7 +370,12 @@ function Overview({
           </div>
 
           <div aria-live="polite" className="border-t border-border px-4 py-3">
-            <SelectionSummary group={selectedGroup} edges={edges} byId={byId} />
+            <SelectionSummary
+              repo={m.repo}
+              group={selectedGroup}
+              edges={edges}
+              byId={byId}
+            />
           </div>
           <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-4 py-3 text-xs text-text-2">
             <span>
