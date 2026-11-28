@@ -126,6 +126,7 @@ repos:
       - "scripts/experimental/**"  # (D2)
       - "packages/@n8n/backend-test-utils/**"  # test helpers (D9)
       - "packages/frontend/@n8n/frontend-test-utils/**"  # test helpers (D9)
+      - "packages/@n8n/node-cli/src/template/**"  # scaffolding templates for new nodes (D9)
     groups:  # D2; `packages/extensions/**` does not exist at this SHA
       - name: core
         paths: ["packages/core/**"]

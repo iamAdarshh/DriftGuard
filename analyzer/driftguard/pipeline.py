@@ -176,9 +176,15 @@ def analyze_directory(
         digest.update(f"{rel}\0{len(data)}\0".encode())
         digest.update(data)
     sha = digest.hexdigest()
+    # Repo-relative, never an absolute path: the output must be byte-identical on
+    # every machine and must not carry a local home folder.
+    try:
+        url = path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        url = path.name
     repo = RepoConfig(
         id=repo_id,
-        url=path.resolve().as_uri(),
+        url=url,
         role="robustness",
         snapshots=Snapshots(head=sha),
         languages=("java", "typescript"),

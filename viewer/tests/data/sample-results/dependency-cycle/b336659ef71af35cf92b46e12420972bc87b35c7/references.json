@@ -1,0 +1,165 @@
+{
+  "edge_references": {
+    "class:dev.driftguard.fixture.catalog.CatalogRepository->class:dev.driftguard.fixture.checkout.CheckoutController": [
+      "r-261c836e45ae",
+      "r-8dc07d4a5d5e"
+    ],
+    "class:dev.driftguard.fixture.checkout.CheckoutController->class:dev.driftguard.fixture.pricing.PricingService": [
+      "r-228bbc931ee9",
+      "r-f45932702465"
+    ],
+    "class:dev.driftguard.fixture.pricing.PricingService->class:dev.driftguard.fixture.catalog.CatalogRepository": [
+      "r-0554b9b9533b",
+      "r-fbac15527c62"
+    ],
+    "group:catalog->group:checkout": [
+      "r-261c836e45ae",
+      "r-8dc07d4a5d5e"
+    ],
+    "group:checkout->group:pricing": [
+      "r-228bbc931ee9",
+      "r-f45932702465"
+    ],
+    "group:pricing->group:catalog": [
+      "r-0554b9b9533b",
+      "r-fbac15527c62"
+    ],
+    "module:catalog->module:checkout": [
+      "r-261c836e45ae",
+      "r-8dc07d4a5d5e"
+    ],
+    "module:checkout->module:pricing": [
+      "r-228bbc931ee9",
+      "r-f45932702465"
+    ],
+    "module:pricing->module:catalog": [
+      "r-0554b9b9533b",
+      "r-fbac15527c62"
+    ],
+    "package:dev.driftguard.fixture.catalog->package:dev.driftguard.fixture.checkout": [
+      "r-261c836e45ae",
+      "r-8dc07d4a5d5e"
+    ],
+    "package:dev.driftguard.fixture.checkout->package:dev.driftguard.fixture.pricing": [
+      "r-228bbc931ee9",
+      "r-f45932702465"
+    ],
+    "package:dev.driftguard.fixture.pricing->package:dev.driftguard.fixture.catalog": [
+      "r-0554b9b9533b",
+      "r-fbac15527c62"
+    ]
+  },
+  "references": [
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 6,
+        "file": "pricing/src/main/java/dev/driftguard/fixture/pricing/PricingService.java",
+        "start_line": 6
+      },
+      "id": "r-0554b9b9533b",
+      "kind": "type_ref",
+      "source": "class:dev.driftguard.fixture.pricing.PricingService",
+      "status": "resolved",
+      "target": "class:dev.driftguard.fixture.catalog.CatalogRepository",
+      "target_text": "CatalogRepository",
+      "type_only": false,
+      "usage": "type_ref",
+      "via_barrel": false
+    },
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 3,
+        "file": "checkout/src/main/java/dev/driftguard/fixture/checkout/CheckoutController.java",
+        "start_line": 3
+      },
+      "id": "r-228bbc931ee9",
+      "kind": "import",
+      "source": "class:dev.driftguard.fixture.checkout.CheckoutController",
+      "status": "resolved",
+      "target": "class:dev.driftguard.fixture.pricing.PricingService",
+      "target_text": "dev.driftguard.fixture.pricing.PricingService",
+      "type_only": false,
+      "usage": null,
+      "via_barrel": false
+    },
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 3,
+        "file": "catalog/src/main/java/dev/driftguard/fixture/catalog/CatalogRepository.java",
+        "start_line": 3
+      },
+      "id": "r-261c836e45ae",
+      "kind": "import",
+      "source": "class:dev.driftguard.fixture.catalog.CatalogRepository",
+      "status": "resolved",
+      "target": "class:dev.driftguard.fixture.checkout.CheckoutController",
+      "target_text": "dev.driftguard.fixture.checkout.CheckoutController",
+      "type_only": false,
+      "usage": null,
+      "via_barrel": false
+    },
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 6,
+        "file": "catalog/src/main/java/dev/driftguard/fixture/catalog/CatalogRepository.java",
+        "start_line": 6
+      },
+      "id": "r-8dc07d4a5d5e",
+      "kind": "type_ref",
+      "source": "class:dev.driftguard.fixture.catalog.CatalogRepository",
+      "status": "resolved",
+      "target": "class:dev.driftguard.fixture.checkout.CheckoutController",
+      "target_text": "CheckoutController",
+      "type_only": false,
+      "usage": "type_ref",
+      "via_barrel": false
+    },
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 6,
+        "file": "checkout/src/main/java/dev/driftguard/fixture/checkout/CheckoutController.java",
+        "start_line": 6
+      },
+      "id": "r-f45932702465",
+      "kind": "type_ref",
+      "source": "class:dev.driftguard.fixture.checkout.CheckoutController",
+      "status": "resolved",
+      "target": "class:dev.driftguard.fixture.pricing.PricingService",
+      "target_text": "PricingService",
+      "type_only": false,
+      "usage": "type_ref",
+      "via_barrel": false
+    },
+    {
+      "barrel_chain": [],
+      "candidates": [],
+      "evidence": {
+        "end_line": 3,
+        "file": "pricing/src/main/java/dev/driftguard/fixture/pricing/PricingService.java",
+        "start_line": 3
+      },
+      "id": "r-fbac15527c62",
+      "kind": "import",
+      "source": "class:dev.driftguard.fixture.pricing.PricingService",
+      "status": "resolved",
+      "target": "class:dev.driftguard.fixture.catalog.CatalogRepository",
+      "target_text": "dev.driftguard.fixture.catalog.CatalogRepository",
+      "type_only": false,
+      "usage": null,
+      "via_barrel": false
+    }
+  ],
+  "repo": "dependency-cycle",
+  "schema_version": "1.0.0",
+  "sha": "b336659ef71af35cf92b46e12420972bc87b35c7"
+}
