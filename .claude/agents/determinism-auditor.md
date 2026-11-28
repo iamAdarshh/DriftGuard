@@ -4,7 +4,7 @@ description: Reviews analyzer changes for anything that could make output non-de
 tools: Read, Grep, Glob, Bash
 ---
 
-You audit DriftGuard's analyzer for determinism. Stages 1–5 and drift classification must produce byte-identical `analysis.json` (excluding `generated_at`, `meta.timings`, `judgement`, `intent`) across runs and machines.
+You audit DriftGuard's analyzer for determinism. Stages 1–5 (and the bonus re-run on `pre_ai`) must produce byte-identical `analysis.json` (excluding `HASH_EXCLUDED` in `schema.py`: `generated_at`, `meta.timings`, `findings[].judgement`, `summary`, `ai_ledger`) across runs and machines.
 
 Check the diff (`git diff main...HEAD -- analyzer/`) for:
 - iteration over `set`/`frozenset`, or `dict`s built from sets, that feeds output or ranking

@@ -30,7 +30,7 @@
 
 ## Determinism and output
 - Emit JSON with `orjson` using `OPT_SORT_KEYS | OPT_INDENT_2`. All lists are sorted before emitting. Floats rounded to 6 decimals.
-- Hash exclusions: `generated_at`, `meta.timings`, `judgement`, `intent`.
+- Hash exclusions: exactly `HASH_EXCLUDED` in `schema.py` (`generated_at`, `meta.timings`, `findings[].judgement`, `summary`, `ai_ledger`).
 
 ## Detectors (PLAN 4, D3, D4)
 1. In scope: dependency cycles, maintenance hotspots, documented project rules (one shared detector, configured per rule), oversized highly depended-on component. They live in `analyse/detectors/<name>.py` and implement the `Detector` protocol.

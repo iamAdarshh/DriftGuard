@@ -1,6 +1,6 @@
 ---
 name: llm-judge
-description: Rules for building evidence packs, prompts and validation for DriftGuard's LLM judge (finding judgements and drift intent). Use when working in analyzer/driftguard/judge/ or editing prompts.
+description: Rules for building evidence packs, prompts and validation for DriftGuard's LLM judge (finding judgements and the per-repo summary). Use when working in analyzer/driftguard/judge/ or editing prompts.
 ---
 
 # LLM judge
@@ -17,20 +17,20 @@ description: Rules for building evidence packs, prompts and validation for Drift
 - neighbour names (in/out), class and method signatures
 - **one** bounded code snippet: the largest/most complex methods ±10 lines, **with line numbers**
 - last 5 commit messages touching the file(s)
-- for drift: the before/after facts + commit messages/PR titles + matching ADR/README lines
+- bonus case study only: the maintainer's documented rationale (PR text, ADR/README lines)
 
-## Output (pydantic-validated JSON)
-Finding: `responsibilities[]`, `violated_tactic`, `assessment` (≤ 2 sentences), `evidence_lines[]`, `suggested_fix_tactic`, `first_step`, `confidence` (0–1).
-Drift intent: `intentional` (yes/no/unclear), `which_tactic`, `evidence` (commit SHAs, lines), `reason` (1 sentence).
+## Output (pydantic-validated JSON = `schema.Judgement`, PLAN §6.1)
+Per finding: `maintenance_task` (which task may be harder), `interpretation`, `first_inspection`, `uncertainty`, `tactic`, `evidence_ids`. "Insufficient evidence" is an allowed answer.
+Per repo: `schema.Summary` (`text`, `finding_ids`): every repo-specific claim cites a finding id.
 
-## Validation (drop the judgement on failure; never retry with a looser prompt)
-- tactic names ∈ catalogue
-- every `evidence_lines` entry lies inside the snippet sent
-- assessment mentions at least one fact from the pack
+## Validation (on failure show the factual card; never retry with a looser prompt)
+- `tactic` ∈ the tactics PLAN §4.3 allows for this finding, plus `none` and `insufficient_evidence` (D4). It may reject a tactic, never introduce one
+- every cited evidence id / line range lies inside the packet sent
+- the interpretation mentions at least one fact from the packet
 
 ## Settings
 - temperature 0, a fixed model id, prompts versioned in `judge/prompts/<name>.v<N>.md`
-- cache key = sha256(prompt version + model + evidence pack); the cache lives in `.cache/judge.sqlite`
+- cache key = sha256(evidence pack + prompt version + model id + settings); the cache lives in `.cache/judge.sqlite`
 - ledger entry per call: purpose, model, tokens in/out, € estimate, cache_hit
 
 ## Budget

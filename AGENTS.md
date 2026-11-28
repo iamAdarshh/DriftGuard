@@ -5,7 +5,7 @@ Plan: [`docs/PLAN.md`](docs/PLAN.md) · decisions: [`docs/decisions.md`](docs/de
 This file is the single source of rules for Codex and Claude Code (`CLAUDE.md` imports it).
 
 ## Non-negotiables
-1. **Stages 1–5 are deterministic.** Sort every emitted list; never emit from a `set`; seed any layout; round floats to 6 decimals. Only `generated_at`, `meta.timings`, `judgement` and `intent` are excluded from the determinism hash.
+1. **Stages 1–5 are deterministic.** Sort every emitted list; never emit from a `set`; seed any layout; round floats to 6 decimals. Only `generated_at`, `meta.timings` and the LLM outputs (`findings[].judgement`, `summary`, `ai_ledger`) are excluded from the determinism hash (`HASH_EXCLUDED` in `schema.py`).
 2. **The LLM lives only in `analyzer/driftguard/judge/`.** It never creates, removes or reorders findings. Evidence packets in, validated JSON out, every call cached and logged in the AI ledger.
 3. **`analysis.json` is a contract**, defined in `analyzer/driftguard/schema.py`. Change it only via the `schema-change` skill.
 4. **Every finding needs evidence:** node ids + file + line range + pinned SHA, and one evidence label: project rule violated / structural observation / maintenance hypothesis.

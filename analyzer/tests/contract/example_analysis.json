@@ -1,0 +1,66 @@
+{
+  "ai_ledger": [],
+  "edges": [
+    {"id": "class:org.keycloak.vault.FilesKeystoreVaultProviderFactory->class:org.keycloak.models.KeycloakSession", "kinds": ["import", "type_ref"], "level": "class", "references": 2, "source_files": 1, "src": "class:org.keycloak.vault.FilesKeystoreVaultProviderFactory", "dst": "class:org.keycloak.models.KeycloakSession", "type_only": false},
+    {"id": "group:services->group:server-spi", "kinds": ["import", "type_ref"], "level": "group", "references": 2, "source_files": 1, "src": "group:services", "dst": "group:server-spi", "type_only": false},
+    {"id": "module:services->module:server-spi", "kinds": ["import", "type_ref"], "level": "module", "references": 2, "source_files": 1, "src": "module:services", "dst": "module:server-spi", "type_only": false},
+    {"id": "package:org.keycloak.vault->package:org.keycloak.models", "kinds": ["import", "type_ref"], "level": "package", "references": 2, "source_files": 1, "src": "package:org.keycloak.vault", "dst": "package:org.keycloak.models", "type_only": false}
+  ],
+  "findings": [
+    {
+      "id": "oversized:class:org.keycloak.models.KeycloakSession",
+      "type": "oversized_component",
+      "label": "structural_observation",
+      "dimension": "structure",
+      "level": "class",
+      "title": "Example only: KeycloakSession is large and widely referenced",
+      "group": "group:server-spi",
+      "nodes": ["class:org.keycloak.models.KeycloakSession"],
+      "evidence": [{"file": "server-spi/src/main/java/org/keycloak/models/KeycloakSession.java", "start_line": 38, "end_line": 40}],
+      "reference_ids": ["r-000000000002"],
+      "facts": [
+        {"name": "incoming_references", "value": 2, "unit": "references", "percentile": 0.99},
+        {"name": "lines", "value": 120, "unit": "lines", "percentile": 0.95}
+      ],
+      "tactics": ["split_module"],
+      "activity_percentile": 0.5,
+      "exposure_percentile": 0.99,
+      "score": 0.745,
+      "first_inspection": "Open KeycloakSession and list which callers use which group of methods."
+    }
+  ],
+  "generated_at": "2026-11-28T02:30:00Z",
+  "groups": [
+    {"id": "group:server-spi", "modules": ["module:server-spi"], "name": "server-spi"},
+    {"id": "group:services", "modules": ["module:services"], "name": "services"}
+  ],
+  "meta": {
+    "branch_rules": {"java": "java-1", "typescript": "typescript-1"},
+    "committed_at": "2026-11-26T10:00:00+01:00",
+    "coverage": [
+      {"coverage": {"ambiguous": 0, "external": 0, "parse_error": 0, "ratio": 1.0, "resolved": 2, "unresolved": 0}, "language": "java", "target": 0.95}
+    ],
+    "excludes": ["**/src/test/**", "docs/**"],
+    "history": {"commits": 3, "excluded_bot": 1, "excluded_bulk": 0, "since": "2025-11-26"},
+    "languages": [{"files": 2, "language": "java", "lines": 150}],
+    "parser_fingerprint": "rev=3;java=java-1;typescript=typescript-1",
+    "repo": "keycloak",
+    "sha": "f291cdda9895cc33986290e8dfcf38960c798327",
+    "snapshot": "head",
+    "timings": {"lines_per_second": 150000.0, "stages": {"git": 0.1, "parse": 0.2}, "total": 0.3},
+    "tool_version": "0.1.0",
+    "url": "https://github.com/keycloak/keycloak"
+  },
+  "nodes": [
+    {"id": "class:org.keycloak.models.KeycloakSession", "language": "java", "level": "class", "metrics": {"authors": 2, "classes": 1, "commits": 2, "files": 1, "lines": 120, "max_branches": 0, "methods": 40}, "name": "KeycloakSession", "parent": "package:org.keycloak.models", "path": "server-spi/src/main/java/org/keycloak/models/KeycloakSession.java", "role": "other"},
+    {"id": "class:org.keycloak.vault.FilesKeystoreVaultProviderFactory", "language": "java", "level": "class", "metrics": {"authors": 1, "classes": 1, "commits": 1, "files": 1, "lines": 30, "max_branches": 1, "methods": 5}, "name": "FilesKeystoreVaultProviderFactory", "parent": "package:org.keycloak.vault", "path": "services/src/main/java/org/keycloak/vault/FilesKeystoreVaultProviderFactory.java", "role": "factory"},
+    {"coverage": {"ambiguous": 0, "external": 0, "parse_error": 0, "ratio": null, "resolved": 0, "unresolved": 0}, "id": "group:server-spi", "language": "java", "level": "group", "metrics": {"authors": 2, "classes": 1, "commits": 2, "files": 1, "lines": 120, "max_branches": 0, "methods": 40}, "name": "server-spi", "parent": null, "path": "", "position": {"x": 0.0, "y": 0.0}},
+    {"coverage": {"ambiguous": 0, "external": 0, "parse_error": 0, "ratio": 1.0, "resolved": 2, "unresolved": 0}, "id": "group:services", "language": "java", "level": "group", "metrics": {"authors": 1, "classes": 1, "commits": 1, "files": 1, "lines": 30, "max_branches": 1, "methods": 5}, "name": "services", "parent": null, "path": "", "position": {"x": 0.0, "y": 120.0}},
+    {"id": "module:server-spi", "language": "java", "level": "module", "metrics": {"authors": 2, "classes": 1, "commits": 2, "files": 1, "lines": 120, "max_branches": 0, "methods": 40}, "name": "server-spi", "parent": "group:server-spi", "path": "server-spi"},
+    {"id": "module:services", "language": "java", "level": "module", "metrics": {"authors": 1, "classes": 1, "commits": 1, "files": 1, "lines": 30, "max_branches": 1, "methods": 5}, "name": "services", "parent": "group:services", "path": "services"},
+    {"id": "package:org.keycloak.models", "language": "java", "level": "package", "metrics": {"authors": 2, "classes": 1, "commits": 2, "files": 1, "lines": 120, "max_branches": 0, "methods": 40}, "name": "org.keycloak.models", "parent": "module:server-spi", "path": "server-spi/src/main/java/org/keycloak/models"},
+    {"id": "package:org.keycloak.vault", "language": "java", "level": "package", "metrics": {"authors": 1, "classes": 1, "commits": 1, "files": 1, "lines": 30, "max_branches": 1, "methods": 5}, "name": "org.keycloak.vault", "parent": "module:services", "path": "services/src/main/java/org/keycloak/vault"}
+  ],
+  "ranking": ["oversized:class:org.keycloak.models.KeycloakSession"],
+  "schema_version": "1.0.0"
+}
