@@ -1,6 +1,7 @@
 import type { RouteObject } from "react-router";
 import { AppShell, type CrumbHandle } from "./components/AppShell";
 import { displayName } from "./lib/repos";
+import { Drift } from "./routes/Drift";
 import { NotFound, RouteError } from "./routes/NotFound";
 import { RepoOverview } from "./routes/RepoOverview";
 import { Repos } from "./routes/Repos";
@@ -17,6 +18,17 @@ export const routes: RouteObject[] = [
         element: <RepoOverview />,
         handle: {
           crumbs: (p) => [{ label: "Repos", to: "/" }, { label: displayName(p.repo ?? "") }],
+        } satisfies CrumbHandle,
+      },
+      {
+        path: ":repo/drift",
+        element: <Drift />,
+        handle: {
+          crumbs: (p) => [
+            { label: "Repos", to: "/" },
+            { label: displayName(p.repo ?? ""), to: `/${encodeURIComponent(p.repo ?? "")}` },
+            { label: "Since March 2025" },
+          ],
         } satisfies CrumbHandle,
       },
       { path: "*", element: <NotFound /> },

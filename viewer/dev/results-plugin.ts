@@ -3,6 +3,7 @@
  *
  *   GET /data/index.json                     every analysed repo and snapshot, summarised
  *   GET /data/<repo>/<sha>/analysis.json     the file itself, streamed from results/
+ *   GET /data/<repo>/<sha>/match-<old>.json  how the nodes of an older snapshot map onto this one
  *
  * Reads `results/` at the repo root, or the folder in DRIFTGUARD_RESULTS. The index
  * is rebuilt when a snapshot folder's analysis.json changes (mtime), so a fresh
@@ -20,12 +21,17 @@ type Entry = { mtimeMs: number; summary: SnapshotSummary };
 
 const FILES = new Set(["analysis.json", "references.json"]);
 const SAFE = /^[A-Za-z0-9._-]+$/;
+const MATCH = /^match-([0-9a-f]{40})\.json$/;
 
 export function resultsPlugin(resultsDir: string): Plugin {
   const root = path.resolve(process.env.DRIFTGUARD_RESULTS ?? resultsDir);
   const cache = new Map<string, Entry>();
 
   const summarise = (file: string): SnapshotSummary => {
+    const matches = readdirSync(path.dirname(file))
+      .map((f) => MATCH.exec(f)?.[1])
+      .filter((sha): sha is string => sha !== undefined)
+      .sort();
     const a = JSON.parse(readFileSync(file, "utf8"));
     const lines = new Map<string, number>();
     let modules = 0;
@@ -66,6 +72,7 @@ export function resultsPlugin(resultsDir: string): Plugin {
       modules,
       edges: a.edges.length,
       findings: a.findings.length,
+      matches,
     };
   };
 
@@ -86,7 +93,7 @@ export function resultsPlugin(resultsDir: string): Plugin {
         const file = path.join(dir, sha, "analysis.json");
         let mtimeMs: number;
         try {
-          mtimeMs = statSync(file).mtimeMs;
+          mtimeMs = Math.max(statSync(file).mtimeMs, statSync(path.dirname(file)).mtimeMs);
         } catch {
           continue;
         }
@@ -122,7 +129,7 @@ export function resultsPlugin(resultsDir: string): Plugin {
       parts.length === 3 &&
       SAFE.test(parts[0]) &&
       SAFE.test(parts[1]) &&
-      FILES.has(parts[2])
+      (FILES.has(parts[2]) || MATCH.test(parts[2]))
     ) {
       const file = path.join(root, ...parts);
       try {

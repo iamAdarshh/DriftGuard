@@ -1,4 +1,11 @@
-import { Check, ExternalLink, Link2, List, Map as MapIcon } from "lucide-react";
+import {
+  Check,
+  ExternalLink,
+  History,
+  Link2,
+  List,
+  Map as MapIcon,
+} from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { EdgeTable } from "../components/EdgeTable";
@@ -35,7 +42,11 @@ function Cell({
   return (
     <div className="grid content-start gap-1 p-4">
       <span className="text-xs text-text-2">{label}</span>
-      <span className={small ? "text-base font-semibold" : "text-lg font-semibold"}>{children}</span>
+      <span
+        className={small ? "text-base font-semibold" : "text-lg font-semibold"}
+      >
+        {children}
+      </span>
       {note && <span className="text-xs text-text-2">{note}</span>}
     </div>
   );
@@ -196,10 +207,7 @@ function Overview({
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-text-2">
             <span>{languageLabel(m)}</span>
             <span aria-hidden="true">·</span>
-            <span>
-              {formatLines(totalLines(m))}{" "}
-              lines analysed
-            </span>
+            <span>{formatLines(totalLines(m))} lines analysed</span>
             <span aria-hidden="true">·</span>
             <a href={m.url} className="inline-flex items-center gap-1">
               {m.url.replace("https://", "")}
@@ -230,6 +238,14 @@ function Overview({
               ))}
             </nav>
           )}
+          {hasPreAi && (
+            <Button asChild>
+              <Link to={`/${encodeURIComponent(m.repo)}/drift`}>
+                <History aria-hidden="true" />
+                Changes since March 2025
+              </Link>
+            </Button>
+          )}
           <Button
             onClick={() => {
               void navigator.clipboard?.writeText(window.location.href);
@@ -255,7 +271,8 @@ function Overview({
       <div
         className={cn(
           "grid items-start gap-6",
-          analysis.ranking.length > 0 && "grid-cols-[minmax(320px,400px)_minmax(0,1fr)] max-xl:grid-cols-1",
+          analysis.ranking.length > 0 &&
+            "grid-cols-[minmax(320px,400px)_minmax(0,1fr)] max-xl:grid-cols-1",
         )}
       >
         <section

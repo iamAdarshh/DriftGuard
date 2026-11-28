@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { Analysis } from "../types/analysis";
+import type { SnapshotMatch } from "./drift";
 import type { ResultsIndex } from "./index-types";
 
 export class DataError extends Error {
@@ -102,3 +103,8 @@ export function useResource<T>(url: string | null): Resource<T> {
 export const useIndex = () => useResource<ResultsIndex>(indexUrl);
 export const useAnalysis = (repo: string, sha: string | null) =>
   useResource<Analysis>(sha === null ? null : analysisUrl(repo, sha));
+
+export const matchUrl = (repo: string, sha: string, oldSha: string) =>
+  `/data/${encodeURIComponent(repo)}/${encodeURIComponent(sha)}/match-${encodeURIComponent(oldSha)}.json`;
+export const useMatch = (repo: string, sha: string | null, oldSha: string | null) =>
+  useResource<SnapshotMatch>(sha === null || oldSha === null ? null : matchUrl(repo, sha, oldSha));

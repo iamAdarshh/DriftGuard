@@ -14,6 +14,8 @@ export type SnapshotSummary = {
   modules: number;
   edges: number;
   findings: number;
+  /** older snapshots (SHAs) with a match file mapping their nodes onto this one */
+  matches: string[];
 };
 
 export type ResultsIndex = {

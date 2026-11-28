@@ -19,7 +19,7 @@ function snap(snapshot: string, sha: string, lines: number) {
       { id: "group:a", name: "server · core", lines: lines - 1 },
       { id: "group:b", name: "server · exam", lines: 1 },
     ],
-    modules: 72, edges: 96, findings: 0,
+    modules: 72, edges: 96, findings: 0, matches: [],
   };
 }
 

@@ -3,7 +3,7 @@ import type { SnapshotSummary } from "./index-types";
 import { languageLabel, summariseRepos } from "./repos";
 
 const s = (repo: string, snapshot: string, committed: string, sha = "a".repeat(40)): SnapshotSummary => ({
-  repo, sha, snapshot, committed_at: committed, url: "", coverage: [], groups: [], modules: 0, edges: 0, findings: 0,
+  repo, sha, snapshot, committed_at: committed, url: "", coverage: [], groups: [], modules: 0, edges: 0, findings: 0, matches: [],
   languages: [
     { language: "typescript", files: 1, lines: 10 },
     { language: "java", files: 1, lines: 20 },

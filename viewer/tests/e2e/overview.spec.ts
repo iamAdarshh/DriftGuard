@@ -33,3 +33,9 @@ test.describe("repo overview", () => {
     await expect(page.getByRole("columnheader", { name: "Source files" })).toHaveAttribute("aria-sort", "ascending");
   });
 });
+
+test("drift explains how to produce a comparison when there is none", async ({ page }) => {
+  await page.goto("/dependency-cycle/drift");
+  await expect(page.getByText("No comparison for dependency-cycle yet")).toBeVisible();
+  await expect(page.getByText("uv run driftguard compare dependency-cycle")).toBeVisible();
+});
