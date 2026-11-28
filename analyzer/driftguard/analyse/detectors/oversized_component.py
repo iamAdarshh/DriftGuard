@@ -4,7 +4,13 @@ from typing import TYPE_CHECKING
 
 from driftguard import schema
 from driftguard.analyse.config import OVERSIZED_MIN_PERCENTILE
-from driftguard.analyse.evidence import ReadBlob, span_keys, validate_basics, validate_spans
+from driftguard.analyse.evidence import (
+    ReadBlob,
+    publish,
+    span_keys,
+    validate_basics,
+    validate_spans,
+)
 from driftguard.analyse.ranking import percentile_ranks
 
 if TYPE_CHECKING:
@@ -159,7 +165,9 @@ class OversizedComponentDetector:
                     f"{witness.span.start} and the responsibilities of {node.name}."
                 ),
             )
-            findings.append(
-                validate_oversized_finding(finding, graph, graph.snapshot.sha, context.read_blob)
+            published = publish(
+                validate_oversized_finding, finding, graph, graph.snapshot.sha, context.read_blob
             )
+            if published is not None:
+                findings.append(published)
         return tuple(sorted(findings, key=lambda f: f.id))

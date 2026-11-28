@@ -11,8 +11,14 @@ from typing import TYPE_CHECKING
 import rustworkx as rx
 
 from driftguard import schema
-from driftguard.analyse.evidence import ReadBlob, span_keys, validate_basics, validate_spans
-from driftguard.analyse.ranking import percentile_ranks
+from driftguard.analyse.evidence import (
+    ReadBlob,
+    publish,
+    span_keys,
+    validate_basics,
+    validate_spans,
+)
+from driftguard.analyse.ranking import percentile_of
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -122,28 +128,34 @@ class DependencyCycleDetector:
             if not commit.is_bot:
                 for path in commit.files:
                     commits_by_path.setdefault(path, set()).add(commit.sha)
+        # Peers on the same scale (PLAN 5): a loop's witness-file commits against
+        # every analysed file's qualifying commits, and the outside modules that
+        # depend on the loop against each module's dependent-module count.
+        file_activity = [float(churn.get(f.path, 0)) for f in context.files]
+        dependents: dict[str, set[str]] = {m: set() for m in module_ids}
+        for src, dst in edges:
+            dependents[dst].add(src)
+        module_exposure = [float(len(dependents[m])) for m in module_ids]
         activity: dict[str, float] = {}
         exposure: dict[str, float] = {}
+        activity_pct: dict[str, float] = {}
+        exposure_pct: dict[str, float] = {}
         loops: dict[str, tuple[tuple[str, ...], tuple[tuple[Edge, schema.Evidence], ...]]] = {}
         for component in components:
-            key = "+".join(component)
-            exposure[key] = float(len(outside_sources[key]))
             if len(component) == 1:
-                paths = modules[component[0]].files
-                activity[key] = float(
-                    len(set[str]().union(*(commits_by_path.get(p, set()) for p in paths)))
-                )
                 continue
+            key = "+".join(component)
             example = _example_loop(component, internal_edges[key], churn)
             if example is None:
                 continue
-            loop, witnesses = example
+            _, witnesses = example
             loops[key] = example
             activity[key] = float(
                 len(set[str]().union(*(commits_by_path.get(ev.file, set()) for _, ev in witnesses)))
             )
-        activity_pct = percentile_ranks(activity)
-        exposure_pct = percentile_ranks(exposure)
+            exposure[key] = float(len(outside_sources[key]))
+            activity_pct[key] = percentile_of(activity[key], file_activity)
+            exposure_pct[key] = percentile_of(exposure[key], module_exposure)
         refs_by_id = {ref.id: ref for ref in context.refs}
         findings: list[schema.Finding] = []
         for component in components:
@@ -224,9 +236,11 @@ class DependencyCycleDetector:
                     f"at {first.file}:{first.start_line}."
                 ),
             )
-            findings.append(
-                validate_cycle_finding(finding, graph, loop, graph.snapshot.sha, context.read_blob)
+            published = publish(
+                validate_cycle_finding, finding, graph, loop, graph.snapshot.sha, context.read_blob
             )
+            if published is not None:
+                findings.append(published)
         return tuple(sorted(findings, key=lambda f: f.id))
 
 

@@ -34,6 +34,22 @@ def percentile_ranks(values: Mapping[str, float]) -> dict[str, float]:
     return dict(sorted(result.items()))
 
 
+def percentile_of(value: float, population: Sequence[float]) -> float:
+    """Midrank percentile of `value` against a peer population it is not part of.
+
+    Same convention as `percentile_ranks`: (number below + half the number
+    equal) / population size. For an entity (a cycle) whose peers are of
+    another kind (files, modules), so it is measured on the same scale.
+    """
+    if not population:
+        return 0.5
+    if not isfinite(value) or any(not isfinite(v) for v in population):
+        raise ValueError("percentile inputs must be finite")
+    below = sum(v < value for v in population)
+    equal = sum(v == value for v in population)
+    return round((below + equal / 2) / len(population), 6)
+
+
 def rank_findings(findings: Sequence[Finding]) -> tuple[tuple[Finding, ...], tuple[str, ...]]:
     """Score all findings and return them with up to five primary card IDs.
 
@@ -58,15 +74,7 @@ def rank_findings(findings: Sequence[Finding]) -> tuple[tuple[Finding, ...], tup
         primary_by_id[primary.id] = _merge(primary, members)
 
     ordered_cards = sorted(primary_by_id.values(), key=_order)
-    ranking: list[str] = []
-    group_counts: dict[str, int] = defaultdict(int)
-    for card in ordered_cards:
-        if group_counts[card.group] >= 2:
-            continue
-        ranking.append(card.id)
-        group_counts[card.group] += 1
-        if len(ranking) == 5:
-            break
+    ranking = _top_five(ordered_cards)
 
     rank_index = {identifier: index for index, identifier in enumerate(ranking)}
     all_findings = tuple(
@@ -76,6 +84,38 @@ def rank_findings(findings: Sequence[Finding]) -> tuple[tuple[Finding, ...], tup
         )
     )
     return all_findings, tuple(ranking)
+
+
+TOP = 5
+PER_GROUP = 2  # D2 variety rule: at most 2 of the Top 5 from one module group
+PER_TYPE = 2  # and at most 2 of one finding type, so one detector can't fill it
+
+
+def _top_five(cards: Sequence[Finding]) -> list[str]:
+    """Pick up to five cards in rank order under the variety caps.
+
+    Rule breaches are exempt from the type cap (D8: they come first). If the caps
+    leave fewer than five, the remaining slots go to the next cards in order
+    that still respect the group cap, so a repo with only two finding types
+    still shows five.
+    """
+    chosen: list[Finding] = []
+    for type_capped in (True, False):
+        for card in cards:
+            if len(chosen) == TOP:
+                break
+            if card.id in {c.id for c in chosen} or (
+                sum(c.group == card.group for c in chosen) >= PER_GROUP
+            ):
+                continue
+            if (
+                type_capped
+                and card.type != "project_rule"
+                and sum(c.type == card.type for c in chosen) >= PER_TYPE
+            ):
+                continue
+            chosen.append(card)
+    return [card.id for card in sorted(chosen, key=_order)]
 
 
 def _score(finding: Finding) -> Finding:

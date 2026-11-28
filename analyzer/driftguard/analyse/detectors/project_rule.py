@@ -1,16 +1,26 @@
 """Provenance checks for a use that breaches a documented project rule."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
 from driftguard import schema
-from driftguard.analyse.evidence import ReadBlob, span_keys, validate_basics, validate_spans
+from driftguard.analyse.evidence import (
+    ReadBlob,
+    publish,
+    span_keys,
+    validate_basics,
+    validate_spans,
+)
 from driftguard.schema import Evidence
 
 if TYPE_CHECKING:
     from driftguard.model.types import ModelGraph, Node, ParsedFile, ResolvedRef
     from driftguard.pipeline import AnalysisContext
     from driftguard.schema import Finding
+
+
+type RuleStatus = Literal["resolved", "external"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,7 +30,7 @@ class RuleSpec:
     document_line: int
     roles: tuple[str, ...]  # graph roles or n8n file suffixes (handler, command, factory)
     forbidden_targets: tuple[str, ...]
-    status: Literal["resolved", "external"]
+    status: RuleStatus | tuple[RuleStatus, ...]
     kind: Literal["import", "type_ref"]
     usage: Literal["injects"] | None = None
     exempt_path_prefixes: tuple[str, ...] = ()
@@ -29,12 +39,26 @@ class RuleSpec:
 def validate_project_rule_finding(
     finding: Finding,
     graph: ModelGraph,
-    reference: ResolvedRef,
+    reference: ResolvedRef | Sequence[ResolvedRef],
     rule: RuleSpec,
     report_sha: str,
     read_blob: ReadBlob,
 ) -> Finding:
-    """Verify rule documentation, source role and the exact forbidden use site."""
+    """Verify rule documentation, source role and the exact forbidden use site.
+
+    `reference` is one forbidden reference, or every forbidden reference on one
+    source line (`import { In, Not } from '@n8n/typeorm'` is one use, one card).
+    """
+    references = tuple(reference) if isinstance(reference, Sequence) else (reference,)
+    if not references:
+        raise ValueError("project-rule finding needs a forbidden reference")
+    ordered = tuple(sorted(references, key=lambda r: r.id))
+    reference = ordered[0]
+    if any(
+        (r.source, r.file, r.line) != (reference.source, reference.file, reference.line)
+        for r in ordered
+    ):
+        raise ValueError("one project-rule finding covers one source line")
     validate_basics(finding, graph, report_sha)
     if finding.type != "project_rule" or finding.level != "class":
         raise ValueError("expected a class-level project-rule finding")
@@ -44,9 +68,12 @@ def validate_project_rule_finding(
         raise ValueError("project-rule finding needs a stable ID and configured rule")
     if finding.tactics != ("use_an_intermediary",):
         raise ValueError("project-rule tactic must use an intermediary")
-    if finding.nodes != (reference.source,) or finding.reference_ids != (reference.id,):
-        raise ValueError("project-rule finding must cite its source and reference ID")
-    node = next((n for n in graph.nodes if n.id == reference.source), None)
+    if finding.nodes != (reference.source,) or finding.reference_ids != tuple(
+        r.id for r in ordered
+    ):
+        raise ValueError("project-rule finding must cite its source and reference IDs")
+    by_id = {n.id: n for n in graph.nodes}
+    node = by_id.get(reference.source)
     if node is None or node.level != "class" or node.path != reference.file:
         raise ValueError("rule use source is absent from the graph")
     applicable_role = node.role in rule.roles or any(
@@ -56,21 +83,8 @@ def validate_project_rule_finding(
         reference.file.startswith(prefix) for prefix in rule.exempt_path_prefixes
     ):
         raise ValueError("rule use is outside configured roles or exempt")
-    if reference.status != rule.status or reference.kind != rule.kind:
-        raise ValueError("rule use is not a supported resolved or explicit external reference")
-    if rule.usage is not None and reference.usage != rule.usage:
-        raise ValueError("rule use does not have the required usage")
-    if rule.status == "resolved" and (
-        reference.target is None or reference.target not in {n.id for n in graph.nodes}
-    ):
-        raise ValueError("resolved rule target is absent from the graph")
-    if not any(
-        reference.target_text == target
-        or reference.target_text.startswith(target + "/")
-        or reference.target_text.startswith(target + "#")
-        for target in rule.forbidden_targets
-    ):
-        raise ValueError("rule use does not name a forbidden target")
+    for ref in ordered:
+        _check_forbidden(ref, rule, by_id)
     use = (reference.file, reference.line, reference.line)
     document_key = (rule.document_path, rule.document_line, rule.document_line)
     if span_keys(finding.evidence) not in ((use,), tuple(sorted((use, document_key)))):
@@ -84,6 +98,53 @@ def validate_project_rule_finding(
     if document is None or not document.splitlines()[rule.document_line - 1].strip():
         raise ValueError("rule document line must contain text")
     return finding
+
+
+def _check_forbidden(ref: ResolvedRef, rule: RuleSpec, by_id: dict[str, Node]) -> None:
+    statuses = rule.status if isinstance(rule.status, tuple) else (rule.status,)
+    if ref.status not in statuses or ref.kind != rule.kind:
+        raise ValueError("rule use is not a supported resolved or explicit external reference")
+    if rule.usage is not None and ref.usage != rule.usage:
+        raise ValueError("rule use does not have the required usage")
+    if ref.status == "resolved" and (ref.target is None or ref.target not in by_id):
+        raise ValueError("resolved rule target is absent from the graph")
+    if not names_forbidden_target(ref, rule.forbidden_targets, by_id):
+        raise ValueError("rule use does not name a forbidden target")
+    if inside_forbidden_package(ref, rule.forbidden_targets, by_id):
+        raise ValueError("the forbidden package's own code may use itself")
+
+
+def names_forbidden_target(
+    ref: ResolvedRef, forbidden: Sequence[str], by_id: dict[str, Node]
+) -> bool:
+    """The reference names a forbidden target, or resolves into a forbidden package.
+
+    The second case covers re-exports: n8n's `@n8n/db` re-exports TypeORM's `In`,
+    and the resolver follows the barrel to `packages/@n8n/typeorm/...`. The
+    module node's name is the workspace package name, so nothing is guessed.
+    """
+    if any(
+        ref.target_text == target or ref.target_text.startswith((target + "/", target + "#"))
+        for target in forbidden
+    ):
+        return True
+    module = _module_node(ref.target, by_id) if ref.status == "resolved" else None
+    return module is not None and module.name in forbidden
+
+
+def inside_forbidden_package(
+    ref: ResolvedRef, forbidden: Sequence[str], by_id: dict[str, Node]
+) -> bool:
+    """The use sits in the forbidden package itself (TypeORM's own sources)."""
+    module = _module_node(ref.source, by_id)
+    return module is not None and module.name in forbidden
+
+
+def _module_node(node_id: str | None, by_id: dict[str, Node]) -> Node | None:
+    current = by_id.get(node_id) if node_id is not None else None
+    while current is not None and current.level != "module":
+        current = by_id.get(current.parent) if current.parent is not None else None
+    return current
 
 
 # A rule is active only when its documentation is present in the pinned tree.
@@ -151,15 +212,15 @@ def _documented_rule(context: AnalysisContext, repo_id: str) -> RuleSpec | None:
     return None
 
 
-def _applicable_reference(ref: ResolvedRef, file: ParsedFile, repo_id: str) -> bool:
+def _applicable_reference(
+    ref: ResolvedRef, file: ParsedFile, repo_id: str, by_id: dict[str, Node]
+) -> bool:
     if repo_id == "n8n":
         return (
             ref.kind == "import"
             and ref.status in ("resolved", "external")
-            and (
-                ref.target_text == "@n8n/typeorm"
-                or ref.target_text.startswith(("@n8n/typeorm/", "@n8n/typeorm#"))
-            )
+            and names_forbidden_target(ref, _RULES["n8n"].forbidden_targets, by_id)
+            and not inside_forbidden_package(ref, _RULES["n8n"].forbidden_targets, by_id)
         )
     if (
         ref.kind != "type_ref"
@@ -223,7 +284,7 @@ class ProjectRuleDetector:
             and ref.status in ("resolved", "external")
             and ref.target_text.rpartition(".")[2] in ("Repository", "BaseRepository")
         )
-        findings: list[schema.Finding] = []
+        uses: dict[tuple[str, str, int], list[ResolvedRef]] = {}
         for ref in sorted(context.refs, key=lambda item: item.id):
             node = by_id.get(ref.source)
             file = files.get(ref.file)
@@ -235,26 +296,34 @@ class ProjectRuleDetector:
                 continue
             if repo_id == "n8n" and ref.file in adapter_paths:
                 continue
-            if not _applicable_reference(ref, file, repo_id):
+            if not _applicable_reference(ref, file, repo_id, by_id):
                 continue
+            uses.setdefault((ref.source, ref.file, ref.line), []).append(ref)
+
+        # Every forbidden reference on one source line is one use and one card.
+        supported_rule = replace(rule, status=("resolved", "external"))
+        findings: list[schema.Finding] = []
+        for (source, path, line), refs in sorted(uses.items()):
+            node = by_id[source]
             group = _group(node, by_id)
             if group is None:
                 continue
-            supported_rule = replace(rule, status=ref.status)
+            names = [ref.target_text for ref in refs]
+            shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
             finding = schema.Finding(
-                id=f"rule:{rule.id}:{ref.id}",
+                id=f"rule:{rule.id}:{refs[0].id}",
                 type="project_rule",
                 label="project_rule_violated",
                 dimension="structure",
                 level="class",
-                title=(f"{node.name} uses {ref.target_text} across the documented boundary"),
+                title=f"{node.name} uses {shown} across the documented boundary",
                 rule_id=rule.id,
                 group=group,
                 nodes=(node.id,),
                 evidence=tuple(
                     sorted(
                         (
-                            schema.Evidence(file=ref.file, start_line=ref.line, end_line=ref.line),
+                            schema.Evidence(file=path, start_line=line, end_line=line),
                             schema.Evidence(
                                 file=rule.document_path,
                                 start_line=rule.document_line,
@@ -264,22 +333,23 @@ class ProjectRuleDetector:
                         key=lambda item: (item.file, item.start_line, item.end_line),
                     )
                 ),
-                reference_ids=(ref.id,),
-                facts=(schema.Fact(name="forbidden_uses", value=1, unit="references"),),
+                reference_ids=tuple(ref.id for ref in refs),
+                facts=(schema.Fact(name="forbidden_uses", value=len(refs), unit="references"),),
                 tactics=("use_an_intermediary",),
                 first_inspection=(
-                    f"Inspect {ref.file}:{ref.line} against the rule at "
+                    f"Inspect {path}:{line} against the rule at "
                     f"{rule.document_path}:{rule.document_line}."
                 ),
             )
-            findings.append(
-                validate_project_rule_finding(
-                    finding,
-                    context.graph,
-                    ref,
-                    supported_rule,
-                    context.graph.snapshot.sha,
-                    context.read_blob,
-                )
+            published = publish(
+                validate_project_rule_finding,
+                finding,
+                context.graph,
+                refs,
+                supported_rule,
+                context.graph.snapshot.sha,
+                context.read_blob,
             )
+            if published is not None:
+                findings.append(published)
         return tuple(findings)

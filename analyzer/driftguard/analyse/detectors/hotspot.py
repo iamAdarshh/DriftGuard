@@ -5,7 +5,13 @@ from typing import TYPE_CHECKING
 
 from driftguard import schema
 from driftguard.analyse.config import HOTSPOT_MIN_PERCENTILE
-from driftguard.analyse.evidence import ReadBlob, span_keys, validate_basics, validate_spans
+from driftguard.analyse.evidence import (
+    ReadBlob,
+    publish,
+    span_keys,
+    validate_basics,
+    validate_spans,
+)
 from driftguard.analyse.ranking import percentile_ranks
 
 if TYPE_CHECKING:
@@ -192,15 +198,16 @@ class HotspotDetector:
                         "and the cited file commits."
                     ),
                 )
-                findings.append(
-                    validate_hotspot_finding(
-                        finding,
-                        graph,
-                        file,
-                        method,
-                        context.history,
-                        graph.snapshot.sha,
-                        context.read_blob,
-                    )
+                published = publish(
+                    validate_hotspot_finding,
+                    finding,
+                    graph,
+                    file,
+                    method,
+                    context.history,
+                    graph.snapshot.sha,
+                    context.read_blob,
                 )
+                if published is not None:
+                    findings.append(published)
         return tuple(sorted(findings, key=lambda finding: finding.id))
