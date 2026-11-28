@@ -1,4 +1,6 @@
-import { CircleCheck, MessageSquareText, Minus, TriangleAlert } from "lucide-react";
+import { Check, CircleCheck, Copy, MessageSquareText, Minus, TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { copyLink } from "../lib/route";
 import { DIM, verdictOf } from "../lib/format";
 import type { Dimension, Group, Repo, VerdictWord } from "../lib/types";
 
@@ -52,5 +54,21 @@ export function Unit({ g, small }: { g: Group; small?: boolean }) {
     <span className={`unit ${small ? "sm" : ""}`} style={{ background: g.tint }} aria-hidden="true">
       {g.code}
     </span>
+  );
+}
+
+/** Copy link, with the result shown on the button itself for a moment; the toast announces it too. */
+export function CopyLinkButton() {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => setDone(false), 1600);
+    return () => clearTimeout(t);
+  }, [done]);
+  return (
+    <button className={`btn copy-btn ${done ? "done" : ""}`} onClick={() => void copyLink().then(setDone)}>
+      {done ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+      {done ? "Copied" : "Copy link"}
+    </button>
   );
 }

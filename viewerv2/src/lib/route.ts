@@ -44,7 +44,16 @@ export function toast(msg: string): void {
   clearTimeout(timer);
   timer = window.setTimeout(() => el.classList.remove("on"), 1800);
 }
-export function copyLink(): void {
-  void navigator.clipboard?.writeText(location.href);
-  toast("Link copied");
+/** Copies the page URL. Says "copied" only once the clipboard accepted it; the browser may refuse
+    (no clipboard API outside secure contexts, or permission denied). */
+export async function copyLink(): Promise<boolean> {
+  try {
+    if (!navigator.clipboard) throw new Error("no clipboard");
+    await navigator.clipboard.writeText(location.href);
+    toast("Link copied");
+    return true;
+  } catch {
+    toast("Couldn't copy the link. Copy it from the address bar instead.");
+    return false;
+  }
 }

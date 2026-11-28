@@ -1,11 +1,10 @@
 import { ReactFlowProvider } from "@xyflow/react";
-import { CircleCheck, Copy, Minus, TriangleAlert, type LucideIcon } from "lucide-react";
+import { CircleCheck, Minus, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { SheetMap } from "../components/SheetMap";
-import { Placeholder, Verdict } from "../components/bits";
+import { CopyLinkButton, Placeholder, Verdict } from "../components/bits";
 import { DIM, MEASURE, eventText, fmt, reduced, short, totalLines } from "../lib/format";
 import { defaultThreshold } from "../lib/graph";
-import { copyLink } from "../lib/route";
 import type { DriftEvent, EventClass, Repo } from "../lib/types";
 
 const CLS_ICON: Record<EventClass, LucideIcon> = { erosion: TriangleAlert, improvement: CircleCheck, neutral: Minus };
@@ -78,19 +77,14 @@ export function Drift({ r }: { r: Repo }) {
     <main id="main" className="dr">
       <header className="dr-head">
         <div>
-          <h1>
-            Since March 2025
-          </h1>
+          <h1>Since March 2025</h1>
           <p className="meta">
             Comparing <span className="mono">{r.preSha ? short(r.preSha) : "–"}</span> ({fmt(r.pre?.lines)} lines) with{" "}
             <span className="mono">{short(r.sha)}</span> ({fmt(totalLines(r))} lines). Rates are per size, so growth
             alone doesn't count as erosion. Changes in brand-new code count as neutral.
           </p>
         </div>
-        <button className="btn" onClick={copyLink}>
-          <Copy size={14} aria-hidden="true" />
-          Copy link
-        </button>
+        <CopyLinkButton />
       </header>
 
       <div className="dims">

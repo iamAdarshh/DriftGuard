@@ -1,6 +1,7 @@
 import { ReactFlowProvider } from "@xyflow/react";
-import { ArrowLeft, ArrowRight, Copy, ExternalLink, FileCode2, GitCommitHorizontal, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, ArrowRight, ExternalLink, FileCode2, GitCommitHorizontal, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CopyLinkButton } from "../components/bits";
 import { FixRail } from "../components/FixList";
 import { SheetMap } from "../components/SheetMap";
 import {
@@ -19,8 +20,14 @@ import {
   short,
 } from "../lib/format";
 import { highlight } from "../lib/highlight";
-import { copyLink } from "../lib/route";
+import { go } from "../lib/route";
 import type { Repo } from "../lib/types";
+
+/** The judge cites measured facts by their field names (method_branches = 59). Set them as code so they read
+    as references to the facts table, not as typos; the plain wording belongs in the judge prompt. */
+function withFactNames(text: string) {
+  return text.split(/\b([a-z]+(?:_[a-z]+)+)\b/).map((p, i) => (i % 2 ? <code key={i}>{p}</code> : p));
+}
 
 export function Finding({ r, arg }: { r: Repo; arg: string | undefined }) {
   if (r.top.length === 0)
@@ -69,6 +76,29 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
   const step = j?.firstInspection ?? t.firstInspection;
   const prev = rank > 1 ? all[rank - 2] : null;
   const next = rank < all.length ? all[rank] : null;
+
+  // ← / → open the previous / next finding. Arrow keys are not character keys (WCAG 2.1.4), and they stay
+  // with whatever already uses them: text fields, the evidence tabs, a scrollable code block.
+  const prevHref = prev ? `#/${r.id}/finding/${prev.rank}` : null;
+  const nextHref = next ? `#/${r.id}/finding/${next.rank}` : null;
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const el = document.activeElement;
+      if (
+        el instanceof HTMLElement &&
+        el.closest('input, textarea, select, pre, [role="tab"], [contenteditable], dialog')
+      )
+        return;
+      const href = e.key === "ArrowLeft" ? prevHref : nextHref;
+      if (!href) return;
+      e.preventDefault();
+      go(href);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [prevHref, nextHref]);
   const showSpan = (s: { file: string; start: number; end: number }) => {
     const i = t.evidence.findIndex((e) => e.file === s.file && e.start <= s.end && e.end >= s.start);
     if (i >= 0) setTab(i);
@@ -111,10 +141,7 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
               </div>
             </div>
           </div>
-          <button className="btn" onClick={copyLink}>
-            <Copy size={14} aria-hidden="true" />
-            Copy link
-          </button>
+          <CopyLinkButton />
         </header>
 
         {(j || step) && (
@@ -141,9 +168,9 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                 </span>
               )}
               {j && (
-                <span className="judge-by">
-                  <Sparkles size={13} aria-hidden="true" />
-                  LLM judgement · <span className="mono">{j.model}</span>
+                <span className="llm-tag" title={`LLM judgement by ${j.model}`}>
+                  <Sparkles size={12} aria-hidden="true" />
+                  LLM judgement
                 </span>
               )}
             </p>
@@ -273,15 +300,18 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
 
           <div>
             <section className="sect first-sect" aria-labelledby="int-h">
-              <h2 id="int-h">Interpretation</h2>
+              <h2 id="int-h">
+                Why it matters
+                {j && (
+                  <span className="llm-tag" title={`LLM judgement by ${j.model}`}>
+                    <Sparkles size={12} aria-hidden="true" />
+                    LLM judgement
+                  </span>
+                )}
+              </h2>
               {j ? (
                 <div className="judge">
-                  <p className="judge-by">
-                    <Sparkles size={14} aria-hidden="true" />
-                    LLM judgement · <span className="mono">{j.model}</span>
-                  </p>
-                  <h3>Why it matters</h3>
-                  <p>{j.interpretation}</p>
+                  <p>{withFactNames(j.interpretation)}</p>
                   {j.spans.length > 0 && (
                     <p className="judge-cites">
                       <span className="meta">Cites</span>
@@ -300,7 +330,10 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                   <h3>Effort of the first fix</h3>
                   {j.effort ? <p>{j.effortReason}</p> : <p className="meta">Not estimated in this judgement.</p>}
                   <h3>What is uncertain</h3>
-                  <p className="meta">{j.uncertainty}</p>
+                  <p className="meta">{withFactNames(j.uncertainty)}</p>
+                  <p className="judge-by">
+                    Written by <span className="mono">{j.model}</span> from the facts and evidence on this page.
+                  </p>
                 </div>
               ) : (
                 <p className="meta">
@@ -310,16 +343,41 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                 </p>
               )}
             </section>
-            <section className="sect">
-              <h2>Allowed remedies</h2>
-              <p className="meta">From the modifiability-tactics catalogue, chosen by finding type.</p>
-              <div className="fd-tags">
-                {(t.tactics.length ? t.tactics : ["inspect first"]).map((x) => (
-                  <span className="chip" key={x}>
-                    {TACTIC[x] ?? x}
-                  </span>
-                ))}
-              </div>
+            <section className="sect" aria-labelledby="rem-h">
+              <h2 id="rem-h">Allowed remedies</h2>
+              <p className="meta">
+                From the modifiability-tactics catalogue, chosen by finding type and the conditions in the plan.
+              </p>
+              {t.tactics.length > 0 ? (
+                <div className="fd-tags">
+                  {t.tactics.map((x) => (
+                    <span className={`chip ${j?.tactic === x ? "picked" : ""}`} key={x}>
+                      {TACTIC[x] ?? x}
+                      {j?.tactic === x && (
+                        <span className="chip-note">
+                          <Sparkles size={12} aria-hidden="true" />
+                          suggested by the LLM judge
+                        </span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                // PLAN 4.3: "inspect first" is the intended outcome, not a missing remedy.
+                <p className="rem-none">
+                  <b>No catalogue tactic applies: inspect first.</b>{" "}
+                  {t.type === "hotspot" &&
+                    "Hotspots get “Increase cohesion” only when the busy method sits in an oversized component."}
+                </p>
+              )}
+              {j && t.tactics.length > 0 && !t.tactics.includes(j.tactic) && (
+                <p className="meta rem-judge">
+                  <Sparkles size={12} aria-hidden="true" />
+                  {j.tactic === "insufficient_evidence"
+                    ? "The LLM judge saw too little evidence to suggest one of these."
+                    : "The LLM judge found none of these supported by the cited lines."}
+                </p>
+              )}
             </section>
             <section className="sect" aria-labelledby="where-h">
               <h2 id="where-h">Where it sits</h2>
@@ -335,9 +393,12 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
           </div>
         </div>
 
+        <p className="meta fd-keys">
+          <kbd>←</kbd> <kbd>→</kbd> previous / next finding
+        </p>
         <nav className="fd-pager" aria-label="Other findings">
           {prev ? (
-            <a href={`#/${r.id}/finding/${prev.rank}`}>
+            <a href={`#/${r.id}/finding/${prev.rank}`} aria-keyshortcuts="ArrowLeft">
               <ArrowLeft size={14} aria-hidden="true" />
               <span>
                 <span className="meta">Finding {prev.rank}</span>
@@ -348,7 +409,7 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
             <span />
           )}
           {next && (
-            <a href={`#/${r.id}/finding/${next.rank}`} className="next">
+            <a href={`#/${r.id}/finding/${next.rank}`} className="next" aria-keyshortcuts="ArrowRight">
               <span>
                 <span className="meta">Finding {next.rank}</span>
                 <b>{fixTitle(next)}</b>
