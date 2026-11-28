@@ -1,0 +1,27 @@
+{
+  "module_edges": [
+    {
+      "source_module": "checkout",
+      "target_module": "pricing",
+      "source_class": "class:dev.driftguard.fixture.checkout.CheckoutController",
+      "target_class": "class:dev.driftguard.fixture.pricing.PricingService",
+      "file": "checkout/src/main/java/dev/driftguard/fixture/checkout/CheckoutController.java",
+      "references": [
+        {"kind": "import", "line": 3, "text": "import dev.driftguard.fixture.pricing.PricingService;"},
+        {"kind": "type_ref", "line": 6, "text": "private PricingService pricingService;"}
+      ]
+    },
+    {
+      "source_module": "pricing",
+      "target_module": "catalog",
+      "source_class": "class:dev.driftguard.fixture.pricing.PricingService",
+      "target_class": "class:dev.driftguard.fixture.catalog.CatalogRepository",
+      "file": "pricing/src/main/java/dev/driftguard/fixture/pricing/PricingService.java",
+      "references": [
+        {"kind": "import", "line": 3, "text": "import dev.driftguard.fixture.catalog.CatalogRepository;"},
+        {"kind": "type_ref", "line": 6, "text": "private CatalogRepository catalogRepository;"}
+      ]
+    }
+  ],
+  "cycle_findings": []
+}
