@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from driftguard.parse.config import ConfigIndex, PackageJson
 
 SOURCE_EXTENSIONS: tuple[str, ...] = (".ts", ".tsx", ".d.ts")
+MAX_BARREL_DEPTH = 5  # D1
 DECLARATION_EXTENSIONS: tuple[str, ...] = (".d.ts", ".d.mts", ".d.cts")
 JS_EXTENSIONS: tuple[str, ...] = (".js", ".mjs", ".cjs", ".jsx")
 ASSET_EXTENSIONS: frozenset[str] = frozenset(
@@ -115,6 +116,7 @@ class TsResolver:
         for config_path in sorted(self.tsconfigs.by_path):
             self._configs_in.setdefault(posixpath.dirname(config_path), []).append(config_path)
         self._roots: dict[str, str | None] = {}
+        self._followed: dict[tuple[str, str], _Followed] = {}
 
     # ----------------------------------------------------------- modules
 
@@ -237,6 +239,78 @@ class TsResolver:
                 return index
         return None
 
+    # ------------------------------------------------------------ barrels
+
+    def follow(self, path: str, name: str) -> _Followed:
+        """The file that declares `name` as exported by `path`, through barrels (D1).
+
+        Local declaration -> stop. `export {A as B} from` and `import {A}; export {A}`
+        follow by name; `export * as ns from` names that module; `export *` is
+        searched in every source (two different hits: ambiguous, as in TS).
+        At most MAX_BARREL_DEPTH hops, loop-guarded. Results are memoised per
+        top-level (path, name) only, so they never depend on the entry point.
+        """
+        key = (path, name)
+        if key not in self._followed:
+            self._followed[key] = self._follow(path, name, (), 0)
+        return self._followed[key]
+
+    def _follow(self, path: str, name: str, chain: tuple[str, ...], depth: int) -> _Followed:
+        f = self.by_path[path]
+        if path in chain or depth > MAX_BARREL_DEPTH:
+            return _Followed("resolved", chain[-1] if chain else path, chain, stopped=True)
+        if name == "default" and path.endswith(".vue"):
+            return _Followed("resolved", path, chain, found=True)  # SFCs export themselves
+        local = next((e.local for e in f.exports if e.exported == name), None)
+        if local is not None:
+            bound = _binding(f, local)
+            if bound is None:
+                return _Followed("resolved", path, chain, found=True)  # declared here
+            imp, imported = bound
+            return self._hop(path, imp, imported.imported, chain, depth)
+        for imp in f.imports:
+            if imp.kind != "reexport":
+                continue
+            for n in imp.names:
+                if n.local != name:
+                    continue
+                if n.imported == "*":  # export * as ns from '...'
+                    module = self.resolve_module(imp.target, path)
+                    if module is not None and module.path:
+                        return _Followed("resolved", module.path, (*chain, path), found=True)
+                    return _Followed("resolved", path, chain, stopped=True)
+                return self._hop(path, imp, n.imported, chain, depth)
+        hits: dict[str, _Followed] = {}
+        stopped = False
+        for imp in f.imports:
+            if imp.kind == "reexport" and imp.is_wildcard:
+                module = self.resolve_module(imp.target, path)
+                if module is None or not module.path:
+                    stopped = True  # `export * from 'some-external-package'`
+                    continue
+                result = self._follow(module.path, name, (*chain, path), depth + 1)
+                if result.found:
+                    hits.setdefault(result.path or "|".join(result.candidates), result)
+                elif result.stopped:
+                    stopped = True
+        if len(hits) == 1:
+            return next(iter(hits.values()))
+        if len(hits) > 1:
+            paths = sorted(
+                {p for r in hits.values() for p in ((r.path,) if r.path else r.candidates)}
+            )
+            return _Followed("ambiguous", None, (*chain, path), candidates=tuple(paths), found=True)
+        has_reexports = any(i.kind == "reexport" for i in f.imports)
+        return _Followed("resolved", path, chain, stopped=has_reexports or stopped)
+
+    def _hop(
+        self, path: str, imp: Import, name: str, chain: tuple[str, ...], depth: int
+    ) -> _Followed:
+        module = self.resolve_module(imp.target, path)
+        if module is None or not module.path:
+            return _Followed("resolved", path, chain, stopped=True)
+        return self._follow(module.path, name, (*chain, path), depth + 1)
+
     # -------------------------------------------------------- references
 
     def resolve(self) -> list[ResolvedRef]:
@@ -246,25 +320,37 @@ class TsResolver:
             for imp in f.imports:
                 for name in imp.names:
                     bindings.setdefault(name.local, (imp, name))
-                type_only = imp.type_only or bool(imp.names and all(n.type_only for n in imp.names))
-                self._emit(
-                    out, f, imp.target, imp.kind, imp.line, imp.target, None, type_only, None
-                )
+                named = [n for n in imp.names if n.imported != "*"]
+                if imp.kind == "import" and named:
+                    for n in named:  # one reference per imported name (barrels followed)
+                        self._emit(
+                            out,
+                            f,
+                            _Use(f"{imp.target}#{n.imported}", "import", imp.line, None),
+                            imp,
+                            imp.type_only or n.type_only,
+                            n.imported,
+                        )
+                else:  # side effect, namespace, re-export or dynamic: the module itself
+                    type_only = imp.type_only or bool(
+                        imp.names and all(n.type_only for n in imp.names)
+                    )
+                    self._emit(
+                        out, f, _Use(imp.target, imp.kind, imp.line, None), imp, type_only, None
+                    )
             for ref in f.refs:
-                head = ref.target.split(".", 1)[0]
+                head, _, rest = ref.target.partition(".")
                 if head not in bindings:
                     continue  # a global / lib type (Promise, HTMLElement): not a repo dependency
                 imp, name = bindings[head]
+                member = name.imported if name.imported != "*" else (rest.split(".")[0] or None)
                 self._emit(
                     out,
                     f,
-                    ref.target,
-                    "type_ref",
-                    ref.line,
-                    imp.target,
-                    ref.usage,
+                    _Use(ref.target, "type_ref", ref.line, ref.usage),
+                    imp,
                     imp.type_only or name.type_only,
-                    name.imported if name.imported not in ("*", "default") else None,
+                    member,
                 )
         return sorted(out, key=lambda r: r.id)
 
@@ -272,51 +358,94 @@ class TsResolver:
         self,
         out: list[ResolvedRef],
         f: ParsedFile,
-        text: str,
-        kind: ReferenceKind,
-        line: int,
-        specifier: str,
-        usage: Usage | None,
+        use: _Use,
+        imp: Import,
         type_only: bool,
-        imported_name: str | None,
+        name: str | None,
     ) -> None:
-        module = self.resolve_module(specifier, f.path)
+        module = self.resolve_module(imp.target, f.path)
         if module is None:
             return
+        status: ReferenceStatus = module.status
+        target_path = module.path
+        candidates = module.candidates
+        chain: tuple[str, ...] = ()
+        via_barrel = False
+        if target_path and name:
+            followed = self.follow(target_path, name)
+            status, chain, via_barrel = followed.status, followed.chain, followed.stopped
+            target_path, candidates = followed.path, followed.candidates
         source = entity_id(f.path)
-        target = entity_id(module.path) if module.path else None
+        target = entity_id(target_path) if target_path else None
         if target == source:
             return
-        status: ReferenceStatus = module.status
         if status == "unresolved" and f.parse_errors:
             status = "parse_error"
         out.append(
             ResolvedRef(
-                id=reference_id(f.path, line, kind, text, source),
+                id=reference_id(f.path, use.line, use.kind, use.text, source),
                 source=source,
                 target=target,
-                target_text=text,
-                kind=kind,
+                target_text=use.text,
+                kind=use.kind,
                 status=status,
                 file=f.path,
-                line=line,
-                usage=usage,
+                line=use.line,
+                usage=use.usage,
                 type_only=type_only,
-                candidates=tuple(entity_id(c) for c in module.candidates),
-                via_barrel=bool(
-                    module.path
-                    and imported_name
-                    and self._is_barrel_hop(module.path, imported_name)
-                ),
+                candidates=tuple(entity_id(c) for c in candidates),
+                barrel_chain=chain,
+                via_barrel=via_barrel,
             )
         )
 
-    def _is_barrel_hop(self, path: str, name: str) -> bool:
-        """The target re-exports `name` rather than declaring it (D1 fallback flag)."""
-        target = self.by_path[path]
-        if any(e.exported == name for e in target.exports):
-            return False
-        return any(i.kind == "reexport" for i in target.imports)
+
+class _Use:
+    """What is being referenced, as written, and where."""
+
+    __slots__ = ("kind", "line", "text", "usage")
+    kind: ReferenceKind
+    usage: Usage | None
+
+    def __init__(self, text: str, kind: ReferenceKind, line: int, usage: Usage | None) -> None:
+        self.text = text
+        self.kind = kind
+        self.line = line
+        self.usage = usage
+
+
+class _Followed:
+    """Where a (file, name) export leads after following barrels."""
+
+    __slots__ = ("candidates", "chain", "found", "path", "status", "stopped")
+    status: ReferenceStatus
+
+    def __init__(
+        self,
+        status: ReferenceStatus,
+        path: str | None,
+        chain: tuple[str, ...],
+        *,
+        stopped: bool = False,
+        candidates: tuple[str, ...] = (),
+        found: bool = False,
+    ) -> None:
+        self.status = status
+        self.path = path
+        self.chain = chain  # barrel files passed through, in order
+        self.stopped = stopped  # could not finish: target stays at the last barrel
+        self.candidates = candidates
+        self.found = found  # the declaring file (or ambiguity) was reached
+
+
+def _binding(f: ParsedFile, local: str) -> tuple[Import, ImportedName] | None:
+    """The import that binds `local` in `f`, if any."""
+    for imp in f.imports:
+        if imp.kind == "import":
+            for n in imp.names:
+                if n.local == local:
+                    return imp, n
+    return None
 
 
 def _matching_rules(rules: tuple[PathRule, ...], spec: str) -> list[tuple[PathRule, str]]:
