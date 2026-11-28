@@ -192,35 +192,49 @@ class ResolvedRef(_Struct, frozen=True):
 
 
 class NodeMetrics(_Struct, frozen=True):
-    """Intrinsic size/complexity. Graph metrics (fan-in, PageRank, I) are P2's."""
+    """Intrinsic size/complexity. Graph metrics (fan-in, PageRank, I) are P2's.
+
+    Complexity counts AST branch points per method (versioned lists, PLAN 3.2):
+    `complexity_sum` over all methods, `complexity_max` of the most branchy one.
+    Parents sum their children (`complexity_max` takes the maximum).
+    """
 
     loc: int
     types: int
     methods: int
     complexity_sum: int
     complexity_max: int
+    files: int = 1
 
 
 class Node(_Struct, frozen=True):
     id: str
     level: Level
-    parent: str | None  # None only for modules
+    parent: str | None  # None only for groups
     name: str
-    path: str  # file for class nodes, folder for packages/modules
-    language: Language | None  # None for mixed modules
+    path: str  # file for class nodes, folder for packages/modules, "" for groups
+    language: Language | None  # None for mixed nodes
     role: Role
     metrics: NodeMetrics
+    collapsed: bool = False  # group shown as one box with a member count (D2)
 
 
 class Edge(_Struct, frozen=True):
-    """Dependency src -> dst at one level, aggregated up from class-level refs."""
+    """Dependency src -> dst at one level, aggregated up from class-level refs.
+
+    A source entity in `src` has a resolved reference to an entity in `dst`
+    (PLAN 3.3); both endpoints are on `level`.
+    """
 
     src: str
     dst: str
     level: Level
     weight: int  # number of underlying class-level refs
     kinds: tuple[ReferenceKind, ...]  # sorted, unique
-    evidence: tuple[Evidence, ...]  # sorted by (file, span.start, span.end)
+    evidence: tuple[Evidence, ...]  # sorted by (file, span.start, span.end), unique
+    source_files: int = 0  # distinct referencing files (PLAN 3.3)
+    type_only: bool = False  # every underlying reference is type-only
+    reference_ids: tuple[str, ...] = ()  # sorted ResolvedRef ids
 
 
 class Snapshot(_Struct, frozen=True):
@@ -230,7 +244,11 @@ class Snapshot(_Struct, frozen=True):
 
 
 class ModelGraph(_Struct, frozen=True, gc=True):
-    """The 3-level graph of one snapshot. Sorted and unique on construction."""
+    """Group -> module -> package -> class graph of one snapshot.
+
+    Sorted and unique on construction. Node ids carry their level, so edges of
+    all levels share one list.
+    """
 
     snapshot: Snapshot
     nodes: tuple[Node, ...]
