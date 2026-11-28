@@ -12,6 +12,7 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "cytoscape": "^3.35.0",
+    "d3": "^7.9.2",
     "kbar": "^1.0.0",
     "motion": "^14.14.0",
     "react": "^19.3.1",
