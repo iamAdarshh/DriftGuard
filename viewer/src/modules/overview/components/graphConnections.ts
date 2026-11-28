@@ -1,41 +1,4 @@
 import type { Core } from "cytoscape";
-import type { Analysis, Finding, Node } from "../../../types/analysis";
-
-/** Only color dependency edges actually supported by the selected cycle. */
-export function issueEdgeIds(
-  analysis: Analysis,
-  finding: Finding | null,
-  level: Node["level"],
-): Set<string> {
-  if (!finding || finding.type !== "dependency_cycle") return new Set();
-  const members = new Set(finding.nodes);
-  const byId = new Map(analysis.nodes.map((node) => [node.id, node]));
-  const ancestor = (id: string): string | undefined => {
-    let node = byId.get(id);
-    while (node && node.level !== level)
-      node = node.parent ? byId.get(node.parent) : undefined;
-    return node?.id;
-  };
-  const pairs = new Set(
-    analysis.edges
-      .filter(
-        (edge) =>
-          edge.level === finding.level &&
-          members.has(edge.src) &&
-          members.has(edge.dst),
-      )
-      .map((edge) => JSON.stringify([ancestor(edge.src), ancestor(edge.dst)])),
-  );
-  return new Set(
-    analysis.edges
-      .filter(
-        (edge) =>
-          edge.level === level &&
-          pairs.has(JSON.stringify([edge.src, edge.dst])),
-      )
-      .map((edge) => edge.id),
-  );
-}
 
 export function highlightIssue(cy: Core, ids: ReadonlySet<string>): void {
   cy.elements().removeClass("issue-highlighted issue-node");

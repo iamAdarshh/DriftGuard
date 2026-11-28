@@ -3,7 +3,7 @@
  * Each resource is fetched once per page load and shared between components.
  */
 import { useCallback, useEffect, useState } from "react";
-import type { Analysis } from "../types/analysis";
+import type { Analysis, ReferenceTable } from "../types/analysis";
 import type { SnapshotMatch } from "./drift";
 import type { DriftFile } from "./drift-file";
 import type { ResultsIndex } from "./index-types";
@@ -104,6 +104,13 @@ export function useResource<T>(url: string | null): Resource<T> {
 export const useIndex = () => useResource<ResultsIndex>(indexUrl);
 export const useAnalysis = (repo: string, sha: string | null) =>
   useResource<Analysis>(sha === null ? null : analysisUrl(repo, sha));
+
+export const useCycleReferences = (repo: string, sha: string | null) =>
+  useResource<ReferenceTable>(
+    sha === null
+      ? null
+      : `/data/${encodeURIComponent(repo)}/${encodeURIComponent(sha)}/cycle-evidence.json`,
+  );
 
 export const matchUrl = (repo: string, sha: string, oldSha: string) =>
   `/data/${encodeURIComponent(repo)}/${encodeURIComponent(sha)}/match-${encodeURIComponent(oldSha)}.json`;

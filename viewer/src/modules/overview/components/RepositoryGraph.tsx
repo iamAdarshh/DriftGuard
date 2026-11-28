@@ -5,11 +5,12 @@ import { Minus, Plus } from "lucide-react";
 import type { Analysis } from "../../../types/analysis";
 import fcose from "cytoscape-fcose";
 import { graphStyle } from "./graphStyle";
+import { useCycleReferences } from "../../../lib/data";
+import { issueEdgeIds } from "../../../lib/cycleHighlight";
 import {
   connectionStrength,
   highlightConnections,
   highlightIssue,
-  issueEdgeIds,
 } from "./graphConnections";
 
 cytoscape.use(fcose);
@@ -97,9 +98,19 @@ function RepositoryGraph({ analysis }: { analysis: Analysis }) {
     analysis.findings.find(
       (finding) => finding.id === searchParams.get("issue"),
     ) ?? null;
+  const evidence = useCycleReferences(
+    analysis.meta.repo,
+    selectedIssue?.type === "dependency_cycle" ? analysis.meta.sha : null,
+  );
   const issueEdges = useMemo(
-    () => issueEdgeIds(analysis, selectedIssue, level),
-    [analysis, selectedIssue, level],
+    () =>
+      issueEdgeIds(
+        analysis,
+        selectedIssue,
+        level,
+        evidence.status === "ready" ? evidence.data : null,
+      ),
+    [analysis, selectedIssue, level, evidence],
   );
   const visibleConnections = connections.filter(
     (edge, index) => index < MAX_VISIBLE_EDGES || issueEdges.has(edge.id),
@@ -296,7 +307,24 @@ function RepositoryGraph({ analysis }: { analysis: Analysis }) {
           </select>
           {selectedIssue && (
             <span className="text-xs text-graph-issue" role="status">
-              Orange dashed: selected issue ({issueEdges.size} arrows)
+              {selectedIssue.type !== "dependency_cycle" ? (
+                "This issue has no cited dependency loop."
+              ) : evidence.status === "loading" ? (
+                "Loading cycle evidence…"
+              ) : evidence.status === "error" ? (
+                <>
+                  Could not load cycle evidence.{" "}
+                  <button
+                    type="button"
+                    onClick={evidence.retry}
+                    className="underline"
+                  >
+                    Retry
+                  </button>
+                </>
+              ) : (
+                `Orange dashed: cited loop (${issueEdges.size} arrows)`
+              )}
             </span>
           )}
           {selectedNode && (

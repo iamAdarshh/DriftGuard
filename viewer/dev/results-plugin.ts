@@ -5,6 +5,7 @@
  *   GET /data/<repo>/<sha>/analysis.json     the file itself, streamed from results/
  *   GET /data/<repo>/<sha>/match-<old>.json  how the nodes of an older snapshot map onto this one
  *   GET /data/<repo>/<sha>/drift-<old>.json  the analyzer's classified drift since that snapshot
+ *   GET /data/<repo>/<sha>/cycle-evidence.json  compact index of cited cycle references
  *   GET /data/<repo>/<sha>/source?path=&from=&to=   a few lines of a file at that commit
  *       (from the clone in .cache/repos/<repo>, or fixtures/<repo>/ for fixtures)
  *
@@ -26,6 +27,8 @@ import path from "node:path";
 import type { Plugin } from "vite";
 
 import type { SnapshotSummary } from "../src/lib/index-types.ts";
+import type { Analysis, ReferenceTable } from "../src/types/analysis.ts";
+import { cycleEvidenceIndex } from "../src/lib/cycleHighlight.ts";
 
 type Entry = { mtimeMs: number; summary: SnapshotSummary };
 
@@ -33,6 +36,7 @@ const FILES = new Set(["analysis.json", "references.json"]);
 const SAFE = /^[A-Za-z0-9._-]+$/;
 const MATCH = /^match-([0-9a-f]{40})\.json$/;
 const DRIFT = /^drift-([0-9a-f]{40})\.json$/;
+const cycleIndexes = new Map<string, { stamp: string; json: string }>();
 
 const CONTEXT = 4; // lines shown around the cited span
 const MAX_LINES = 80;
@@ -276,6 +280,38 @@ export function resultsPlugin(resultsDir: string, repoRoot: string): Plugin {
         );
       }
       return;
+    }
+    if (
+      parts.length === 3 &&
+      parts[2] === "cycle-evidence.json" &&
+      SAFE.test(parts[0]) &&
+      SAFE.test(parts[1])
+    ) {
+      const directory = path.join(root, parts[0], parts[1]);
+      try {
+        const analysisFile = path.join(directory, "analysis.json");
+        const referenceFile = path.join(directory, "references.json");
+        const stamp = `${statSync(analysisFile).mtimeMs}:${statSync(referenceFile).mtimeMs}`;
+        let entry = cycleIndexes.get(directory);
+        if (!entry || entry.stamp !== stamp) {
+          const analysis = JSON.parse(
+            readFileSync(analysisFile, "utf8"),
+          ) as Analysis;
+          const references = JSON.parse(
+            readFileSync(referenceFile, "utf8"),
+          ) as ReferenceTable;
+          entry = {
+            stamp,
+            json: JSON.stringify(cycleEvidenceIndex(analysis, references)),
+          };
+          cycleIndexes.set(directory, entry);
+        }
+        res.setHeader("Content-Type", "application/json");
+        res.end(entry.json);
+        return;
+      } catch {
+        /* fall through to 404; the viewer never guesses a loop */
+      }
     }
     if (
       parts.length === 3 &&

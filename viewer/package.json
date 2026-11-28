@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:a11y": "playwright test",
     "preview": "vite preview",
-    "test:graph": "node --test tests/graph-connections.test.mjs"
+    "test:graph": "node --test tests/graph-connections.test.mjs && vitest run src/lib/cycleHighlight.test.ts src/modules/overview/components/graphStyle.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/public-sans": "^5.3.0",

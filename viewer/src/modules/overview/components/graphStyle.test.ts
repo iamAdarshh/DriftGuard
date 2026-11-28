@@ -1,13 +1,7 @@
 import cytoscape from "cytoscape";
 import { expect, it } from "vitest";
-import sample from "../../../../tests/data/sample-results/dependency-cycle/b336659ef71af35cf92b46e12420972bc87b35c7/analysis.json";
-import type { Analysis } from "../../../types/analysis";
 import { graphStyle } from "./graphStyle";
-import {
-  highlightConnections,
-  highlightIssue,
-  issueEdgeIds,
-} from "./graphConnections";
+import { highlightConnections, highlightIssue } from "./graphConnections";
 
 const tokens = {
   getPropertyValue(name: string) {
@@ -83,23 +77,4 @@ it("issue hue overrides node-selection dimming while retaining continuous widths
   } finally {
     cy.destroy();
   }
-});
-
-it("projects only the selected cycle's arrows to groups", () => {
-  const analysis = sample as unknown as Analysis;
-  const unrelated = {
-    ...analysis.edges.find((e) => e.level === "group")!,
-    id: "unrelated",
-    src: "group:outside",
-  };
-  const ids = issueEdgeIds(
-    { ...analysis, edges: [...analysis.edges, unrelated] },
-    analysis.findings[0],
-    "group",
-  );
-  expect(ids).toEqual(
-    new Set(analysis.edges.filter((e) => e.level === "group").map((e) => e.id)),
-  );
-  expect(ids.has("unrelated")).toBe(false);
-  expect(issueEdgeIds(analysis, null, "group").size).toBe(0);
 });
