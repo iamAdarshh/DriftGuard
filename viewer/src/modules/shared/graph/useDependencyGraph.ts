@@ -1,6 +1,6 @@
 import cytoscape, { type Core, type ElementDefinition } from "cytoscape";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { dependencyLayout, removeOverlaps } from "./layout";
+import { removeOverlaps, runDependencyLayout } from "./layout";
 import { graphStyle } from "../../overview/components/graphStyle";
 import { highlightConnections, highlightIssue } from "../../overview/components/graphConnections";
 import { highlightDrift, type MapDiff } from "../../../lib/drift-map";
@@ -25,11 +25,14 @@ export function useDependencyGraph({
   useEffect(() => {
     if (!active || !containerRef.current) return;
     const cy = cytoscape({
-      container: containerRef.current, elements,
+      // cytoscape keeps and mutates the position objects it is given; clone so a
+      // re-created graph starts from the original positions, not the last layout.
+      container: containerRef.current, elements: structuredClone(elements),
       style: graphStyle(getComputedStyle(containerRef.current)),
-      layout: dependencyLayout, minZoom: 0.04, maxZoom: 1.6,
+      layout: { name: "preset" }, minZoom: 0.04, maxZoom: 1.6,
     });
     cyRef.current = cy;
+    runDependencyLayout(cy);
     removeOverlaps(cy);
     const container = containerRef.current;
     const updateZoom = () => setZoom(Math.round(cy.zoom() * 100));

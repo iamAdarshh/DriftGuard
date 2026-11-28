@@ -26,6 +26,15 @@ export const dependencyLayout: fcose.FcoseLayoutOptions = {
   numIter: 2500,
 };
 
+/**
+ * Clusters only by the edges that are drawn: hidden edges (below the display
+ * cap) are left out, so they cannot pull nodes into or away from a cluster.
+ * Nodes are always included, even when none of their edges are visible.
+ */
+export function runDependencyLayout(cy: Core): void {
+  cy.elements().not("edge.connection-hidden").layout(dependencyLayout).run();
+}
+
 export interface Box { id: string; x: number; y: number; w: number; h: number }
 
 /**

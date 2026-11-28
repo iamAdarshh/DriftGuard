@@ -4,7 +4,7 @@ import cytoscape from "cytoscape";
 import sample from "../../../../tests/data/sample-results/acme-drift/9cc643247410747388460df2bb2ef5850f4e8228/analysis.json";
 import type { Analysis } from "../../../types/analysis";
 import { dependencyGraph, EMPHASIZED_EDGES } from "./dependencyGraph";
-import { dependencyLayout } from "./layout";
+import { dependencyLayout, runDependencyLayout } from "./layout";
 
 const base = sample as unknown as Analysis;
 function weightedProgram(): Analysis {
@@ -14,7 +14,7 @@ function weightedProgram(): Analysis {
 }
 
 describe("shared overview/Explore/drift coupling graph", () => {
-  it("scales by source files, keeps directions and counts, and includes hidden edges in the layout", () => {
+  it("scales by source files, keeps directions and counts, and emits capped edges as hidden", () => {
     const analysis = weightedProgram();
     const capped = dependencyGraph(analysis, "module", 1);
     const all = dependencyGraph(analysis, "module", Infinity);
@@ -47,6 +47,22 @@ describe("shared overview/Explore/drift coupling graph", () => {
       .map((element) => element.data.source_files as number);
     expect(strong).toHaveLength(EMPHASIZED_EDGES);
     expect(strong).toEqual([12, 11, 10, 9, 8, 7, 6, 5]);
+  });
+
+  it("clusters only by the shown edges: hidden ones do not move any node", () => {
+    const analysis = weightedProgram();
+    const positionsOf = (elements: cytoscape.ElementDefinition[]) => {
+      const cy = cytoscape({ headless: true, styleEnabled: true, elements: structuredClone(elements), layout: { name: "preset" } });
+      try {
+        runDependencyLayout(cy);
+        return cy.nodes().map((node) => ({ id: node.id(), ...node.position() }));
+      } finally { cy.destroy(); }
+    };
+    const capped = dependencyGraph(analysis, "module", 1).elements;
+    const withoutHidden = capped.filter((element) => !element.classes?.includes("connection-hidden"));
+    expect(withoutHidden.length).toBeLessThan(capped.length);
+    expect(positionsOf(capped)).toEqual(positionsOf(withoutHidden));
+    expect(positionsOf(capped)).not.toEqual(positionsOf(dependencyGraph(analysis, "module", Infinity).elements));
   });
 
   it("starts from the same positions and gives strong edges shorter target lengths without random animation", () => {

@@ -5,7 +5,7 @@ export const MAX_VISIBLE_EDGES = 28;
 /** Two-level scheme: the strongest connections by source files are emphasised. */
 export const EMPHASIZED_EDGES = 8;
 
-/** All edges affect coupling layout, including those below the overview's display cap. */
+/** Edges below the display cap are emitted hidden; the layout ignores them (see runDependencyLayout). */
 export function dependencyGraph(
   analysis: Analysis,
   level: Node["level"],

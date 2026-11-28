@@ -16,6 +16,9 @@ vi.mock("cytoscape", async () => {
   return { default: create };
 });
 
+// fcose is not registered in the mocked cytoscape; layout is covered in dependencyGraph.test.ts.
+vi.mock("./layout", async (importActual) => ({ ...await importActual<typeof import("./layout")>(), runDependencyLayout: vi.fn() }));
+
 const elements: ElementDefinition[] = [
   { data: { id: "a", label: "a" }, position: { x: 0, y: 0 } },
   { data: { id: "b", label: "b" }, position: { x: 200, y: 0 } },
