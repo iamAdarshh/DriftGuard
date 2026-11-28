@@ -278,10 +278,22 @@ const VERDICT = {
 } as const;
 
 function verdictTone(v: DimensionVerdict): Tone {
-  if (v.verdict === "worse" || v.leaning === "worse") return "erosion";
-  if (v.verdict === "better" || v.leaning === "better") return "healthy";
+  if (v.verdict === "worse") return "erosion";
+  if (v.verdict === "better") return "healthy";
   return "neutral";
 }
+
+const MEASURE: Record<string, string> = {
+  modules_in_cycles: "Modules in cycles",
+  oversized: "Oversized components",
+  rule_violations: "Rule violations",
+  hotspots: "Hotspots",
+};
+const TREND_LABEL = {
+  better: "Better",
+  worse: "Worse",
+  unchanged: "Unchanged",
+} as const;
 
 function Verdicts({ verdicts }: { verdicts: DimensionVerdict[] }) {
   return (
@@ -292,16 +304,37 @@ function Verdicts({ verdicts }: { verdicts: DimensionVerdict[] }) {
       {verdicts.map((v) => (
         <div key={v.dimension} className="grid content-start gap-2 p-4">
           <span className="text-xs text-text-2">{DIMENSION[v.dimension]}</span>
-          <span className="flex flex-wrap items-center gap-2">
+          <span>
             <Chip tone={verdictTone(v)}>{VERDICT[v.verdict]}</Chip>
-            {v.leaning && (
-              <span className="text-sm font-semibold">leaning {v.leaning}</span>
-            )}
           </span>
-          <span className="text-sm text-text-2">
+          <ul
+            aria-label={`Measures behind the ${DIMENSION[v.dimension].toLowerCase()} verdict`}
+            className="grid gap-1"
+          >
+            {v.measures.map((m) => (
+              <li
+                key={m.name}
+                className="flex flex-wrap items-baseline justify-between gap-x-3"
+              >
+                <span className="text-sm">{MEASURE[m.name] ?? m.name}</span>
+                <span className="flex items-baseline gap-2">
+                  <span className="font-mono text-xs text-text-2">
+                    {m.unit === "share_of_modules"
+                      ? `${pct(m.before)} → ${pct(m.after)} of modules`
+                      : `${per1k(m.before)} → ${per1k(m.after)} per 1k lines`}
+                  </span>
+                  <span className="text-xs font-semibold">
+                    {TREND_LABEL[m.trend]}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <span className="text-xs text-text-2">
             {fmt(v.improvements)}{" "}
-            {v.improvements === 1 ? "improvement" : "improvements"},{" "}
-            {fmt(v.erosions)} {v.erosions === 1 ? "erosion" : "erosions"}
+            {v.improvements === 1 ? "improvement" : "improvements"} and{" "}
+            {fmt(v.erosions)} {v.erosions === 1 ? "erosion" : "erosions"} listed
+            below
           </span>
         </div>
       ))}
@@ -309,6 +342,7 @@ function Verdicts({ verdicts }: { verdicts: DimensionVerdict[] }) {
   );
 }
 
+const pct = (n: number) => `${Math.round(n * 100)}%`;
 const per1k = (n: number) =>
   n.toLocaleString("en-US", { maximumFractionDigits: 3 });
 
@@ -546,8 +580,16 @@ function Events({
     const node = e.nodes.find((id) => headNodes.has(id));
     return node ? exploreUrl(repo, node) : null;
   };
-  const byKind = KIND_ORDER.map(
-    (k) => [k, file.events.filter((e) => e.kind === k)] as const,
+  // one group per kind and class: "became oversized" is erosion for existing
+  // code and neutral for code added since March 2025
+  const byKind = KIND_ORDER.flatMap((k) =>
+    (["erosion", "improvement", "neutral"] as const).map(
+      (c) =>
+        [
+          k,
+          file.events.filter((e) => e.kind === k && e.classification === c),
+        ] as const,
+    ),
   ).filter(([, list]) => list.length > 0);
   return (
     <section
@@ -568,7 +610,7 @@ function Events({
         <ul>
           {byKind.map(([kind, list]) => (
             <EventGroup
-              key={kind}
+              key={`${kind}|${list[0].classification}`}
               kind={kind}
               events={list}
               name={(id) => names.get(id) ?? id}
@@ -714,10 +756,12 @@ function DriftView({
         rename matching before comparing, so a moved file is not counted as a
         new dependency. Improvement: a cycle broken or smaller, fewer rule
         violations, an oversized component split. Erosion: a new or larger
-        cycle, more rule violations, an oversized component that grew. New
-        arrows outside cycles follow the existing direction and are neutral. A
-        mixed verdict leans one way when that side has at least twice the
-        changes.
+        cycle, more rule violations, existing code that grew oversized or became
+        a hotspot. Code added since March 2025 and new arrows outside cycles are
+        neutral. Because the repositories grew, the verdicts compare
+        size-adjusted measures: the share of modules caught in cycles, and the
+        rest per 1,000 lines. A measure counts as better or worse only when it
+        moves by more than 10%.
       </p>
     </div>
   );

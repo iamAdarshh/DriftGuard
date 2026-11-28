@@ -40,10 +40,21 @@ export type DriftCount = {
   after_per_1k: number;
 };
 
+export type DriftMeasure = {
+  /** e.g. "modules_in_cycles", "oversized", "rule_violations", "hotspots" */
+  name: string;
+  /** cycles: share of modules caught in them; the rest: per 1k analysed lines */
+  unit: "per_1k_lines" | "share_of_modules";
+  before: number;
+  after: number;
+  trend: "better" | "worse" | "unchanged";
+};
+
 export type DimensionVerdict = {
   dimension: DriftDimension;
   verdict: "better" | "worse" | "mixed" | "unchanged";
-  leaning: "better" | "worse" | null;
+  /** the size-adjusted measures the verdict is computed from */
+  measures: DriftMeasure[];
   improvements: number;
   erosions: number;
   events: string[];

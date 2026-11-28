@@ -7,8 +7,8 @@ test("drift shows the analyzer's verdicts and classified changes", async ({
   await page.goto("/acme-drift/drift");
   const verdicts = page.getByRole("region", { name: "Verdict per dimension" });
   await expect(verdicts).toContainText("Structure");
-  await expect(verdicts).toContainText("Mixed");
-  await expect(verdicts).toContainText("1 improvement, 1 erosion");
+  await expect(verdicts).toContainText("Modules in cycles");
+  await expect(verdicts).toContainText("1 improvement and 1 erosion");
 
   const changes = page.getByRole("region", {
     name: "What changed, and how it counts",

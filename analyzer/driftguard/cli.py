@@ -111,11 +111,10 @@ def compare_command(
         typer.echo(f"  coverage {c.language}: {before.get(c.language)} -> {c.coverage.ratio}")
     typer.echo(f"  wrote {write_match(result, out)}")
     for v in result.drift.verdicts:  # D6.3
-        lean = f", leaning {v.leaning}" if v.leaning else ""
-        typer.echo(
-            f"  drift {v.dimension}: {v.verdict}{lean} "
-            f"({v.improvements} improvements, {v.erosions} erosions)"
+        rates = ", ".join(
+            f"{m.name} {m.before:g} -> {m.after:g} ({m.unit}) {m.trend}" for m in v.measures
         )
+        typer.echo(f"  drift {v.dimension}: {v.verdict} ({rates})")
     typer.echo(f"  wrote {write_drift(result, out)}")
 
 

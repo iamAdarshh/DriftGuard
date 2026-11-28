@@ -229,7 +229,7 @@
       "type": "dependency_cycle"
     }
   ],
-  "generated_at": "2026-11-28T13:26:59+00:00",
+  "generated_at": "2026-11-28T13:43:37+00:00",
   "groups": [
     {
       "collapsed": false,
@@ -303,16 +303,16 @@
     "sha": "9cc643247410747388460df2bb2ef5850f4e8228",
     "snapshot": "head",
     "timings": {
-      "lines_per_second": 233.397647,
+      "lines_per_second": 255.897232,
       "stages": {
-        "analyse": 0.000257,
-        "emit": 0.001142,
-        "git": 0.082255,
-        "model": 0.000301,
-        "parse": 0.001648,
-        "resolve": 0.000087
+        "analyse": 0.00022,
+        "emit": 0.001003,
+        "git": 0.075185,
+        "model": 0.000264,
+        "parse": 0.001411,
+        "resolve": 0.000074
       },
-      "total": 0.085691
+      "total": 0.078156
     },
     "tool_version": "0.1.0+roles-1+layered-2",
     "url": "https://example.invalid/acme-drift"

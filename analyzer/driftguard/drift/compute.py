@@ -9,8 +9,16 @@ node counts as the same new node only through `SnapshotMatch.nodes`.
 - erosion: new or larger cycle, rule violations up, oversized component grew further
 - neutral: new arrows that follow the existing direction between modules
 
+Code added since pre_ai is neutral when it is large or busy (a new class that is
+already oversized, a hotspot in a new file): only existing code can erode.
+
 Each dimension (structure, change risk) gets better / worse / mixed / unchanged
-from its classified events. Every list is sorted (non-negotiable 1).
+from size-adjusted measures (D6.2), not from raw event counts: the
+repos grew 1.3-2.6x and hotspots / oversized components are each snapshot's top
+percentiles, so counts grow with size. Cycles are measured as the share of
+modules caught in them, the rest per 1k analysed lines. A measure moves when it changes by
+more than BAND; the events stay as the evidence behind it. Every list is sorted
+(non-negotiable 1).
 """
 
 from typing import TYPE_CHECKING, Literal
@@ -46,7 +54,13 @@ EventKind = Literal[
     "hotspot_left",
 ]
 ArrowKind = Literal["added", "removed", "grown", "shrunk"]
-LEAN = 2  # "mixed, leaning worse": erosions at least twice the improvements
+# A measure per 1k lines must move by more than this share to count as better or
+# worse; inside the band it is unchanged (noise does not decide a verdict).
+BAND = 0.10
+Trend = Literal["better", "worse", "unchanged"]
+# Code that did not exist at pre_ai: being large or busy is not erosion of what
+# was there (D6.3, like new arrows that come with a new module).
+NEUTRAL_WHEN_NEW: frozenset[EventKind] = frozenset({"oversized_entered", "hotspot_entered"})
 
 CLASSIFICATION: dict[EventKind, tuple[Classification, Dimension]] = {
     "cycle_appeared": ("erosion", "structure"),
@@ -115,11 +129,23 @@ class Summary(_Struct, frozen=True):
     baseline_violations: Count | None  # the maintainers' own baseline, when the repo has one
 
 
+MeasureUnit = Literal["per_1k_lines", "share_of_modules"]
+
+
+class Measure(_Struct, frozen=True):
+    """One size-adjusted measure behind a verdict (lower is better)."""
+
+    name: str  # e.g. "modules_in_cycles"
+    unit: MeasureUnit  # cycles: share of modules; the rest: per 1k analysed lines
+    before: float
+    after: float
+    trend: Trend
+
+
 class DimensionVerdict(_Struct, frozen=True):
     dimension: Dimension
     verdict: Verdict
-    # A mixed verdict leans one way when that side has at least twice the events.
-    leaning: Literal["better", "worse"] | None
+    measures: tuple[Measure, ...]  # what the verdict is computed from
     improvements: int
     erosions: int
     events: tuple[str, ...]  # event ids behind the verdict (sorted)
@@ -196,7 +222,28 @@ def compute_drift(
         old_sha=old.meta.sha,
         new_sha=new.meta.sha,
         summary=summary,
-        verdicts=tuple(verdict_for(d, events) for d in ("structure", "change_risk")),
+        verdicts=(
+            verdict_for(
+                "structure",
+                events,
+                {
+                    # modules and lines grow differently: a cycle is measured
+                    # against the modules it could have caught
+                    "modules_in_cycles": (
+                        "share_of_modules",
+                        _share(summary.modules_in_cycles.before, summary.modules.before),
+                        _share(summary.modules_in_cycles.after, summary.modules.after),
+                    ),
+                    "oversized": _rate(summary.oversized),
+                    **(
+                        {"rule_violations": _rate(summary.rule_violations)}
+                        if documented == (True, True)
+                        else {}
+                    ),
+                },
+            ),
+            verdict_for("change_risk", events, {"hotspots": _rate(summary.hotspots)}),
+        ),
         events=tuple(events),
         arrows=tuple(arrows),
     )
@@ -205,7 +252,7 @@ def compute_drift(
 # ------------------------------------------------------------------- events
 
 
-def _event(
+def make_event(
     kind: EventKind,
     nodes: Iterable[str],
     before: float,
@@ -215,6 +262,8 @@ def _event(
     new_code: bool = False,
 ) -> Event:
     classification, dimension = CLASSIFICATION[kind]
+    if new_code and kind in NEUTRAL_WHEN_NEW:
+        classification = "neutral"
     ordered = tuple(sorted(set(nodes)))
     return Event(
         id=f"{kind}:{ordered[0] if ordered else ''}",
@@ -241,14 +290,14 @@ def _cycle_events(
         size_before = sum(len(f.nodes) for f, _ in before)
         ids = [cycle.id, *(f.id for f, _ in before)]
         if not before:
-            events.append(_event("cycle_appeared", members, 0, len(members), ids))
+            events.append(make_event("cycle_appeared", members, 0, len(members), ids))
         elif len(members) > size_before:
-            events.append(_event("cycle_grew", members, size_before, len(members), ids))
+            events.append(make_event("cycle_grew", members, size_before, len(members), ids))
         elif len(members) < size_before:
-            events.append(_event("cycle_shrank", members, size_before, len(members), ids))
+            events.append(make_event("cycle_shrank", members, size_before, len(members), ids))
     for f, ids in mapped:
         if not any(len(ids & set(c.nodes)) >= 2 for c in new):
-            events.append(_event("cycle_broken", f.nodes, len(f.nodes), 0, [f.id]))
+            events.append(make_event("cycle_broken", f.nodes, len(f.nodes), 0, [f.id]))
     return events
 
 
@@ -258,7 +307,7 @@ def _rule_events(old: Analysis, new: Analysis) -> list[Event]:
         return []
     ids = [f.id for f in (*_of_type(old, "project_rule"), *_of_type(new, "project_rule"))]
     kind: EventKind = "rule_violations_up" if after > before else "rule_violations_down"
-    return [_event(kind, (), before, after, ids)]
+    return [make_event(kind, (), before, after, ids)]
 
 
 def _oversized_events(old: Analysis, new: Analysis, nodes: dict[str, str]) -> list[Event]:
@@ -274,7 +323,7 @@ def _oversized_events(old: Analysis, new: Analysis, nodes: dict[str, str]) -> li
         if node not in was:
             prior = old_of.get(node)  # it existed, below the oversized threshold
             events.append(
-                _event(
+                make_event(
                     "oversized_entered",
                     [node],
                     old_lines.get(prior, 0) if prior is not None else 0,
@@ -287,14 +336,14 @@ def _oversized_events(old: Analysis, new: Analysis, nodes: dict[str, str]) -> li
         o = was[node]
         if new_lines[node] > old_lines[o]:
             ids = [f.id, before[o].id]
-            events.append(_event("oversized_grew", [node], old_lines[o], new_lines[node], ids))
+            events.append(make_event("oversized_grew", [node], old_lines[o], new_lines[node], ids))
     for o, f in before.items():
         node = nodes.get(o)
         if node is not None and node in after:
             continue
         lines_now = new_lines.get(node, 0) if node is not None else 0
         kind: EventKind = "oversized_split" if lines_now < old_lines[o] else "oversized_left"
-        events.append(_event(kind, [node or o], old_lines[o], lines_now, [f.id]))
+        events.append(make_event(kind, [node or o], old_lines[o], lines_now, [f.id]))
     return events
 
 
@@ -305,36 +354,58 @@ def _hotspot_events(old: Analysis, new: Analysis, nodes: dict[str, str]) -> list
     was = {nodes[o] for o in before if o in nodes}
     existed = set(nodes.values())
     events = [
-        _event("hotspot_entered", [node], 0, 1, [f.id], new_code=node not in existed)
+        make_event("hotspot_entered", [node], 0, 1, [f.id], new_code=node not in existed)
         for node, f in after.items()
         if node not in was
     ]
     events += [
-        _event("hotspot_left", [nodes.get(o, o)], 1, 0, [f.id])
+        make_event("hotspot_left", [nodes.get(o, o)], 1, 0, [f.id])
         for o, f in before.items()
         if nodes.get(o) not in after
     ]
     return events
 
 
-def verdict_for(dimension: Dimension, events: Sequence[Event]) -> DimensionVerdict:
-    mine = [e for e in events if e.dimension == dimension and e.classification != "neutral"]
-    better = sum(e.classification == "improvement" for e in mine)
-    worse = sum(e.classification == "erosion" for e in mine)
-    verdict: Verdict = (
-        "mixed" if better and worse else "better" if better else "worse" if worse else "unchanged"
+def trend(before: float, after: float) -> Trend:
+    """Better / worse / unchanged for one size-adjusted measure (lower is better)."""
+    if before == 0:
+        return "worse" if after > 0 else "unchanged"
+    change = (after - before) / before
+    return "worse" if change > BAND else "better" if change < -BAND else "unchanged"
+
+
+def verdict_for(
+    dimension: Dimension,
+    events: Sequence[Event],
+    measures: dict[str, tuple[MeasureUnit, float, float]],
+) -> DimensionVerdict:
+    """D6.3 per dimension, from size-adjusted measures (D6.2), not raw event counts.
+
+    Raw counts grow with the repo (hotspots and oversized components are each
+    snapshot's top percentiles), so the events are the evidence, not the verdict.
+    `measures`: name -> (unit, before, after).
+    """
+    trends = tuple(
+        Measure(name=name, unit=unit, before=before, after=after, trend=trend(before, after))
+        for name, (unit, before, after) in sorted(measures.items())
     )
-    leaning: Literal["better", "worse"] | None = None
-    if verdict == "mixed":
-        leaning = (
-            "worse" if worse >= LEAN * better else "better" if better >= LEAN * worse else None
-        )
+    moved = {m.trend for m in trends} - {"unchanged"}
+    verdict: Verdict = (
+        "mixed"
+        if len(moved) == 2
+        else "better"
+        if "better" in moved
+        else "worse"
+        if moved
+        else "unchanged"
+    )
+    mine = [e for e in events if e.dimension == dimension and e.classification != "neutral"]
     return DimensionVerdict(
         dimension=dimension,
         verdict=verdict,
-        leaning=leaning,
-        improvements=better,
-        erosions=worse,
+        measures=trends,
+        improvements=sum(e.classification == "improvement" for e in mine),
+        erosions=sum(e.classification == "erosion" for e in mine),
         events=tuple(sorted(e.id for e in mine)),
     )
 
@@ -453,6 +524,14 @@ def _level_count(analysis: Analysis, level: str) -> float:
 
 def _module_edges(analysis: Analysis) -> float:
     return float(sum(e.level == "module" for e in analysis.edges))
+
+
+def _share(part: float, whole: float) -> float:
+    return round(part / whole, 6) if whole else 0.0
+
+
+def _rate(count: Count) -> tuple[MeasureUnit, float, float]:
+    return "per_1k_lines", count.before_per_1k, count.after_per_1k
 
 
 def _per_1k(value: float, lines: float) -> float:

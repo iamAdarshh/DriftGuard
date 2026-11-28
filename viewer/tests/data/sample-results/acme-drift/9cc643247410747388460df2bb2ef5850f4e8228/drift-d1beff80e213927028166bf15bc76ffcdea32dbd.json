@@ -132,15 +132,38 @@
         "cycle_broken:module:b"
       ],
       "improvements": 1,
-      "leaning": null,
-      "verdict": "mixed"
+      "measures": [
+        {
+          "after": 0.5,
+          "before": 0.666667,
+          "name": "modules_in_cycles",
+          "trend": "better",
+          "unit": "share_of_modules"
+        },
+        {
+          "after": 0.0,
+          "before": 0.0,
+          "name": "oversized",
+          "trend": "unchanged",
+          "unit": "per_1k_lines"
+        }
+      ],
+      "verdict": "better"
     },
     {
       "dimension": "change_risk",
       "erosions": 0,
       "events": [],
       "improvements": 0,
-      "leaning": null,
+      "measures": [
+        {
+          "after": 0.0,
+          "before": 0.0,
+          "name": "hotspots",
+          "trend": "unchanged",
+          "unit": "per_1k_lines"
+        }
+      ],
       "verdict": "unchanged"
     }
   ],

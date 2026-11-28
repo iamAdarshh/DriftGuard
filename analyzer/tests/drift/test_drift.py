@@ -9,7 +9,7 @@ import orjson
 import pytest
 
 from driftguard.config import ModuleGroup, RepoConfig, Snapshots
-from driftguard.drift.compute import Classification, Event, EventKind, verdict_for
+from driftguard.drift.compute import make_event, trend, verdict_for
 from driftguard.pipeline import Comparison, compare, write_drift
 
 if TYPE_CHECKING:
@@ -91,8 +91,11 @@ def test_cycles_broken_and_appeared_are_classified(comparison: Comparison) -> No
     assert kinds["cycle_appeared"].classification == "erosion"
     assert kinds["cycle_appeared"].nodes == ("module:a", "module:b")
     structure = next(v for v in drift.verdicts if v.dimension == "structure")
-    assert structure.verdict == "mixed"
+    # one cycle of two modules at both snapshots: 2 of 3 modules, then 2 of 4
+    cycles = next(m for m in structure.measures if m.name == "modules_in_cycles")
+    assert (cycles.unit, cycles.before, cycles.after) == ("share_of_modules", 0.666667, 0.5)
     assert {"cycle_appeared:module:a", "cycle_broken:module:b"} <= set(structure.events)
+    assert (structure.improvements, structure.erosions) == (1, 1)
 
 
 def test_arrows_inside_a_cycle_are_not_neutral(comparison: Comparison) -> None:
@@ -128,44 +131,43 @@ def test_drift_file_is_sorted_and_byte_stable(comparison: Comparison, tmp_path: 
     assert msgspec.to_builtins(comparison.drift)["version"] == data["version"]
 
 
-def _ev(kind: EventKind, cls: Classification, n: int) -> list[Event]:
-    return [
-        Event(
-            id=f"{kind}:{i}",
-            kind=kind,
-            classification=cls,
-            dimension="structure",
-            nodes=(),
-            before=0,
-            after=0,
-            findings=(),
-        )
-        for i in range(n)
-    ]
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        (0.0, 0.0, "unchanged"),
+        (0.0, 0.001, "worse"),  # a first cycle
+        (0.42, 0.528, "worse"),  # Artemis hotspots: +26%
+        (0.17, 0.122, "better"),  # Artemis modules in cycles per 1k lines: -28%
+        (0.939, 0.931, "unchanged"),  # ... but as a share of modules: 46/49 -> 67/72
+        (0.195, 0.184, "unchanged"),  # Artemis oversized: -6%, inside the band
+        (0.084, 0.092, "unchanged"),  # +9.5%
+    ],
+)
+def test_trend_uses_the_rate_with_a_band(before: float, after: float, expected: str) -> None:
+    assert trend(before, after) == expected
 
 
 @pytest.mark.parametrize(
-    ("improvements", "erosions", "verdict", "leaning"),
+    ("measures", "verdict"),
     [
-        (0, 0, "unchanged", None),
-        (3, 0, "better", None),
-        (0, 2, "worse", None),
-        (15, 96, "mixed", "worse"),
-        (10, 4, "mixed", "better"),
-        (5, 7, "mixed", None),
+        ({"a": (1.0, 1.0)}, "unchanged"),
+        ({"a": (1.0, 0.5), "b": (1.0, 1.05)}, "better"),
+        ({"a": (1.0, 2.0), "b": (1.0, 1.0)}, "worse"),
+        ({"a": (1.0, 0.5), "b": (1.0, 2.0)}, "mixed"),
     ],
 )
-def test_verdict_and_leaning(
-    improvements: int, erosions: int, verdict: str, leaning: str | None
+def test_verdict_follows_the_measures(
+    measures: dict[str, tuple[float, float]], verdict: str
 ) -> None:
-    events = [
-        *_ev("cycle_broken", "improvement", improvements),
-        *_ev("cycle_grew", "erosion", erosions),
-    ]
-    v = verdict_for("structure", events)
-    assert (v.verdict, v.leaning, v.improvements, v.erosions) == (
-        verdict,
-        leaning,
-        improvements,
-        erosions,
-    )
+    v = verdict_for("structure", [], {k: ("per_1k_lines", *rate) for k, rate in measures.items()})
+    assert v.verdict == verdict
+    assert [m.name for m in v.measures] == sorted(measures)
+
+
+def test_new_code_is_neutral_but_existing_code_is_erosion() -> None:
+    new = make_event("hotspot_entered", ["class:n"], 0, 1, [], new_code=True)
+    old = make_event("hotspot_entered", ["class:o"], 0, 1, [])
+    assert (new.classification, old.classification) == ("neutral", "erosion")
+    grown_into = make_event("oversized_entered", ["class:g"], 300, 900, [])
+    born_big = make_event("oversized_entered", ["class:b"], 0, 900, [], new_code=True)
+    assert (grown_into.classification, born_big.classification) == ("erosion", "neutral")
