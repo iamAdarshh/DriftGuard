@@ -24,7 +24,7 @@
 - Before optimising, profile (`perf-check` skill). Ask the `perf-reviewer` agent after changes in `git/`, `parse/`, `model/`.
 
 ## Parse and resolve (D1)
-- **Pass 1, index:** parallel per file, cached by content hash (`parse/`). **Pass 2, resolve:** single process, dictionary lookups.
+- **Pass 1, index:** Java, TS, TSX and Vue `<script>` blocks (D11); parallel per file, cached by content hash (`parse/`). **Pass 2, resolve:** single process, dictionary lookups.
 - **Never guess references:** ambiguous stays ambiguous (candidates listed), unresolved is reported. Coverage per module = resolved / (resolved + ambiguous + unresolved), external excluded. Targets: Java ≥ 95%, TypeScript ≥ 90%.
 - Tests and fixtures are excluded for every repo (D9); generated, vendored and template code too (`git/paths.py`). Per-repo extras and module-group maps live in `corpus/corpus.yaml`.
 

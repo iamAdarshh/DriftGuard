@@ -52,7 +52,7 @@ From CHECK24's deep-dive slides ("Visualise and judge a codebase"):
 - **n8n exclusions (D2):** `packages/quality/**`, `scripts/experimental/*`, plus tests, fixtures and generated files (same filters as the eligibility count), disclosed in the report's methods section. `packages/extensions/**` stays unless it turns out to be samples.
 
 ### 3.2 Parse (deterministic, P1)
-Tree-sitter for Java, TypeScript and TSX, in two passes:
+Tree-sitter for Java, TypeScript and TSX, plus the `<script>` blocks of Vue components (D11), in two passes:
 - **Pass 1, index** (parallel per file, cached by content hash): declarations, packages, workspace names, configured aliases, exports and re-exports, raw import specifiers.
 - **Pass 2, resolve** (single process, dictionary lookups): tsconfig `paths` (longest prefix) → `baseUrl` → relative → workspace package → external.
 

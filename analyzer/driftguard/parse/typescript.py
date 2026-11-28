@@ -162,7 +162,7 @@ def parse_typescript(path: str, source: bytes) -> ParsedFile:
 
 def _stem(path: str) -> str:
     name = posixpath.basename(path)
-    for suffix in (".d.ts", ".tsx", ".ts"):
+    for suffix in (".d.ts", ".tsx", ".ts", ".vue"):
         if name.endswith(suffix):
             return name.removesuffix(suffix)
     return name

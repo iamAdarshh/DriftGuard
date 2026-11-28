@@ -32,6 +32,7 @@ TEST_EXCLUDES: tuple[str, ...] = (
     "**/*.spec.tsx",
     "**/*.test.ts",
     "**/*.test.tsx",
+    "**/*.spec.vue",
 )
 DEFAULT_EXCLUDES: tuple[str, ...] = GENERATED_EXCLUDES + TEST_EXCLUDES
 
