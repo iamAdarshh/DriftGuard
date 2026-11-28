@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Artemis since March 2025 · DriftGuard (mockup)</title>
+  <link rel="stylesheet" href="mockups.css">
+  <style>
+    .compare { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); margin-bottom: var(--s5); }
+    .compare > div { padding: var(--s4); display: grid; gap: var(--s1); }
+    .compare > div + div { border-left: 1px solid var(--border); }
+    .compare .k { color: var(--text-2); font-size: var(--text-xs); }
+    .compare .ba { font: 600 var(--text-lg)/1.2 var(--font-mono); display: flex; gap: var(--s2); align-items: baseline; }
+    .compare .ba .from { color: var(--text-2); font-weight: 400; font-size: var(--text-md); }
+    .compare .ba svg.icon { color: var(--text-2); align-self: center; }
+    .compare .ctx { color: var(--text-2); font-size: var(--text-xs); }
+    .d-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s5); margin-bottom: var(--s5); }
+    .dim-head { display: flex; gap: var(--s3); align-items: center; }
+    .dim-head .swatch { width: 10px; height: 10px; border-radius: 2px; }
+    .changes { list-style: none; margin: 0; padding: 0; }
+    .changes li { display: grid; grid-template-columns: auto 1fr auto; gap: var(--s3); padding: var(--s3) var(--s4); border-top: 1px solid var(--border); align-items: start; }
+    .changes li:first-child { border-top: 0; }
+    .changes .what { font-weight: 500; }
+    .changes .eff { color: var(--text-2); font-size: var(--text-xs); }
+    .changes .num { font: 500 var(--text-xs) var(--font-mono); color: var(--text-2); white-space: nowrap; }
+    .filters { display: flex; gap: var(--s2); flex-wrap: wrap; }
+    .filters button[aria-pressed="true"] { border-color: var(--text); background: var(--surface-2); }
+    .delta { font-family: var(--font-mono); font-size: var(--text-xs); white-space: nowrap; }
+    .delta.up { color: var(--erosion); }
+    .delta.down { color: var(--healthy); }
+    .note-row td { color: var(--text-2); font-size: var(--text-xs); background: var(--surface-2); }
+    @media (max-width: 1100px) {
+      .compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .compare > div:nth-child(3) { border-left: 0; }
+      .compare > div:nth-child(n + 3) { border-top: 1px solid var(--border); }
+      .d-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <div class="sample-note" role="note">
+    <strong>Mockup.</strong> Snapshot sizes, module counts, coverage and group-arrow changes are real (pre_ai 93eba08 vs head d8fc451). Verdicts, the change classes and the hotspot rows are sample content.
+  </div>
+  <header class="appbar" data-crumbs='[["Repos","index.html"],["Artemis","overview.html"],["Since March 2025",""]]'></header>
+
+  <main id="main">
+    <div class="page-head">
+      <div>
+        <h1>Artemis since March 2025</h1>
+        <div class="meta">
+          <span class="mono">93eba08</span><span>28 Feb 2025</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>
+          <span class="mono">d8fc451</span><span>27 Nov 2026</span>
+          <span aria-hidden="true">·</span><span>same detector versions, 12-month window at each snapshot</span>
+        </div>
+      </div>
+      <div class="actions">
+        <nav class="segmented" aria-label="Snapshot">
+          <a href="overview.html">Now</a>
+          <a href="drift.html" aria-current="page">Since March 2025</a>
+        </nav>
+        <button class="btn" type="button" data-copy-link=""><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>Copy link</button>
+      </div>
+    </div>
+
+    <section class="compare" aria-label="Before and after">
+      <div><span class="k">Lines analysed</span><span class="ba"><span class="from">271k</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>549k</span><span class="ctx">Java 137k → 306k · TS 134k → 243k</span></div>
+      <div><span class="k">Modules</span><span class="ba"><span class="from">49</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>72</span><span class="ctx">client split into feature folders</span></div>
+      <div><span class="k">Arrows between groups</span><span class="ba"><span class="from">70</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>96</span><span class="ctx">27 added, 1 removed</span></div>
+      <div><span class="k">Resolver coverage</span><span class="ba"><span class="from">99.9%</span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>99.8%</span><span class="ctx">Java, both above the 95% target</span></div>
+    </section>
+
+    <div class="d-grid">
+      <section class="panel" aria-labelledby="dim-structure">
+        <div class="panel-head">
+          <div class="dim-head"><span class="swatch" style="background:var(--dim-structure)"></span><h2 id="dim-structure">Structure</h2></div>
+          <div class="tools"><span class="chip erosion"><svg class="icon" aria-hidden="true"><use href="#i-erosion"/></svg>Worse</span><span class="chip label">sample</span></div>
+        </div>
+        <ul class="changes">
+          <li><span class="chip erosion"><svg class="icon" aria-hidden="true"><use href="#i-erosion"/></svg>Erosion</span><span><span class="what">Cycle exercise ⇄ programming grew</span><br><span class="eff">exercise → programming 22 → 50 files; programming → exercise 46 → 70 files</span></span><span class="num">+52 files</span></li>
+          <li><span class="chip erosion"><svg class="icon" aria-hidden="true"><use href="#i-erosion"/></svg>Erosion</span><span><span class="what">server · exercises &amp; assessment leans harder on core</span><br><span class="eff">Files using core: 268 → 457</span></span><span class="num">+189 files</span></li>
+          <li><span class="chip healthy"><svg class="icon" aria-hidden="true"><use href="#i-healthy"/></svg>Improvement</span><span><span class="what">Client “other” bucket dissolved into feature folders</span><br><span class="eff">client · other: 68.0k → 0.7k lines</span></span><span class="num">−67.3k lines</span></li>
+          <li><span class="chip neutral"><svg class="icon" aria-hidden="true"><use href="#i-neutral"/></svg>Neutral</span><span><span class="what">New arrow follows existing direction: exam → course &amp; lecture</span><br><span class="eff">26 files, alongside the existing exam → exercises arrow</span></span><span class="num">+1 arrow</span></li>
+        </ul>
+      </section>
+
+      <section class="panel" aria-labelledby="dim-change">
+        <div class="panel-head">
+          <div class="dim-head"><span class="swatch" style="background:var(--dim-change)"></span><h2 id="dim-change">Change risk</h2></div>
+          <div class="tools"><span class="chip review"><svg class="icon" aria-hidden="true"><use href="#i-review"/></svg>Mixed</span><span class="chip label">sample</span></div>
+        </div>
+        <ul class="changes">
+          <li><span class="chip erosion"><svg class="icon" aria-hidden="true"><use href="#i-erosion"/></svg>Erosion</span><span><span class="what">Hotspot entered the top 10%: iris-base-chatbot.component.ts</span><br><span class="eff">29 commits, 9 authors, a method with 59 branches</span></span><span class="num">new</span></li>
+          <li><span class="chip healthy"><svg class="icon" aria-hidden="true"><use href="#i-healthy"/></svg>Improvement</span><span><span class="what">Hotspot left the top 10%</span><br><span class="eff">Branch count of its largest method fell</span></span><span class="num">left</span></li>
+          <li><span class="chip review"><svg class="icon" aria-hidden="true"><use href="#i-review"/></svg>Needs review</span><span><span class="what">AI involvement in eroded areas</span><br><span class="eff">Only explicit provenance counts (co-author trailers, bot authors)</span></span><span class="num">open</span></li>
+        </ul>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="events-title">
+      <div class="panel-head">
+        <h2 id="events-title">Arrows between groups that changed</h2><span class="count">measured, per group pair</span>
+        <div class="tools filters" role="group" aria-label="Filter">
+          <button class="btn" type="button" aria-pressed="true" data-f="all">All</button>
+          <button class="btn" type="button" aria-pressed="false" data-f="server">Server</button>
+          <button class="btn" type="button" aria-pressed="false" data-f="client">Client</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col" class="num">Files before</th><th scope="col" class="num">Files now</th><th scope="col" class="num">Change</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="shell.js"></script>
+  <script>
+  (function () {
+    // Real group-level source-file counts, pre_ai (93eba08) vs head (d8fc451).
+    const ROWS = [
+      ["server · exercises & assessment", "server · core", 268, 457],
+      ["server · AI & learning", "server · core", 147, 316],
+      ["server · course & lecture", "server · core", 82, 213],
+      ["client · exercises & assessment", "client · core", 13, 362],
+      ["client · programming", "client · core", 12, 171],
+      ["client · communication", "client · core", 0, 95],
+      ["client · programming", "client · exercises & assessment", 0, 76],
+      ["client · exam", "client · exercises & assessment", 0, 57],
+      ["server · exam", "server · course & lecture", 0, 26],
+      ["client · other", "client · core", 526, 5],
+      ["client · other", "client · AI & learning", 10, 0],
+    ];
+    const tb = document.getElementById("rows");
+    const render = (f) => {
+      const rows = ROWS.filter((r) => f === "all" || r[0].startsWith(f));
+      tb.innerHTML = rows.map(([a, b, x, y]) => {
+        const d = y - x, cls = d > 0 ? "up" : "down";
+        const label = x === 0 ? "new" : y === 0 ? "removed" : (d > 0 ? "+" : "−") + Math.abs(d);
+        return `<tr><td>${a}</td><td>${b}</td><td class="num">${x || "–"}</td><td class="num">${y || "–"}</td><td class="num"><span class="delta ${cls}">${label}</span></td></tr>`;
+      }).join("") + (f !== "server"
+        ? `<tr class="note-row"><td colspan="5">Client rows are inflated by the move from one “other” bucket to feature folders. The drift view compares renamed-and-matched nodes, so these become moves, not new arrows.</td></tr>` : "");
+    };
+    document.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll("[data-f]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      render(b.dataset.f);
+    }));
+    render("all");
+  })();
+  </script>
+</body>
+</html>

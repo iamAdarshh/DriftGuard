@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Artemis · DriftGuard (mockup)</title>
+  <link rel="stylesheet" href="mockups.css">
+  <style>
+    .layout { display: grid; grid-template-columns: minmax(340px, 400px) minmax(0, 1fr); gap: var(--s5); align-items: start; }
+    .selection { padding: var(--s3) var(--s4); border-top: 1px solid var(--border); min-height: 64px; display: grid; gap: var(--s1); }
+    .selection .s-title { display: flex; gap: var(--s2); align-items: baseline; flex-wrap: wrap; }
+    .selection .s-title strong { font-size: var(--text-sm); }
+    .selection .s-rel { color: var(--text-2); font-size: var(--text-xs); }
+    .selection .s-rel b { color: var(--text); font-weight: 600; }
+    .list-view[hidden], .map-view[hidden] { display: none; }
+    .list-view { max-height: 560px; overflow: auto; }
+    .panel-foot { padding: var(--s3) var(--s4); border-top: 1px solid var(--border); display: flex; gap: var(--s3); align-items: center; color: var(--text-2); font-size: var(--text-xs); }
+    .panel-foot a { margin-left: auto; }
+    @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+    /* DESIGN §8: on phones the graph is replaced by its list twin */
+    @media (max-width: 640px) {
+      .map-view, .map-legend, [aria-label="View"] { display: none !important; }
+      .list-view[hidden] { display: block; }
+      .list-view td, .list-view th { padding: var(--s2); }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <div class="sample-note" role="note">
+    <strong>Mockup.</strong> Groups, arrows, sizes, coverage and activity are real analyzer output for Artemis. Findings, their ranking and the verdicts are sample content until the detectors are built.
+  </div>
+  <header class="appbar" data-crumbs='[["Repos","index.html"],["Artemis",""]]'></header>
+
+  <main id="main">
+    <div class="page-head">
+      <div>
+        <h1>Artemis</h1>
+        <div class="meta" id="repo-meta"></div>
+      </div>
+      <div class="actions">
+        <nav class="segmented" aria-label="Snapshot">
+          <a href="overview.html" aria-current="page">Now</a>
+          <a href="drift.html">Since March 2025</a>
+        </nav>
+        <a class="btn" href="#report"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>Report</a>
+        <button class="btn" type="button" data-copy-link="">Copy link</button>
+      </div>
+    </div>
+
+    <section class="verdicts" aria-label="Verdicts" id="verdicts"></section>
+
+    <div class="layout">
+      <section class="panel" aria-labelledby="fix-first">
+        <div class="panel-head">
+          <h2 id="fix-first">Fix first</h2><span class="count">Top 5 of 23</span>
+          <div class="tools"><span class="chip label">Sample ranking</span></div>
+        </div>
+        <ul class="findings" id="findings" role="listbox" aria-label="Top 5 findings"></ul>
+        <div class="panel-foot">Rule breaches first, then activity × exposure percentile.<a href="#all">All 23 findings</a></div>
+      </section>
+
+      <section class="panel" aria-labelledby="map-title">
+        <div class="panel-head">
+          <h2 id="map-title">Module map</h2><span class="count" id="map-count"></span>
+          <div class="tools">
+            <div class="segmented" role="group" aria-label="View">
+              <button type="button" aria-pressed="true" data-view="map">Map</button>
+              <button type="button" aria-pressed="false" data-view="list">List</button>
+            </div>
+          </div>
+        </div>
+        <div class="map-view map-wrap">
+          <svg class="map" id="map" viewBox="0 0 980 440" role="group" aria-label="Module groups of Artemis and the dependencies between them"></svg>
+        </div>
+        <div class="list-view" hidden>
+          <table>
+            <caption class="visually-hidden">All dependencies between module groups</caption>
+            <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col" class="num">Source files</th><th scope="col" class="num">References</th></tr></thead>
+            <tbody id="edge-rows"></tbody>
+          </table>
+        </div>
+        <div class="selection" id="selection" aria-live="polite"></div>
+        <div class="map-legend">
+          <span><i></i>uses (arrow points to the dependency)</span>
+          <span><i class="thick"></i>more source files</span>
+          <span><i class="cyc"></i>arrows of the selected cycle</span>
+          <span>Arrows into <b>core</b> are counted on each box, not drawn. Arrows under 20 files are in the list.</span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="artemis-data.js"></script>
+  <script src="shell.js"></script>
+  <script>
+  (function () {
+    const D = window.ARTEMIS;
+    const fmtK = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n));
+    const fmt = (n) => n.toLocaleString("en-US");
+    const lines = D.languages.reduce((s, l) => s + l.lines, 0);
+    const cov = Object.fromEntries(D.coverage.map((c) => [c.language, c]));
+    const g = Object.fromEntries(D.groups.map((x) => [x.id, x]));
+    const short = (id) => id.replace("group:", "");
+
+    document.getElementById("repo-meta").innerHTML = `
+      <span>Java + Angular</span><span aria-hidden="true">·</span>
+      <span>${fmtK(lines)} lines analysed</span><span aria-hidden="true">·</span>
+      <a href="${D.url}">${D.url.replace("https://", "")} ${icon("external")}</a>`;
+
+    document.getElementById("verdicts").innerHTML = `
+      <div class="verdict">
+        <span class="k"><span class="swatch" style="background:var(--dim-structure)"></span>Structure</span>
+        <span class="v"><span class="chip erosion">${icon("erosion")}Worse</span></span>
+        <span class="ctx">2 cycles appeared, 0 broken · sample</span>
+      </div>
+      <div class="verdict">
+        <span class="k"><span class="swatch" style="background:var(--dim-change)"></span>Change risk</span>
+        <span class="v"><span class="chip review">${icon("review")}Mixed</span></span>
+        <span class="ctx">3 hotspots in the top 10% · sample</span>
+      </div>
+      <div class="verdict">
+        <span class="k">Resolver coverage</span>
+        <span class="v">Java ${(cov.java.ratio * 100).toFixed(1)}% · TS ${(cov.typescript.ratio * 100).toFixed(1)}%</span>
+        <span class="ctx">${fmt(cov.java.unresolved + cov.typescript.unresolved)} unresolved of ${fmt(cov.java.resolved + cov.typescript.resolved)} · targets 95% / 90%</span>
+      </div>
+      <div class="verdict">
+        <span class="k">Snapshot</span>
+        <span class="v mono">${D.sha.slice(0, 7)}</span>
+        <span class="ctx">${D.committed} · ${fmt(D.history.commits)} commits in 12 months · ${D.timings.total.toFixed(1)} s</span>
+      </div>`;
+
+    /* Fix first */
+    const list = document.getElementById("findings");
+    list.innerHTML = SAMPLE_FINDINGS.map((f, i) => `
+      <li><a class="finding" role="option" aria-selected="false" href="${f.href || "finding.html"}" data-i="${i}">
+        <span class="rank">${i + 1}</span>
+        <span>
+          <span class="title">${f.title}</span>
+          <span class="facts" style="display:block">${f.facts}</span>
+          <span class="line">${sevChip(f.severity)}<span class="chip label">${icon(f.icon)}${f.label}</span></span>
+        </span>
+      </a></li>`).join("");
+
+    /* Map: two lanes (server, client); core as a hub band; feature arrows ≥ 20 files */
+    const svg = document.getElementById("map");
+    const NS = "http://www.w3.org/2000/svg";
+    const W = 128, H = 74, MIN_FILES = 20;
+    const lanes = [
+      { key: "server", x: 12, title: "Server · Java", sub: "Spring Boot, src/main/java" },
+      { key: "client", x: 498, title: "Client · Angular", sub: "src/main/webapp" },
+    ];
+    const order = [["AI & learning", "course & lecture", "communication"], ["programming", "exercises & assessment", "exam"]];
+    const pos = {};
+    lanes.forEach((L) => {
+      order.forEach((row, r) => row.forEach((name, c) => {
+        pos[`group:${L.key} · ${name}`] = { x: L.x + 16 + c * (W + 28), y: 84 + r * 150, r, c, lane: L.key };
+      }));
+      pos[`group:${L.key} · core`] = { x: L.x + 16, y: 344, w: 440, h: 72, core: true, lane: L.key };
+    });
+    const isFeature = (id) => pos[id] && !pos[id].core;
+    const toCore = {}, fromCore = {};
+    D.edges.forEach(([s, t, f]) => {
+      if (isFeature(s) && pos[t]?.core) toCore[s] = f;
+      if (pos[s]?.core && isFeature(t)) fromCore[s] = (fromCore[s] || []).concat([[t, f]]);
+    });
+    const drawn = D.edges.filter(([s, t, f]) => isFeature(s) && isFeature(t) && f >= MIN_FILES);
+    const maxF = Math.max(...drawn.map((e) => e[2]));
+    const flagged = new Set(SAMPLE_FINDINGS[0].nodes);
+    const isCycle = (s, t) => flagged.has(s) && flagged.has(t);
+
+    let html = `<defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--edge)"/></marker>
+      <marker id="ah-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--edge-strong)"/></marker>
+      <marker id="ah-cyc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--erosion)"/></marker>
+    </defs>`;
+    lanes.forEach((L) => {
+      html += `<rect class="lane-bg" x="${L.x}" y="8" width="470" height="424" rx="10"/>
+        <text class="lane-title" x="${L.x + 16}" y="32">${L.title}</text>
+        <text class="lane-sub" x="${L.x + 16}" y="48">${L.sub}</text>
+        <line class="grid-line" x1="${L.x + 16}" x2="${L.x + 456}" y1="326" y2="326"/>`;
+    });
+
+    // edges
+    const box = (id) => { const p = pos[id]; return { cx: p.x + (p.w || W) / 2, cy: p.y + (p.h || H) / 2, hw: (p.w || W) / 2 + 3, hh: (p.h || H) / 2 + 3 }; };
+    const clip = (b, dx, dy) => { const s = Math.min(b.hw / Math.abs(dx || 1e-9), b.hh / Math.abs(dy || 1e-9)); return [b.cx + dx * s, b.cy + dy * s]; };
+    const has = new Set(D.edges.map(([s, t]) => s + ">" + t));
+    let edgeHtml = "";
+    drawn.forEach(([s, t, f]) => {
+      const a = box(s), b = box(t), ps = pos[s], pt = pos[t];
+      const w = (1.2 + 4.3 * Math.sqrt(f / maxF)).toFixed(2);
+      const cyc = isCycle(s, t);
+      let d;
+      if (ps.r === pt.r && Math.abs(ps.c - pt.c) === 2) {
+        const up = ps.r === 0 ? -1 : 1, off = has.has(t + ">" + s) ? (ps.c < pt.c ? -10 : 10) : 0;
+        const x1 = a.cx + off, x2 = b.cx + off;
+        const y1 = up < 0 ? ps.y - 3 : ps.y + H + 3, y2 = y1;
+        const cy = y1 + up * (ps.r === 0 ? 24 : 26) + up * Math.abs(off) * 0.6;
+        d = `M${x1} ${y1} C${x1} ${cy} ${x2} ${cy} ${x2} ${y2}`;
+      } else {
+        let dx = b.cx - a.cx, dy = b.cy - a.cy;
+        const len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len;
+        const off = has.has(t + ">" + s) ? 8 : 0;
+        const [x1, y1] = clip(a, dx, dy), [x2, y2] = clip(b, -dx, -dy);
+        d = `M${(x1 + nx * off).toFixed(1)} ${(y1 + ny * off).toFixed(1)} L${(x2 + nx * off).toFixed(1)} ${(y2 + ny * off).toFixed(1)}`;
+      }
+      edgeHtml += `<path class="edge${cyc ? " cycle" : ""}" data-s="${s}" data-t="${t}" d="${d}" stroke-width="${w}" marker-end="url(#${cyc ? "ah-cyc" : "ah"})"><title>${short(s)} uses ${short(t)}: ${f} source files</title></path>`;
+    });
+    html += edgeHtml;
+
+    // nodes
+    Object.entries(pos).forEach(([id, p]) => {
+      const x = g[id];
+      if (!x) return;
+      if (p.core) {
+        const back = (fromCore[id] || []).reduce((s, e) => s + e[1], 0);
+        const users = D.edges.filter(([s, t]) => t === id && isFeature(s));
+        const usersFiles = users.reduce((s, e) => s + e[2], 0);
+        html += `<g class="node core" tabindex="0" role="button" data-id="${id}" aria-label="${short(id)}: ${fmt(x.lines)} lines, used by ${users.length} groups">
+          <rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="6"/>
+          <text class="n-name" x="${p.x + 14}" y="${p.y + 24}">core</text>
+          <text class="n-meta" x="${p.x + 14}" y="${p.y + 42}">${fmtK(x.lines)} lines · ${x.commits} commits · ${x.authors} authors</text>
+          <text class="n-core" x="${p.x + 14}" y="${p.y + 58}">used by ${users.length} groups (${fmt(usersFiles)} files)</text>
+          <text class="n-core" x="${p.x + p.w - 14}" y="${p.y + 24}" text-anchor="end">core uses features back: ${(fromCore[id] || []).length} arrows, ${back} files</text>
+        </g>`;
+        return;
+      }
+      const two = x.name.length > 16 ? x.name.split(" & ") : null;
+      const nameLines = two ? [two[0] + " &", two[1]] : [x.name];
+      const flag = flagged.has(id) ? " flag" : "";
+      html += `<g class="node${flag}" tabindex="0" role="button" data-id="${id}" aria-label="${short(id)}: ${fmt(x.lines)} lines, ${x.commits} commits; uses core in ${toCore[id] || 0} files">
+        <rect x="${p.x}" y="${p.y}" width="${W}" height="${H}" rx="6"/>
+        ${nameLines.map((t, i) => `<text class="n-name" x="${p.x + 10}" y="${p.y + 18 + i * 14}">${t}</text>`).join("")}
+        <text class="n-meta" x="${p.x + 10}" y="${p.y + (two ? 48 : 36)}">${fmtK(x.lines)} lines</text>
+        <text class="n-core" x="${p.x + 10}" y="${p.y + H - 8}">→ core ${toCore[id] || 0}</text>
+      </g>`;
+    });
+    svg.innerHTML = html;
+    document.getElementById("map-count").textContent = `${D.groups.length} groups · ${D.edges.length} arrows`;
+
+    /* selection + text summary (screen-reader twin of the map) */
+    const sel = document.getElementById("selection");
+    const summary = (id) => {
+      const x = g[id];
+      const out = D.edges.filter((e) => e[0] === id).sort((a, b) => b[2] - a[2]);
+      const inc = D.edges.filter((e) => e[1] === id).sort((a, b) => b[2] - a[2]);
+      const nm = (e, k) => `<b>${short(e[k]).split(" · ")[1]}</b> ${e[2]}`;
+      sel.innerHTML = `
+        <div class="s-title"><strong>${short(id)}</strong><span class="muted small mono">${fmt(x.lines)} lines · ${x.classes} classes · ${x.commits} commits · ${x.authors} authors · max ${x.maxBranches} branches in one method</span></div>
+        <div class="s-rel">Uses ${out.length}: ${out.slice(0, 5).map((e) => nm(e, 1)).join(", ") || "none"}${out.length > 5 ? ", …" : ""} (files)</div>
+        <div class="s-rel">Used by ${inc.length}: ${inc.slice(0, 5).map((e) => nm(e, 0)).join(", ") || "none"}${inc.length > 5 ? ", …" : ""}</div>`;
+    };
+    const idle = () => {
+      sel.innerHTML = `<div class="s-title"><strong>Select a group</strong><span class="muted small">to see what it uses and what uses it. Hover a finding to see where it sits.</span></div>
+        <div class="s-rel">The strongest boundary is client vs server: no client file imports server code directly.</div>`;
+    };
+    const focusNodes = (ids, primary) => {
+      const set = new Set(ids);
+      svg.classList.toggle("has-focus", ids.length > 0);
+      svg.querySelectorAll(".edge").forEach((e) => {
+        const on = set.has(e.dataset.s) && (ids.length === 1 ? true : set.has(e.dataset.t)) || (ids.length === 1 && set.has(e.dataset.t));
+        e.classList.toggle("on", on);
+        e.setAttribute("marker-end", `url(#${e.classList.contains("cycle") && on ? "ah-cyc" : on ? "ah-on" : e.classList.contains("cycle") ? "ah-cyc" : "ah"})`);
+        if (on) { set.add(e.dataset.s); set.add(e.dataset.t); }
+      });
+      svg.querySelectorAll(".node").forEach((n) => {
+        n.classList.toggle("on", set.has(n.dataset.id));
+        n.classList.toggle("selected", n.dataset.id === primary);
+      });
+    };
+    let selected = null;
+    const select = (id) => {
+      selected = selected === id ? null : id;
+      if (!selected) { focusNodes([]); idle(); return; }
+      focusNodes([id], id);
+      summary(id);
+      const n = svg.querySelector(`.node[data-id="${CSS.escape(id)}"]`);
+      n.classList.remove("pulse"); void n.getBoundingClientRect(); n.classList.add("pulse");
+      history.replaceState(null, "", "#node=" + encodeURIComponent(id));
+    };
+    svg.addEventListener("click", (e) => { const n = e.target.closest(".node"); if (n) select(n.dataset.id); });
+    svg.addEventListener("keydown", (e) => {
+      const n = e.target.closest(".node");
+      if (n && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); select(n.dataset.id); }
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && selected) select(selected); });
+    const preview = (e) => {
+      const a = e.target.closest(".finding"); if (!a || selected) return;
+      list.querySelectorAll(".finding").forEach((x) => x.setAttribute("aria-selected", x === a));
+      focusNodes(SAMPLE_FINDINGS[a.dataset.i].nodes);
+    };
+    list.addEventListener("mouseover", preview);
+    list.addEventListener("focusin", preview);
+    list.addEventListener("mouseleave", () => {
+      if (selected) return;
+      list.querySelectorAll(".finding").forEach((x) => x.setAttribute("aria-selected", "false"));
+      focusNodes([]);
+    });
+    idle();
+
+    /* List twin */
+    document.getElementById("edge-rows").innerHTML = D.edges.slice().sort((a, b) => b[2] - a[2]).map(([s, t, f, r]) =>
+      `<tr><td>${short(s)}</td><td>${short(t)}</td><td class="num">${fmt(f)}</td><td class="num">${fmt(r)}</td></tr>`).join("");
+    document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
+      const v = b.dataset.view;
+      document.querySelectorAll("[data-view]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      document.querySelector(".map-view").hidden = v !== "map";
+      document.querySelector(".list-view").hidden = v !== "list";
+    }));
+  })();
+  </script>
+</body>
+</html>
