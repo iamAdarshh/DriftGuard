@@ -1,0 +1,96 @@
+import type cytoscape from "cytoscape";
+
+export const graphStyle = (
+  tokens: CSSStyleDeclaration,
+): cytoscape.StylesheetStyle[] => [
+  {
+    selector: "node",
+    style: {
+      shape: "round-rectangle",
+      width: "label",
+      height: 50,
+      padding: "9px",
+      "background-color": "#1c2030",
+      "border-width": 1,
+      "border-color": "#343a50",
+      label: "data(label)",
+      color: "#d9dceb",
+      "font-family": "ui-monospace, SFMono-Regular, Menlo, monospace",
+      "font-size": 12,
+      "text-valign": "center",
+      "text-halign": "center",
+      "text-wrap": "wrap",
+      "overlay-opacity": 0,
+    },
+  },
+  {
+    selector: "node.directory",
+    style: {
+      width: 180,
+      height: 56,
+      "background-color": "#202436",
+      "border-color": "#454b64",
+      color: "#e2e5f0",
+    },
+  },
+  {
+    selector: "edge",
+    style: {
+      "curve-style": "bezier",
+      "target-arrow-shape": "triangle",
+      "target-arrow-color": `mapData(strength, 0, 1, ${tokens.getPropertyValue("--color-graph-edge-weak").trim()}, ${tokens.getPropertyValue("--color-graph-edge-strong").trim()})`,
+      "arrow-scale": 1.2,
+      "target-distance-from-node": 6,
+      "source-distance-from-node": 3,
+      "target-endpoint": "outside-to-node",
+      "source-endpoint": "outside-to-node",
+      "line-cap": "butt",
+      "line-color": `mapData(strength, 0, 1, ${tokens.getPropertyValue("--color-graph-edge-weak").trim()}, ${tokens.getPropertyValue("--color-graph-edge-strong").trim()})`,
+      width: `mapData(strength, 0, 1, ${tokens.getPropertyValue("--graph-edge-width-min").trim()}, ${tokens.getPropertyValue("--graph-edge-width-max").trim()})`,
+      "source-arrow-shape": "none",
+      opacity: 1,
+      "overlay-padding": 8,
+    },
+  },
+  {
+    selector: "edge.connection-hidden",
+    style: { visibility: "hidden" },
+  },
+  {
+    selector: ".connection-dimmed",
+    style: { opacity: 0.15 },
+  },
+  {
+    selector: "node.connection-selected",
+    style: {
+      "border-color": tokens.getPropertyValue("--graph-selection").trim(),
+      "border-width": 3,
+    },
+  },
+  {
+    selector: "edge.connection-selected",
+    style: {
+      "underlay-color": tokens.getPropertyValue("--graph-selection").trim(),
+      "underlay-opacity": 0.3,
+      "underlay-padding": 4,
+    },
+  },
+  {
+    selector: "edge.issue-highlighted",
+    style: {
+      "line-color": tokens.getPropertyValue("--graph-issue").trim(),
+      "target-arrow-color": tokens.getPropertyValue("--graph-issue").trim(),
+      visibility: "visible",
+      opacity: 1,
+      "line-style": "dashed",
+    },
+  },
+  {
+    selector: "node.issue-node",
+    style: {
+      "border-color": tokens.getPropertyValue("--graph-issue").trim(),
+      "border-width": 2.5,
+      opacity: 1,
+    },
+  },
+];

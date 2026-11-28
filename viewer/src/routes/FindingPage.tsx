@@ -11,7 +11,6 @@ import { useSource } from "../lib/data";
 import { describeFact, LABELS, TACTICS, TYPES } from "../lib/findings";
 import { exploreUrl, graphIndex } from "../lib/graph";
 import { cn } from "../lib/utils";
-import { findingEdgeIds } from "../lib/coupling";
 import type { Analysis, Finding } from "../types/analysis";
 
 /* DESIGN.md §2.4: facts → LLM judgement → evidence (code + mini graph) → why it
@@ -299,7 +298,6 @@ function FindingView({
               <ModuleMap
                 groups={nodes}
                 edges={loopEdges}
-                issueEdges={findingEdgeIds(analysis, finding, finding.level)}
                 threshold={1}
                 selected={null}
                 onSelect={(id) => id && navigate(exploreUrl(repo, id))}

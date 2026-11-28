@@ -1,11 +1,13 @@
-import { useId, useMemo, type RefObject } from "react";
+import { useMemo, type RefObject } from "react";
 import type { Edge, Node } from "../types/analysis";
-import { arrowPath, BOX_H, BOX_W, splitGroupName } from "../lib/map";
 import {
-  coupledLayout,
-  couplingStrength,
-  edgeAppearance,
-} from "../lib/coupling";
+  arrowPath,
+  BOX_H,
+  BOX_W,
+  placeBoxes,
+  splitGroupName,
+  strokeWidth,
+} from "../lib/map";
 import { cn, formatLines } from "../lib/utils";
 import { MapViewport } from "./MapViewport";
 
@@ -20,8 +22,6 @@ type Props = {
   viewportRef?: RefObject<HTMLDivElement | null>;
   /** drift diff mode: marks per group edge id and per group id */
   diff?: MapDiff;
-  /** Edge ids supported by the selected finding; orange never changes width. */
-  issueEdges?: ReadonlySet<string>;
 };
 
 /** "added": a new arrow; "erosion": a new arrow inside a cycle. */
@@ -55,7 +55,7 @@ function clip(text: string, max: number) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-/** Weighted fCoSE map, starting from the analyzer's precomputed positions. */
+/** Group-level module map on the analyzer's precomputed positions. */
 export function ModuleMap({
   groups,
   edges,
@@ -65,10 +65,19 @@ export function ModuleMap({
   label,
   viewportRef,
   diff,
-  issueEdges,
 }: Props) {
-  const markerPrefix = useId().replace(/:/g, "");
-  const placed = useMemo(() => coupledLayout(groups, edges), [groups, edges]);
+  const placed = useMemo(
+    () =>
+      placeBoxes(
+        groups.flatMap((g) =>
+          g.position
+            ? [{ id: g.id, position: { x: g.position.x, y: g.position.y } }]
+            : [],
+        ),
+        viewportRef ? 525 : undefined,
+      ),
+    [groups, viewportRef],
+  );
   const at = useMemo(
     () => new Map(placed.boxes.map((b) => [b.id, b])),
     [placed],
@@ -76,18 +85,15 @@ export function ModuleMap({
   const shown = useMemo(
     () =>
       edges.filter(
-        (e) =>
-          (e.source_files >= threshold || issueEdges?.has(e.id)) &&
-          at.has(e.src) &&
-          at.has(e.dst),
+        (e) => e.source_files >= threshold && at.has(e.src) && at.has(e.dst),
       ),
-    [edges, threshold, at, issueEdges],
+    [edges, threshold, at],
   );
   const pairs = useMemo(
     () => new Set(shown.map((e) => `${e.src}>${e.dst}`)),
     [shown],
   );
-  const weights = useMemo(() => edges.map((e) => e.source_files), [edges]);
+  const maxFiles = Math.max(1, ...shown.map((e) => e.source_files));
   const linked = useMemo(() => {
     if (!selected) return null;
     const ids = new Set([selected]);
@@ -115,10 +121,10 @@ export function ModuleMap({
       }}
     >
       <defs>
-        {shown.map((e, i) => (
+        {(["edge", "edge-strong", "erosion"] as const).map((c) => (
           <marker
-            key={e.id}
-            id={`${markerPrefix}-arrow-${i}`}
+            key={c}
+            id={`arrow-${c}`}
             viewBox="0 0 10 10"
             refX="9"
             refY="5"
@@ -127,37 +133,23 @@ export function ModuleMap({
             markerUnits="userSpaceOnUse"
             orient="auto"
           >
-            <path
-              d="M0 0 10 5 0 10z"
-              style={{
-                fill: edgeAppearance(
-                  couplingStrength(e.source_files, weights),
-                  !!issueEdges?.has(e.id) ||
-                    diff?.edges.get(e.id) === "erosion",
-                ).color,
-              }}
-            />
+            <path d="M0 0 10 5 0 10z" style={{ fill: `var(--color-${c})` }} />
           </marker>
         ))}
       </defs>
 
       <g>
-        {shown.map((e, i) => {
+        {shown.map((e) => {
           const on =
             selected !== null && (e.src === selected || e.dst === selected);
           const dim = selected !== null && !on;
           const offset = pairs.has(`${e.dst}>${e.src}`) ? 5 : 0;
           const mark = diff?.edges.get(e.id);
-          const issue = !!issueEdges?.has(e.id);
-          const appearance = edgeAppearance(
-            couplingStrength(e.source_files, weights),
-            issue || mark === "erosion",
-          );
+          const color =
+            mark === "erosion" ? "erosion" : on ? "edge-strong" : "edge";
           return (
             <path
               key={e.id}
-              data-edge-id={e.id}
-              data-issue={issue || undefined}
               d={arrowPath(
                 at.get(e.src)!,
                 at.get(e.dst)!,
@@ -165,25 +157,17 @@ export function ModuleMap({
                 at.get(e.src)!.x + BOX_W / 2 < placed.width / 2 ? -1 : 1,
               )}
               fill="none"
-              strokeWidth={appearance.width}
-              markerEnd={`url(#${markerPrefix}-arrow-${i})`}
-              strokeDasharray={mark || issue ? "6 4" : undefined}
+              strokeWidth={strokeWidth(e.source_files, maxFiles)}
+              markerEnd={`url(#arrow-${color})`}
+              strokeDasharray={mark ? "6 4" : undefined}
               style={{
-                stroke: appearance.color,
-                opacity: issue
-                  ? 1
-                  : dim
-                    ? 0.12
-                    : on || mark
-                      ? 1
-                      : diff
-                        ? 0.25
-                        : 1,
+                stroke: `var(--color-${color})`,
+                strokeOpacity: dim ? 0.12 : on || mark ? 1 : diff ? 0.25 : 0.7,
                 transition:
                   "stroke-opacity var(--duration-fast) var(--ease-out)",
               }}
             >
-              <title>{`${e.src.replace("group:", "")} uses ${e.dst.replace("group:", "")}: ${e.source_files} source files, ${e.references} references${issue ? " (selected issue)" : ""}${mark === "erosion" ? " (new since March 2025, inside a cycle)" : mark ? " (new since March 2025)" : ""}`}</title>
+              <title>{`${e.src.replace("group:", "")} uses ${e.dst.replace("group:", "")}: ${e.source_files} source files, ${e.references} references${mark === "erosion" ? " (new since March 2025, inside a cycle)" : mark ? " (new since March 2025)" : ""}`}</title>
             </path>
           );
         })}

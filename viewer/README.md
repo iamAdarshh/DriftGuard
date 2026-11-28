@@ -1,6 +1,6 @@
 # DriftGuard viewer
 
-React app that shows the analyzer's `analysis.json`: repos, repo overview with module map, finding detail and drift. Design rules: [`docs/DESIGN.md`](../docs/DESIGN.md); example screens: [`docs/mockups/`](../docs/mockups/). Contributor rules: [`AGENTS.md`](AGENTS.md).
+React app using P3's overview, dark Cytoscape graph panel, and Explore design. It reads the analyzer's `analysis.json`. Contributor rules: [`AGENTS.md`](AGENTS.md).
 
 ## Run it
 
@@ -16,9 +16,9 @@ The dev server reads the analyzer output in `../results/` and serves it at `/dat
 | `/data/index.json`                 | every analysed repo and snapshot, summarised |
 | `/data/<repo>/<sha>/analysis.json` | the analysis file itself                     |
 
-No results yet? Run `uv run driftguard analyze artemis` in `analyzer/` and reload. To point at another folder: `DRIFTGUARD_RESULTS=/path/to/results npm run dev`. Add `?theme=dark` to any URL for the dark theme (light is the default, for projectors).
+No results yet? Run `uv run driftguard analyze artemis` in `analyzer/` and reload. The active P3 viewer uses its original light page and dark graph panel. `DRIFTGUARD_RESULTS` configures the retained `/data/` development endpoint; P3's repository picker reads the project's `results/` files directly.
 
-The map refines the analyzer's starting coordinates with weighted fCoSE, without animation or randomized initialization. Layout uses all dependencies, including arrows below the display threshold. Edge width and neutral brightness encode distinct source-file count on a logarithmic scale; dark mode runs from gray to white, while light mode uses darker ink for stronger edges. **Highlight issue** marks the selected dependency cycle's supporting arrows orange and dashed, retaining their coupling widths and positions. Its evidence remains visible below the threshold and is labelled in the list view. Open issue details for dependencies within a single group; findings without dependency-edge evidence do not color unrelated arrows. These viewer positions do not alter the generated `analysis.json`.
+P3's overview is served at `/`, `/overview`, and `/<repo>/` (for example `/artemis/`); Explore is at `/explore` and `/<repo>/explore`. Its repository picker reads `results/*/*/analysis.json`, preferring the newest head snapshot for each repo. The graph keeps weighted fCoSE clustering and continuous gray-to-white coupling widths. **Highlight issue** colors a selected dependency cycle's supporting edges orange and dashed, including evidence below the display limit. This changes neither coupling widths nor node positions. The list supports the same selections. Arrowheads use Cytoscape's node-boundary clipping with an explicit gap.
 
 ## Local LLM judge and explanation prompts
 
