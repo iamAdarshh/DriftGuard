@@ -52,7 +52,10 @@ class RepoConfig(_Model):
     snapshots: Snapshots
     languages: tuple[Language, ...] = Field(min_length=1)
     exclude: tuple[str, ...] = ()  # globs on top of the default excludes
-    groups: tuple[ModuleGroup, ...] = ()  # empty: modules come from manifests only
+    # Feature directories that are modules on top of build manifests (PLAN 3.3),
+    # as directory globs, e.g. `src/main/webapp/app/*`.
+    modules: tuple[str, ...] = ()
+    groups: tuple[ModuleGroup, ...] = ()  # empty: one group per top-level directory
     why: str = ""
 
     @field_validator("id")
