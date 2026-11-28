@@ -210,6 +210,7 @@ def analyze_directory(
     parse_cache: Path | None = None,
     workers: int | None = None,
     analyse: Analyse = analyse_findings,
+    judge: Judge | None = None,
 ) -> Run:
     """Analyse a plain directory (fixtures: no git, so no history).
 
@@ -255,7 +256,7 @@ def analyze_directory(
         ),
         read_other=lambda rel: _read_in(path, rel),
     )
-    return _analyze(repo, inputs, time.perf_counter() - start, parse_cache, workers, analyse)
+    return _analyze(repo, inputs, time.perf_counter() - start, parse_cache, workers, analyse, judge)
 
 
 def _analyze(
@@ -359,13 +360,14 @@ def _analyze(
     references = to_references(repo.id, sha, refs, graph)
     lap("emit")
 
+    if judge is not None:
+        analysis = judge.enrich(analysis, references, lambda path: read_blob(sha, path), history)
+        lap("judge")
     total = sum(stages.values())
     timings = schema.Timings(
         stages=stages, total=total, lines_per_second=lines / total if total else 0.0
     )
     analysis = analysis.model_copy(update={"meta": meta.model_copy(update={"timings": timings})})
-    if judge is not None:
-        analysis = judge.enrich(analysis, references, sources.get, history)
     return Run(analysis, references, graph, parsed.cache_hits, stages)
 
 

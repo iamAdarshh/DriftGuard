@@ -1,6 +1,8 @@
 """DriftGuard command line: `uv run driftguard analyze <repo-id>`."""
 
+import sqlite3
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, cast
 
@@ -10,6 +12,9 @@ import typer
 from driftguard import __version__
 from driftguard.config import load_corpus
 from driftguard.emit.writer import dumps
+from driftguard.judge.check24 import load_judge
+from driftguard.judge.explain import Explainer, serve
+from driftguard.judge.gateway import GatewayError
 from driftguard.judge.service import Judge
 from driftguard.pipeline import (
     CACHE,
@@ -64,22 +69,78 @@ def analyze_command(
     workers: WorkersOpt = None,
     no_cache: Annotated[bool, typer.Option("--no-cache", help="Ignore the parse cache.")] = False,
     no_judge: Annotated[bool, typer.Option("--no-judge", help="Skip the LLM judge.")] = False,
+    use_judge: Annotated[
+        bool, typer.Option("--judge", help="Use the CHECK24 Codex judge.")
+    ] = False,
     out: Annotated[Path, typer.Option(help="Results directory.")] = RESULTS,
     corpus: CorpusOpt = CORPUS,
 ) -> None:
     """Run the pipeline and write results/<repo>/<sha>/{analysis,references}.json."""
-    repo = _repo(corpus, repo_id)
+    if no_judge and use_judge:
+        raise typer.BadParameter("Choose either --judge or --no-judge.")
     judge = None if no_judge else ctx.find_object(Judge)
-    run = analyze(
-        repo,
-        snapshot_name=_snapshot(snapshot),
-        workers=workers,
-        parse_cache=None if no_cache else CACHE / "parse",
-        judge=judge,
-    )
+    if use_judge and judge is None:
+        try:
+            judge = replace(
+                load_judge(CACHE / "judge-check24.sqlite", dotenv=CACHE.parent / ".env"),
+                warn=_judge_warning,
+            )
+        except GatewayError as exc:
+            _judge_warning(str(exc))
+        except sqlite3.Error:
+            _judge_warning("The local judge database is unavailable.")
+    parse_cache = None if no_cache else CACHE / "parse"
+    if repo_id.startswith("fixture-"):
+        fixture = repo_id.removeprefix("fixture-")
+        directory = FIXTURES / fixture
+        if (
+            not fixture
+            or Path(fixture).name != fixture
+            or fixture in (".", "..")
+            or not directory.is_dir()
+        ):
+            raise typer.BadParameter(f"Unknown fixture {repo_id!r}.")
+        if snapshot != "head":
+            raise typer.BadParameter("Fixtures support only the head snapshot.")
+        run = analyze_directory(
+            directory, repo_id, workers=workers, parse_cache=parse_cache, judge=judge
+        )
+    else:
+        run = analyze(
+            _repo(corpus, repo_id),
+            snapshot_name=_snapshot(snapshot),
+            workers=workers,
+            parse_cache=parse_cache,
+            judge=judge,
+        )
     path = write(run, out)
     _report(run)
     typer.echo(f"  wrote {path}")
+
+
+def _judge_warning(message: str) -> None:
+    typer.echo(f"Judge: {message}", err=True)
+
+
+@app.command("explain-serve")
+def explain_serve(out: Annotated[Path, typer.Option(help="Results directory.")] = RESULTS) -> None:
+    """Serve on-click explanations to the local viewer."""
+    try:
+        judge = replace(
+            load_judge(CACHE / "judge-check24.sqlite", dotenv=CACHE.parent / ".env"),
+            warn=_judge_warning,
+        )
+    except GatewayError as exc:
+        _judge_warning(str(exc))
+        raise typer.Exit(code=1) from None
+    except sqlite3.Error:
+        _judge_warning("The local judge database is unavailable.")
+        raise typer.Exit(code=1) from None
+    typer.echo("Local explanations listening on 127.0.0.1:8765")
+    try:
+        serve(Explainer(judge, out))
+    except KeyboardInterrupt:
+        return
 
 
 @app.command("compare")

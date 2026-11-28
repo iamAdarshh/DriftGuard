@@ -164,12 +164,7 @@
           "type": "array"
         },
         "level": {
-          "enum": [
-            "group",
-            "module",
-            "package",
-            "class"
-          ],
+          "enum": ["group", "module", "package", "class"],
           "title": "Level",
           "type": "string"
         },
@@ -221,11 +216,7 @@
           "type": "integer"
         }
       },
-      "required": [
-        "file",
-        "start_line",
-        "end_line"
-      ],
+      "required": ["file", "start_line", "end_line"],
       "title": "Evidence",
       "type": "object"
     },
@@ -259,11 +250,7 @@
           "type": "number"
         }
       },
-      "required": [
-        "name",
-        "value",
-        "unit"
-      ],
+      "required": ["name", "value", "unit"],
       "title": "Fact",
       "type": "object"
     },
@@ -293,10 +280,7 @@
           "type": "array"
         },
         "dimension": {
-          "enum": [
-            "structure",
-            "change_risk"
-          ],
+          "enum": ["structure", "change_risk"],
           "title": "Dimension",
           "type": "string"
         },
@@ -362,12 +346,7 @@
           "type": "string"
         },
         "level": {
-          "enum": [
-            "group",
-            "module",
-            "package",
-            "class"
-          ],
+          "enum": ["group", "module", "package", "class"],
           "title": "Level",
           "type": "string"
         },
@@ -484,11 +463,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "id",
-        "name",
-        "modules"
-      ],
+      "required": ["id", "name", "modules"],
       "title": "Group",
       "type": "object"
     },
@@ -512,12 +487,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "since",
-        "commits",
-        "excluded_bulk",
-        "excluded_bot"
-      ],
+      "required": ["since", "commits", "excluded_bulk", "excluded_bot"],
       "title": "HistoryStats",
       "type": "object"
     },
@@ -528,11 +498,7 @@
         "effort": {
           "anyOf": [
             {
-              "enum": [
-                "small",
-                "medium",
-                "large"
-              ],
+              "enum": ["small", "medium", "large"],
               "type": "string"
             },
             {
@@ -596,10 +562,7 @@
               "type": "string"
             },
             {
-              "enum": [
-                "none",
-                "insufficient_evidence"
-              ],
+              "enum": ["none", "insufficient_evidence"],
               "type": "string"
             }
           ],
@@ -630,10 +593,7 @@
           "$ref": "#/$defs/Coverage"
         },
         "language": {
-          "enum": [
-            "java",
-            "typescript"
-          ],
+          "enum": ["java", "typescript"],
           "title": "Language",
           "type": "string"
         },
@@ -644,11 +604,7 @@
           "type": "number"
         }
       },
-      "required": [
-        "language",
-        "coverage",
-        "target"
-      ],
+      "required": ["language", "coverage", "target"],
       "title": "LanguageCoverage",
       "type": "object"
     },
@@ -660,10 +616,7 @@
           "type": "integer"
         },
         "language": {
-          "enum": [
-            "java",
-            "typescript"
-          ],
+          "enum": ["java", "typescript"],
           "title": "Language",
           "type": "string"
         },
@@ -672,11 +625,7 @@
           "type": "integer"
         }
       },
-      "required": [
-        "language",
-        "files",
-        "lines"
-      ],
+      "required": ["language", "files", "lines"],
       "title": "LanguageStats",
       "type": "object"
     },
@@ -688,8 +637,28 @@
           "type": "boolean"
         },
         "cost_eur": {
-          "title": "Cost Eur",
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Eur"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
         },
         "finding_id": {
           "anyOf": [
@@ -715,10 +684,7 @@
           "type": "integer"
         },
         "purpose": {
-          "enum": [
-            "judge",
-            "summary"
-          ],
+          "enum": ["judge", "summary"],
           "title": "Purpose",
           "type": "string"
         }
@@ -729,7 +695,6 @@
         "model",
         "input_tokens",
         "output_tokens",
-        "cost_eur",
         "cached"
       ],
       "title": "LedgerEntry",
@@ -743,10 +708,7 @@
             "type": "string"
           },
           "propertyNames": {
-            "enum": [
-              "java",
-              "typescript"
-            ]
+            "enum": ["java", "typescript"]
           },
           "title": "Branch Rules",
           "type": "object"
@@ -793,10 +755,7 @@
           "type": "string"
         },
         "snapshot": {
-          "enum": [
-            "head",
-            "pre_ai"
-          ],
+          "enum": ["head", "pre_ai"],
           "title": "Snapshot",
           "type": "string"
         },
@@ -863,10 +822,7 @@
         "language": {
           "anyOf": [
             {
-              "enum": [
-                "java",
-                "typescript"
-              ],
+              "enum": ["java", "typescript"],
               "type": "string"
             },
             {
@@ -876,12 +832,7 @@
           "title": "Language"
         },
         "level": {
-          "enum": [
-            "group",
-            "module",
-            "package",
-            "class"
-          ],
+          "enum": ["group", "module", "package", "class"],
           "title": "Level",
           "type": "string"
         },
@@ -1014,10 +965,7 @@
           "type": "number"
         }
       },
-      "required": [
-        "x",
-        "y"
-      ],
+      "required": ["x", "y"],
       "title": "Position",
       "type": "object"
     },
@@ -1166,12 +1114,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "repo",
-        "sha",
-        "references",
-        "edge_references"
-      ],
+      "required": ["repo", "sha", "references", "edge_references"],
       "title": "ReferenceTable",
       "type": "object"
     },
@@ -1199,12 +1142,7 @@
           "type": "string"
         }
       },
-      "required": [
-        "text",
-        "finding_ids",
-        "model",
-        "prompt_version"
-      ],
+      "required": ["text", "finding_ids", "model", "prompt_version"],
       "title": "Summary",
       "type": "object"
     },
@@ -1228,11 +1166,7 @@
           "type": "number"
         }
       },
-      "required": [
-        "stages",
-        "total",
-        "lines_per_second"
-      ],
+      "required": ["stages", "total", "lines_per_second"],
       "title": "Timings",
       "type": "object"
     }

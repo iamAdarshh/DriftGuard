@@ -31,6 +31,20 @@ export const routes: RouteObject[] = [
         } satisfies CrumbHandle,
       },
       {
+        path: ":repo/report",
+        element: <Report />,
+        handle: {
+          crumbs: (p) => [
+            { label: "Repos", to: "/" },
+            {
+              label: displayName(p.repo ?? ""),
+              to: `/${encodeURIComponent(p.repo ?? "")}`,
+            },
+            { label: "Report" },
+          ],
+        } satisfies CrumbHandle,
+      },
+      {
         path: ":repo/findings/:id",
         element: <FindingPage />,
         handle: {
@@ -69,20 +83,6 @@ export const routes: RouteObject[] = [
               to: `/${encodeURIComponent(p.repo ?? "")}`,
             },
             { label: "Since March 2025" },
-          ],
-        } satisfies CrumbHandle,
-      },
-      {
-        path: ":repo/report",
-        element: <Report />,
-        handle: {
-          crumbs: (p) => [
-            { label: "Repos", to: "/" },
-            {
-              label: displayName(p.repo ?? ""),
-              to: `/${encodeURIComponent(p.repo ?? "")}`,
-            },
-            { label: "Report" },
           ],
         } satisfies CrumbHandle,
       },

@@ -17,7 +17,7 @@ From CHECK24's deep-dive slides ("Visualise and judge a codebase"):
 - **Task:** analyse and judge 3 repos: the shared `ls1intum/Artemis` plus 2 of our choice (2+ years old, 300k+ lines without assets). **Deliver per repo:** an interactive visualisation and a quality report.
 - **Pipeline:** Repository → Parse → Model → Visualise → Analyse (deterministic) → LLM Judge → Explain (LLM on top). "A team that just pipes files into an LLM won't win this."
 - **Quality over quantity:** two judge dimensions with real evidence beat nine with vague LLM text.
-- **Provided:** LLM budget of €150 per day per team (hackatum.check24.de).
+- **Provided:** LLM budget of $150 per day per team, resetting at midnight CET. [CHECK24 LLM access](https://hackatum.check24.de/llm)
 - **Bonus / tiebreaker:** better or worse after AI? Compare before and after March 2025: architectural drift, emerging hotspots, AI-generated risk. "Drift isn't automatically bad."
 
 | Criterion | What it means | Our answer |
@@ -26,7 +26,7 @@ From CHECK24's deep-dive slides ("Visualise and judge a codebase"):
 | Traceability | Click a finding, land on the graph and the lines | Every finding carries node ids + file + line range + pinned SHA. Graph and source open together (§3.4) |
 | Understandability | Newcomers see the main modules in minutes | Overview of 10–25 named module groups with arrow direction, plus a keyboard-accessible list (§3.4) |
 | Robustness | Same repo twice, same top findings | Stages 1–5 deterministic; identical facts, layout and finding order across runs and worker counts (§7) |
-| Efficiency | AI only where deterministic can't | ≤ 5 judgement calls + 1 synthesis call per repo; cached reruns make zero calls; per-stage runtime and € in the report (§6) |
+| Efficiency | AI only where deterministic can't | ≤ 5 judgement calls + 1 synthesis call per repo; up to 15 separate on-click explanations; cached reruns make zero calls; per-stage runtime and estimated USD in the report (§6) |
 
 ---
 
@@ -139,16 +139,17 @@ Remedies use only the modifiability-tactics catalogue (Bass, Clements & Kazman),
 ## 6. LLM stages (Anmol)
 
 ### 6.1 Judge
-- One evidence packet per top finding, capped at 3,000 input tokens: metrics, the relevant path, numbered excerpts, representative history.
+- One evidence packet per top finding. Cap the full request at 3,000 input tokens and 2,048 output tokens including reasoning. Codex CLI uses CHECK24's Responses gateway with `gpt-6-luna` at high reasoning effort.
 - It asks: which maintenance task may be harder, which evidence supports that, what the reviewer should inspect first, and what uncertainty remains. "Insufficient evidence" is an allowed answer.
 - **Tactics:** per finding, only the tactics allowed in §4.3, plus `none` and `insufficient_evidence`. The validator rejects anything else.
 - Validate evidence IDs and line ranges. During evaluation, manually audit whether the cited code supports the interpretation. Cache accepted responses by evidence hash, prompt version, model identifier and settings. If the gateway fails or a response fails validation, show the factual card.
 
 ### 6.2 Explain
 - One synthesis call per repository over the validated judgements and the ordered findings: a brief maintainer summary citing a finding ID for each repo-specific claim. The renderer supplies measured facts, ranking, counts and links.
-- **Report layout:** opens with the highest-priority finding and its first inspection. Each card goes from facts → interpretation → action → graph → source. Below that: module map, remaining findings, coverage, methods, and the AI usage ledger. Markdown and print-friendly exports come from the same records.
+- **LLM judgement** follows **Fix first** and precedes **Module map** in the overview and report. It shows one cited judgement per ranked finding. The two buttons generate either the issue or the issue and one suggested fix for each of the Top 5. Each request uses the finding's pinned evidence packet and returns at most two sentences and 50 words. Filenames and line ranges link to the source.
+- The report includes coverage, methods and the AI usage ledger. Markdown and print exports include the judgements shown in the report.
 
-**Budget:** up to 5 judgement calls + 1 synthesis call per repo (18 initial calls in total). An unchanged cached rerun makes zero calls. The €150 daily team budget is enforced before dispatch.
+**Budget:** up to 5 judgement calls and 1 synthesis call per repo, plus 10 on-click judgements in the report (16 generations per pinned repo). A cached rerun or repeat click makes zero generation calls. Reserve costs in USD under CHECK24's $150 daily team limit before dispatch. The ledger renders estimated USD.
 
 ---
 
@@ -160,7 +161,7 @@ Remedies use only the modifiability-tactics catalogue (Bass, Clements & Kazman),
 | Traceability | Check every published evidence span against the pinned git blob, and every cycle arrow against its source witness. Open each top finding in the viewer and check graph and source together. Target: 100% valid evidence links. |
 | Understandability | Three newcomers identify two modules, explain an arrow in the correct direction and open its source. Target: at least two complete all three tasks within two minutes without coaching. Record where anyone gets stuck. |
 | Robustness | Run stages 1–5 twice with empty caches and once with a different worker count. Facts, layout coordinates and ordered finding IDs must be identical. Assess variation in uncached LLM advice separately. Repeat on the robustness corpus (D5). |
-| Efficiency | Report per-stage runtime, analysed lines, model calls, tokens, cache hits and € cost. |
+| Efficiency | Report per-stage runtime, analysed lines, model calls, tokens, cache hits and USD cost. |
 
 **People (D7)**
 - **Reviewers:** Abdulla and Anmol, because they didn't build the ranking. Right after the ranking freeze at the Sat 20:00 checkpoint, ≈ 20 min per repo each.

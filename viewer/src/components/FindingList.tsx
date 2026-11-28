@@ -50,7 +50,12 @@ export function FindingList({ analysis }: { analysis: Analysis }) {
             </span>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <Link
-                to={findingUrl(analysis.meta.repo, f.id)}
+                to={
+                  findingUrl(analysis.meta.repo, f.id) +
+                  (analysis.meta.snapshot === "pre_ai"
+                    ? "?snapshot=pre_ai"
+                    : "")
+                }
                 className="text-sm font-semibold wrap-anywhere"
               >
                 {f.title}
