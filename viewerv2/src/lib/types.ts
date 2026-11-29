@@ -89,7 +89,8 @@ export interface LedgerEntry {
   model: string;
   in: number;
   out: number;
-  cost: number;
+  cost: number | null;
+  currency?: "EUR" | "USD";
   cached: boolean;
 }
 
@@ -158,6 +159,8 @@ export type Role = "delivery" | "robustness" | "evaluation";
 
 export interface Repo {
   id: string;
+  /** Set by the viewer when opening an isolated customized run. */
+  runId?: string;
   name: string;
   /** From corpus/corpus.yaml; null when the repo is not in the corpus. */
   role: Role | null;

@@ -10,9 +10,12 @@ from typing import TYPE_CHECKING
 from driftguard.judge.gateway import Completion
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from datetime import date
     from decimal import Decimal
     from pathlib import Path
+
+    from driftguard.schema import LedgerEntry
 
 MICRO_EUROS = 1_000_000
 DAILY_BUDGET = 150 * MICRO_EUROS
@@ -63,6 +66,12 @@ class JudgeStore:
                     cost INTEGER NOT NULL, pending INTEGER NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS usage_by_day ON usage(day);
+                CREATE TABLE IF NOT EXISTS onboarding_usage (
+                    id INTEGER PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    repo TEXT NOT NULL, sha TEXT NOT NULL, model TEXT NOT NULL,
+                    input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL,
+                    cost_eur REAL, cost_usd REAL, cached INTEGER NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS judge_packets (
                     repo TEXT NOT NULL, sha TEXT NOT NULL, finding TEXT NOT NULL,
                     judgement TEXT NOT NULL, packet TEXT NOT NULL,
@@ -84,6 +93,29 @@ class JudgeStore:
                 (key,),
             ).fetchone()
         return None if row is None else Completion(str(row[0]), int(row[1]), int(row[2]))
+
+    def record_onboarding(self, repo: str, sha: str, entries: Sequence[LedgerEntry]) -> None:
+        """Record draft usage separately from the per-analysis judgement ledger."""
+        if entries:
+            with closing(sqlite3.connect(self.path)) as db, db:
+                db.executemany(
+                    """INSERT INTO onboarding_usage
+                       (repo, sha, model, input_tokens, output_tokens, cost_eur, cost_usd, cached)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        (
+                            repo,
+                            sha,
+                            entry.model,
+                            entry.input_tokens,
+                            entry.output_tokens,
+                            entry.cost_eur,
+                            entry.cost_usd,
+                            entry.cached,
+                        )
+                        for entry in entries
+                    ),
+                )
 
     def reserve(
         self, day: date, key: str, cost: int, slot: ExplainSlot | None = None

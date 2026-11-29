@@ -1,7 +1,7 @@
 import { ChevronRight, FileText, Search, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fixTitle, fmt, gname, repoName, short, since } from "../lib/format";
-import { go, type Route } from "../lib/route";
+import { go, repoHref, type Route } from "../lib/route";
 import type { Repo } from "../lib/types";
 
 /* The repo bar answers the judges' questions in order: what to fix (Overview), where change risk sits
@@ -34,7 +34,7 @@ export function Top({ r, route, onSearch }: { r: Repo | null; route: Route; onSe
           <nav className="crumb" aria-label="Breadcrumb">
             <a href="#/">Repositories</a>
             <ChevronRight size={14} aria-hidden="true" />
-            <a href={`#/${r.id}`} aria-current={route.view === "overview" ? "page" : undefined}>
+            <a href={repoHref(r)} aria-current={route.view === "overview" ? "page" : undefined}>
               <b>{repoName(r)}</b>
             </a>
             <span className="mono sha" title={`Pinned commit ${r.sha}`}>
@@ -52,7 +52,7 @@ export function Top({ r, route, onSearch }: { r: Repo | null; route: Route; onSe
         <div className="rbar">
           <nav className="tabs-nav" aria-label={`${repoName(r)} views`}>
             {VIEWS.map(([v, label, path]) => (
-              <a key={v} href={`#/${r.id}${path}`} aria-current={active === v ? "page" : undefined}>
+              <a key={v} href={repoHref(r, path)} aria-current={active === v ? "page" : undefined}>
                 {label}
                 {v === "hotspots" && <span className="count">{fmt(r.hotspots.length)}</span>}
                 {v === "drift" && (
@@ -72,11 +72,19 @@ export function Top({ r, route, onSearch }: { r: Repo | null; route: Route; onSe
                 {s.identical}/{s.runs} runs identical
               </span>
             )}
-            <a className="trust-i" href={`#/${r.id}/report?at=ledger`} title="Every LLM call, with tokens and cost">
+            <a
+              className="trust-i"
+              href={repoHref(r, "/report", { at: "ledger" })}
+              title="Report AI calls, with tokens and cost"
+            >
               <Sparkles size={14} aria-hidden="true" />
               {r.ledger.length ? `AI: ${r.ledger.length} calls${calls ? "" : ", all cached"}` : "No AI calls"}
             </a>
-            <a className="btn sm" href={`#/${r.id}/report`} aria-current={route.view === "report" ? "page" : undefined}>
+            <a
+              className="btn sm"
+              href={repoHref(r, "/report")}
+              aria-current={route.view === "report" ? "page" : undefined}
+            >
               <FileText size={14} aria-hidden="true" />
               Report
             </a>
@@ -117,27 +125,27 @@ export function Palette({
   }, [open]);
 
   const items = useMemo(() => {
-    const out: Item[] = repos.map((x) => ({ k: "Repository", t: repoName(x), h: `#/${x.id}` }));
+    const out: Item[] = repos.map((x) => ({ k: "Repository", t: repoName(x), h: repoHref(x) }));
     if (r) {
-      for (const [, label, path] of VIEWS) out.push({ k: "View", t: label, h: `#/${r.id}${path}` });
-      out.push({ k: "View", t: "Report", h: `#/${r.id}/report` });
+      for (const [, label, path] of VIEWS) out.push({ k: "View", t: label, h: repoHref(r, path) });
+      out.push({ k: "View", t: "Report", h: repoHref(r, "/report") });
       for (const t of [...r.top, ...r.rest])
-        out.push({ k: `Finding ${t.rank}`, t: fixTitle(t), h: `#/${r.id}/finding/${t.rank}` });
-      for (const g of r.groups) out.push({ k: "Group", t: gname(g), h: `#/${r.id}?group=${encodeURIComponent(g.id)}` });
+        out.push({ k: `Finding ${t.rank}`, t: fixTitle(t), h: repoHref(r, `/finding/${t.rank}`) });
+      for (const g of r.groups) out.push({ k: "Group", t: gname(g), h: repoHref(r, "", { group: g.id }) });
       for (const g of r.groups)
         for (const m of g.modules)
           out.push({
             k: "Module",
             t: m.name,
             sub: m.id.replace("module:", ""),
-            h: `#/${r.id}?group=${encodeURIComponent(g.id)}`,
+            h: repoHref(r, "", { group: g.id }),
           });
       for (const h of r.hotspots.slice(0, 200))
         out.push({
           k: "Hotspot",
           t: h.name,
           sub: h.path ?? undefined,
-          h: `#/${r.id}/hotspots?file=${encodeURIComponent(h.id)}`,
+          h: repoHref(r, "/hotspots", { file: h.id }),
         });
     }
     const s = q.trim().toLowerCase();

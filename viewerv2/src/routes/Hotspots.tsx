@@ -2,7 +2,7 @@ import { ArrowRight, ExternalLink, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Scatter } from "../components/Scatter";
 import { fmt, gname, groupMap, langName, topText } from "../lib/format";
-import { go } from "../lib/route";
+import { go, repoHref } from "../lib/route";
 import type { Hotspot, Repo } from "../lib/types";
 
 /** Below this width the chart is too small to read or tap, so the list twin takes its place (DESIGN §8). */
@@ -69,7 +69,7 @@ export function Hotspots({ r, q }: { r: Repo; q: URLSearchParams }) {
   const pick = (h: Hotspot) => setSel(h);
   const open = (h: Hotspot) => {
     const n = rankOf.get(h.id);
-    if (n != null) go(`#/${r.id}/finding/${n}`);
+    if (n != null) go(repoHref(r, `/finding/${n}`));
   };
   // A selection never outlives the filter that hides it, so the panel can't contradict the chart.
   const changeLang = (l: string) => {
@@ -86,11 +86,9 @@ export function Hotspots({ r, q }: { r: Repo; q: URLSearchParams }) {
   // shows the same chart. replaceState: no extra history steps, and no hashchange to re-render the route.
   useEffect(() => {
     if (!lang) return;
-    const p = new URLSearchParams({ lang, group });
-    if (sel) p.set("file", sel.id);
-    const hash = `#/${r.id}/hotspots?${p.toString()}`;
+    const hash = repoHref(r, "/hotspots", { lang, group, ...(sel ? { file: sel.id } : {}) });
     if (location.hash !== hash) history.replaceState(history.state, "", hash);
-  }, [r.id, sel, group, lang]);
+  }, [r, sel, group, lang]);
 
   // Esc clears the selection, unless a form control is handling the key.
   useEffect(() => {
@@ -222,7 +220,7 @@ export function Hotspots({ r, q }: { r: Repo; q: URLSearchParams }) {
 
             <p className="meta hs-more">
               Every one of these files has a finding page, listed with the other findings in{" "}
-              <a href={`#/${r.id}`}>the Overview's Findings list</a>.
+              <a href={repoHref(r)}>the Overview's Findings list</a>.
             </p>
           </section>
 
@@ -267,7 +265,7 @@ export function Hotspots({ r, q }: { r: Repo; q: URLSearchParams }) {
                 </p>
                 <div className="drawer-actions">
                   {selRank != null && (
-                    <a className="btn primary" href={`#/${r.id}/finding/${selRank}`}>
+                    <a className="btn primary" href={repoHref(r, `/finding/${selRank}`)}>
                       Open finding {selRank} <ArrowRight size={14} aria-hidden="true" />
                     </a>
                   )}

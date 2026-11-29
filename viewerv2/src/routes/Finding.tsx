@@ -20,7 +20,7 @@ import {
   short,
 } from "../lib/format";
 import { highlight } from "../lib/highlight";
-import { go } from "../lib/route";
+import { go, repoHref } from "../lib/route";
 import type { Repo } from "../lib/types";
 
 /** The judge cites measured facts by their field names (method_branches = 59). Set them as code so they read
@@ -35,7 +35,7 @@ export function Finding({ r, arg }: { r: Repo; arg: string | undefined }) {
       <main id="main" className="state">
         <h1>No ranked findings for {repoName(r)}</h1>
         <p className="meta">This run has no Top 5. Robustness runs check determinism, runtime and coverage only.</p>
-        <a className="btn" href={`#/${r.id}`}>
+        <a className="btn" href={repoHref(r)}>
           Back to the overview
         </a>
       </main>
@@ -79,8 +79,8 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
 
   // ← / → open the previous / next finding. Arrow keys are not character keys (WCAG 2.1.4), and they stay
   // with whatever already uses them: text fields, the evidence tabs, a scrollable code block.
-  const prevHref = prev ? `#/${r.id}/finding/${prev.rank}` : null;
-  const nextHref = next ? `#/${r.id}/finding/${next.rank}` : null;
+  const prevHref = prev ? repoHref(r, `/finding/${prev.rank}`) : null;
+  const nextHref = next ? repoHref(r, `/finding/${next.rank}`) : null;
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -393,7 +393,7 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                 </ReactFlowProvider>
               </div>
               <p className="meta note">
-                <a href={`#/${r.id}`}>Open on the full map</a>
+                <a href={repoHref(r)}>Open on the full map</a>
               </p>
             </section>
           </div>
@@ -404,7 +404,7 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
         </p>
         <nav className="fd-pager" aria-label="Other findings">
           {prev ? (
-            <a href={`#/${r.id}/finding/${prev.rank}`} aria-keyshortcuts="ArrowLeft">
+            <a href={prevHref ?? undefined} aria-keyshortcuts="ArrowLeft">
               <ArrowLeft size={14} aria-hidden="true" />
               <span>
                 <span className="meta">Finding {prev.rank}</span>
@@ -415,7 +415,7 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
             <span />
           )}
           {next && (
-            <a href={`#/${r.id}/finding/${next.rank}`} className="next" aria-keyshortcuts="ArrowRight">
+            <a href={nextHref ?? undefined} className="next" aria-keyshortcuts="ArrowRight">
               <span>
                 <span className="meta">Finding {next.rank}</span>
                 <b>{fixTitle(next)}</b>

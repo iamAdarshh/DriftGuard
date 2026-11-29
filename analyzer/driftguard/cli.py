@@ -143,6 +143,19 @@ def explain_serve(out: Annotated[Path, typer.Option(help="Results directory.")] 
         return
 
 
+@app.command("onboarding-serve")
+def onboarding_serve() -> None:
+    """Serve AI onboarding and customized runs to the local viewer."""
+    from driftguard.onboarding_server import PORT
+    from driftguard.onboarding_server import serve as serve_onboarding
+
+    typer.echo(f"Local onboarding listening on 127.0.0.1:{PORT}")
+    try:
+        serve_onboarding()
+    except KeyboardInterrupt:
+        return
+
+
 @app.command("compare")
 def compare_command(
     ctx: typer.Context,

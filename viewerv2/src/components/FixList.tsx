@@ -12,7 +12,7 @@ import {
   since,
   totalLines,
 } from "../lib/format";
-import { go } from "../lib/route";
+import { go, repoHref } from "../lib/route";
 import type { Repo, TopFinding } from "../lib/types";
 import { Unit, VerdictPair } from "./bits";
 
@@ -42,7 +42,7 @@ export function FixList({ r, current, onHover, items, more, id }: ItemsProps) {
     <ol className={`fixes ${more ? "more" : ""}`} start={items[0]?.rank} id={id}>
       {items.map((t) => {
         const g = t.groups[0] ? G[t.groups[0]] : undefined;
-        const href = `#/${r.id}/finding/${t.rank}`;
+        const href = repoHref(r, `/finding/${t.rank}`);
         return (
           <li key={t.rank}>
             <a
@@ -190,7 +190,7 @@ export function FixRail({ r, current, onHover }: ListProps) {
               {r.drift ? (
                 <a
                   className="rail-drift"
-                  href={`#/${r.id}/drift`}
+                  href={repoHref(r, "/drift")}
                   aria-label={`${driftHeadline(r)} Open the drift view.`}
                 >
                   <VerdictPair r={r} />
