@@ -110,7 +110,7 @@ export function App() {
       <main id="main" className="state">
         <h1>No analysis data found</h1>
         <p className="meta">
-          Run <code>npm run data</code> in <code>viewerv2/</code> after the analyzer has written <code>results/</code>,
+          Run <code>npm run data</code> in <code>viewer/</code> after the analyzer has written <code>results/</code>,
           then reload. ({load.msg})
         </p>
         <button className="btn" onClick={() => location.reload()}>

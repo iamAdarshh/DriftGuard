@@ -99,7 +99,7 @@ def _baseline_matches(repo: RepoConfig, baseline: Path, run: Run) -> bool:
 def _project(repo: RepoConfig, directory: Path, *, baseline: bool) -> object:
     command = [
         sys.executable,
-        str(ROOT / "viewerv2" / "scripts" / "make_data.py"),
+        str(ROOT / "viewer" / "scripts" / "make_data.py"),
         "--run",
         str(directory),
         "--repo",

@@ -16,7 +16,7 @@ if not path:
 
 ROOT = Path(__file__).resolve().parents[2]
 p = Path(path)
-app = next((a for a in ("viewerv2", "viewer") if a in p.parts), None)
+app = next((a for a in ("viewer",) if a in p.parts), None)
 cmds: list[list[str]] = []
 if p.suffix == ".py":
     cmds = [["uv", "run", "ruff", "format", str(p)], ["uv", "run", "ruff", "check", "--fix", str(p)]]

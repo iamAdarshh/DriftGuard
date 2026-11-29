@@ -1,6 +1,6 @@
-"""Build public/data/repos.json for viewerv2 from real analyzer output in results/.
+"""Build public/data/repos.json for the viewer from real analyzer output in results/.
 
-Run: npm --prefix viewerv2 run data (or python3 viewerv2/scripts/make_data.py)
+Run: npm --prefix viewer run data (or python3 viewer/scripts/make_data.py)
 The local onboarding service can project one isolated run to stdout.
 """
 
@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "viewerv2" / "public" / "data" / "repos.json"
+OUT = ROOT / "viewer" / "public" / "data" / "repos.json"
 CORPUS = ROOT / "corpus" / "corpus.yaml"
 RESULTS = ROOT / "results"
 TINTS = [
