@@ -1,6 +1,17 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { TYPE, factLine, fixTitle, fmt, gname, groupMap, langName, totalLines } from "../lib/format";
+import {
+  TYPE,
+  driftHeadline,
+  factLine,
+  fixTitle,
+  fmt,
+  gname,
+  groupMap,
+  langName,
+  since,
+  totalLines,
+} from "../lib/format";
 import { go } from "../lib/route";
 import type { Repo, TopFinding } from "../lib/types";
 import { Unit, VerdictPair } from "./bits";
@@ -174,10 +185,14 @@ export function FixRail({ r, current, onHover }: ListProps) {
             </dd>
           </div>
           <div>
-            <dt>Since March 2025</dt>
+            <dt>Since {since(r) ?? "the baseline"}</dt>
             <dd>
               {r.drift ? (
-                <a className="rail-drift" href={`#/${r.id}/drift`} aria-label="Since March 2025: open the drift view">
+                <a
+                  className="rail-drift"
+                  href={`#/${r.id}/drift`}
+                  aria-label={`${driftHeadline(r)} Open the drift view.`}
+                >
                   <VerdictPair r={r} />
                 </a>
               ) : (

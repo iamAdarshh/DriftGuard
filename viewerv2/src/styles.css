@@ -1482,13 +1482,6 @@ main {
   overflow: hidden;
   background: var(--paper);
 }
-.top3 h2 {
-  font-size: 15px;
-  margin-bottom: 8px;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
 .top3 ol {
   list-style: none;
   padding: 0;
@@ -1509,12 +1502,6 @@ main {
   transition:
     border-color var(--fast),
     background var(--fast);
-}
-.top3 li:hover {
-  border-color: var(--ink-3);
-}
-.top3 li[aria-current="true"] {
-  border-color: var(--ink);
 }
 .top3 .ba {
   font: 12px var(--mono);
@@ -2236,7 +2223,8 @@ dialog.pal[open] {
   line-height: 1.15;
 }
 .hs-head p {
-  max-width: 82ch;
+  max-width: 68ch;
+  text-wrap: pretty;
   margin-top: 8px;
 }
 .hs-body {
@@ -2274,6 +2262,7 @@ dialog.pal[open] {
   top: 16px;
 }
 .howto {
+  text-wrap: pretty;
   padding-left: 18px;
   margin: 8px 0 0;
   display: grid;
@@ -2322,19 +2311,19 @@ dialog.pal[open] {
 .scatter .bg-pt {
   fill: var(--ink-3);
 }
-.scatter .hs-pt {
+.scatter .hs-pt circle {
   fill: var(--slate);
   stroke: var(--paper);
   stroke-width: 1;
   cursor: pointer;
   transition: r var(--fast) var(--ease-out);
 }
-.scatter .hs-pt:hover {
+.scatter .hs-pt:hover circle {
   r: 7;
 }
-.scatter .hs-pt.on {
-  fill: var(--survey);
-  stroke: var(--ink);
+.scatter .hs-pt.on circle {
+  fill: var(--ink);
+  stroke: var(--paper);
   stroke-width: 2;
 }
 .scatter .rank-pt {
@@ -2354,10 +2343,6 @@ dialog.pal[open] {
   margin-top: 8px;
   min-height: 22px;
 }
-.hs-table {
-  margin-top: 26px;
-}
-.hs-table table,
 .ev table {
   width: 100%;
   border-collapse: collapse;
@@ -2366,24 +2351,6 @@ dialog.pal[open] {
   border: 1px solid var(--rule);
   border-radius: var(--r-card);
   overflow: hidden;
-}
-.hs-table th,
-.hs-table td {
-  text-align: left;
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--rule);
-}
-.hs-table th {
-  font-size: 12px;
-  color: var(--ink-2);
-  background: var(--sheet);
-  font-weight: 600;
-}
-.hs-table .num {
-  text-align: right;
-}
-.hs-table tr.on {
-  background: var(--survey-tint);
 }
 .more {
   margin-top: 12px;
@@ -2448,11 +2415,9 @@ dialog.pal[open] {
 .top3 .ba {
   display: block;
 }
-.top3.erosion h2 svg,
 .top3.erosion .n {
   color: var(--fault);
 }
-.top3.improvement h2 svg,
 .top3.improvement .n {
   color: var(--survey);
 }
@@ -2537,9 +2502,6 @@ dialog.pal[open] {
     padding-left: 16px;
     padding-right: 16px;
   }
-  .hs-table {
-    overflow-x: auto;
-  }
   .ev {
     overflow-x: auto;
   }
@@ -2606,9 +2568,6 @@ h1 .good,
 .gnode .foot {
   font-size: 17px;
 }
-.dr-map {
-  height: 680px;
-}
 .gnode .foot {
   position: static;
   margin-top: 6px;
@@ -2625,8 +2584,7 @@ main.rp,
 main.repos {
   width: 100%;
 }
-.ev,
-.hs-table {
+.ev {
   position: relative;
 }
 .fixes.more .fix {
@@ -2813,8 +2771,7 @@ main.repos {
   margin-top: 22px;
   padding: 16px 18px;
   background: var(--paper);
-  border: 1px solid var(--rule);
-  border-left: 4px solid var(--ink);
+  border: 1px solid var(--ink);
   border-radius: var(--r-card);
   display: grid;
   gap: 8px;
@@ -2983,4 +2940,479 @@ main.repos {
 .copy-btn.done {
   border-color: var(--survey);
   color: var(--survey);
+}
+/* Measured facts: the value leads; the percentile is a quiet line under the label. */
+.facts-cap {
+  margin: -4px 0 4px;
+  font-size: 12px;
+}
+.facts .pct {
+  font: 12px var(--sans);
+  color: var(--ink-3);
+}
+.facts .pct .bar {
+  width: 72px;
+  height: 4px;
+}
+.hs-more {
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.hs-tools .select {
+  margin-left: auto;
+}
+
+/* Change risk chart: dots are buttons; focus and selection read in ink. */
+.scatter {
+  position: relative;
+}
+.scatter .pt {
+  outline: none;
+}
+.scatter .pt:focus-visible circle:last-of-type,
+.scatter .rank-pt:focus-visible circle {
+  stroke: var(--focus);
+  stroke-width: 3;
+}
+.scatter .rank-pt:hover circle:not(.ring) {
+  stroke: var(--ink);
+}
+.scatter .rank-pt .ring {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.sc-tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 14px));
+  display: grid;
+  gap: 1px;
+  padding: 6px 9px;
+  background: var(--slate);
+  color: var(--on-slate);
+  border-radius: var(--r-control);
+  box-shadow: 0 4px 12px rgba(31, 42, 51, 0.18);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+.sc-tip b {
+  font-size: 12.5px;
+}
+.sc-tip span {
+  color: var(--on-slate-2);
+}
+.hs-empty {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 48px 8px;
+  font-size: 14px;
+}
+.hs-empty p {
+  margin: 0;
+}
+.hs-list {
+  margin-top: 12px;
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+}
+.hs-list summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.hs-list ol {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 420px;
+  overflow: auto;
+}
+.hs-list button {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.hs-list button:hover {
+  background: var(--neutral-tint);
+}
+.hs-list button.on {
+  background: var(--neutral-tint);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.hs-list .n {
+  justify-self: start;
+  min-width: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--rule-2);
+  border-radius: 13px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.hs-list .n.is-top {
+  background: var(--fault);
+  border-color: var(--fault);
+  color: #fff;
+}
+.hs-list .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hs-name {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.hs-window {
+  margin: 10px 0 2px;
+  font-size: 12px;
+}
+.hs-why {
+  margin-top: 14px;
+}
+.hs-score-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  text-wrap: pretty;
+}
+@media (max-width: 760px) {
+  .hs-list summary {
+    pointer-events: none;
+    list-style: none;
+  }
+  .hs-list ol {
+    max-height: none;
+  }
+}
+.sc-tip span {
+  color: var(--on-slate);
+}
+.sc-tip .sc-tip-at {
+  color: var(--on-slate-2);
+}
+.sel h3.hs-why {
+  display: block;
+  margin: 16px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+.sel h3.hs-name {
+  font-size: 16px;
+}
+.hs-same ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  max-height: 160px;
+  overflow: auto;
+}
+.hs-same .link {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.hs-list .n {
+  align-self: center;
+}
+@media (max-width: 760px) {
+  .hs-list button {
+    grid-template-columns: 44px minmax(0, 1fr);
+    row-gap: 2px;
+  }
+  .hs-list .n {
+    grid-row: span 2;
+  }
+  .hs-list .nm {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+.hs-none {
+  margin-top: 20px;
+  max-width: 68ch;
+}
+.hs-none p {
+  margin: 0;
+  font-size: 14px;
+}
+.hs-head p {
+  max-width: 60ch;
+}
+.hs-head h1,
+.hs-tools h2 {
+  text-wrap: balance;
+}
+
+/* Drift: verdict headline, two cards with one anatomy, the map with its own heading, then a paged change list. */
+.dr-head h1 {
+  max-width: 34ch;
+}
+.dr-head p {
+  margin-top: 8px;
+  max-width: 90ch;
+  text-wrap: pretty;
+}
+.dim {
+  display: flex;
+  flex-direction: column;
+}
+.measures {
+  margin: 4px 0 0;
+}
+.measure {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+  margin-top: 0;
+}
+.measure dt {
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+.measure dd {
+  margin: 0;
+  justify-self: end;
+}
+.measure .u {
+  grid-column: auto;
+}
+.dim .cnt {
+  margin-top: auto;
+  padding-top: 12px;
+}
+.dim .cnt .link {
+  color: var(--ink-2);
+  text-decoration-color: var(--rule-2);
+}
+.dim .cnt .link:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+.dr-where {
+  margin-top: 30px;
+  scroll-margin-top: 16px;
+}
+.dr-where-head h2,
+.ev-tools h2 {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.dr-where-head p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.dr-where .dr-body {
+  margin-top: 14px;
+}
+.dr-map {
+  height: 560px;
+}
+.top3 h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.top3.erosion h3 svg {
+  color: var(--fault);
+}
+.top3.improvement h3 svg {
+  color: var(--survey);
+}
+.ev {
+  margin-top: 34px;
+  scroll-margin-top: 16px;
+}
+.seg button[aria-selected="true"] {
+  background: var(--slate);
+  color: var(--on-slate);
+}
+.seg button:hover:not([aria-pressed="true"]):not([aria-selected="true"]) {
+  background: var(--neutral-tint);
+}
+.ev-note {
+  margin: -2px 0 10px;
+  font-size: 13px;
+}
+.ev-row {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+button.ev-row:hover {
+  text-decoration-color: currentColor;
+}
+span.ev-row {
+  cursor: default;
+  text-decoration: none;
+}
+.ev td .chip {
+  margin-left: 8px;
+}
+.ev tr.on td {
+  background: var(--neutral-tint);
+}
+.dimtag {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.ev-pager {
+  margin-top: 12px;
+  padding: 0;
+  justify-content: flex-end;
+}
+.dr-head > div {
+  flex: 1 1 520px;
+  min-width: 0;
+}
+.ev-row {
+  text-decoration: none;
+}
+button.ev-row:hover,
+button.ev-row:focus-visible {
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+}
+.ev tbody tr:has(button.ev-row):hover td {
+  background: var(--neutral-tint);
+}
+.dr-commits {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.dr-head p {
+  max-width: none;
+}
+.dr-head .dr-compare {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.dr-head .dr-compare + .meta {
+  margin-top: 2px;
+}
+
+/* Drift review fixes: rule and % on the cards, glyph badges, honest map clicks, a slimmer change list. */
+.dim h2 .verdict {
+  font-size: 12px;
+}
+.dim-rule {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+}
+.measure dd {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.measure .pct {
+  font: 12px var(--mono);
+  color: var(--ink-2);
+}
+.measure .pct.worse {
+  color: var(--fault);
+}
+.measure .pct.better {
+  color: var(--survey);
+}
+.dim .cnt {
+  flex-wrap: wrap;
+  align-items: baseline;
+  font-size: 12.5px;
+}
+.dim .cnt-l {
+  color: var(--ink-3);
+}
+.dr-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+}
+.top3-static {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--rule-2);
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.gnode .badge.ero,
+.gnode .badge.imp {
+  width: auto;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.badge.key.ero,
+.badge.key.imp {
+  display: inline-grid;
+  place-items: center;
+}
+/* Keep the key off the boxes: the canvas stops above it. */
+.dr-map .map-canvas {
+  bottom: 52px;
+}
+.ev-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ev-row .pin {
+  flex: none;
+  color: var(--ink-3);
+  transform: translateY(2px);
+}
+button.ev-row:hover .pin,
+button.ev-row:focus-visible .pin {
+  color: var(--ink);
+}
+span.ev-row {
+  padding-left: 19px;
+}
+.ev-note svg {
+  vertical-align: -2px;
+}
+.ev th.num {
+  text-align: right;
+}
+@media (max-width: 760px) {
+  .dr-map {
+    height: 420px;
+  }
+}
+#ev-list th:nth-child(2),
+#ev-list td:nth-child(2) {
+  width: 160px;
 }

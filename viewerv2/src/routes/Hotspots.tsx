@@ -1,203 +1,318 @@
 import { ArrowRight, ExternalLink, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Scatter } from "../components/Scatter";
-import { fmt, gname, groupMap, langName, pctText, repoName } from "../lib/format";
+import { fmt, gname, groupMap, langName, topText } from "../lib/format";
+import { go } from "../lib/route";
 import type { Hotspot, Repo } from "../lib/types";
 
-const PAGE = 20;
+/** Below this width the chart is too small to read or tap, so the list twin takes its place (DESIGN §8). */
+const NARROW = "(max-width: 760px)";
 
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
+  useEffect(() => {
+    const m = matchMedia(NARROW);
+    const on = () => setNarrow(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return narrow;
+}
+
+/**
+ * Files that are risky to change (the analyzer's "hotspots"): the chart shows every file of one language by commits
+ * and method branches, with the rule drawn on it. Each dot opens its finding; a list twin carries the same selection
+ * for keyboard, screen-reader and phone use (DESIGN §7).
+ */
 export function Hotspots({ r, q }: { r: Repo; q: URLSearchParams }) {
   const G = groupMap(r);
-  const langs = Object.keys(r.scatter).sort((a, b) => r.scatter[b].cut.count - r.scatter[a].cut.count);
+  const narrow = useNarrow();
+  const langs = Object.keys(r.scatter)
+    .filter((l) => r.scatter[l].cut.count > 0)
+    .sort((a, b) => r.scatter[b].cut.count - r.scatter[a].cut.count);
+  /** Finding number of every hotspot: its position in Findings (Top 5, then the rest). */
+  const rankOf = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const t of [...r.top, ...r.rest]) m.set(t.id, t.rank);
+    return m;
+  }, [r]);
   const initial = r.hotspots.find((h) => h.id === q.get("file")) ?? null;
-  const [lang, setLang] = useState(initial?.lang ?? langs[0]);
+  // Open on the language that holds the best-ranked hotspot, so the Top-5 badges are visible first.
+  const bestLang = [...r.hotspots].filter((h) => h.rank != null).sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))[0]?.lang;
+  const qLang = q.get("lang");
+  const [lang, setLang] = useState(
+    initial?.lang ?? (qLang && langs.includes(qLang) ? qLang : (bestLang ?? langs[0] ?? "")),
+  );
   const [group, setGroup] = useState<string>(q.get("group") ?? "all");
-  const [all, setAll] = useState(false);
   const [sel, setSel] = useState<Hotspot | null>(initial);
+  const [listOpen, setListOpen] = useState(false);
+  const side = useRef<HTMLElement>(null);
 
-  const inLang = useMemo(() => r.hotspots.filter((h) => h.lang === lang), [r, lang]);
-  const rows = useMemo(() => r.hotspots.filter((h) => group === "all" || h.group === group), [r, group]);
+  const inLang = useMemo(
+    () => r.hotspots.filter((h) => h.lang === lang && (group === "all" || h.group === group)),
+    [r, lang, group],
+  );
+  const listed = useMemo(
+    () => [...inLang].sort((a, b) => (rankOf.get(a.id) ?? 1e9) - (rankOf.get(b.id) ?? 1e9)),
+    [inLang, rankOf],
+  );
+  /** Only groups with hotspots in the current language, counted for that language. */
   const groups = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const h of r.hotspots) if (h.group) c[h.group] = (c[h.group] ?? 0) + 1;
+    for (const h of r.hotspots) if (h.lang === lang && h.group) c[h.group] = (c[h.group] ?? 0) + 1;
     return Object.entries(c).sort((a, b) => b[1] - a[1]);
-  }, [r]);
+  }, [r, lang]);
+  const langCount = r.hotspots.filter((h) => h.lang === lang).length;
   const files = Object.values(r.scatter).reduce((s, v) => s + v.files, 0);
-  const pick = (h: Hotspot) => {
-    setSel(h);
-    if (h.lang !== lang) setLang(h.lang);
+  const groupLabel = group !== "all" && G[group] ? gname(G[group]) : undefined;
+
+  const pick = (h: Hotspot) => setSel(h);
+  const open = (h: Hotspot) => {
+    const n = rankOf.get(h.id);
+    if (n != null) go(`#/${r.id}/finding/${n}`);
   };
+  // A selection never outlives the filter that hides it, so the panel can't contradict the chart.
+  const changeLang = (l: string) => {
+    setLang(l);
+    if (sel && sel.lang !== l) setSel(null);
+    if (group !== "all" && !r.hotspots.some((h) => h.lang === l && h.group === group)) setGroup("all");
+  };
+  const changeGroup = (g: string) => {
+    setGroup(g);
+    if (sel && g !== "all" && sel.group !== g) setSel(null);
+  };
+
+  // The selected dot, group and language live in the URL, so a reload, Back from its finding page or a shared link
+  // shows the same chart. replaceState: no extra history steps, and no hashchange to re-render the route.
+  useEffect(() => {
+    if (!lang) return;
+    const p = new URLSearchParams({ lang, group });
+    if (sel) p.set("file", sel.id);
+    const hash = `#/${r.id}/hotspots?${p.toString()}`;
+    if (location.hash !== hash) history.replaceState(history.state, "", hash);
+  }, [r.id, sel, group, lang]);
+
+  // Esc clears the selection, unless a form control is handling the key.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || !sel) return;
+      if (document.activeElement?.closest("input, select, textarea, dialog")) return;
+      setSel(null);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [sel]);
+
+  // On a phone the panel sits below the list; bring it into view when something is picked.
+  useEffect(() => {
+    if (sel && narrow) side.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [sel, narrow]);
+
+  const selRank = sel ? rankOf.get(sel.id) : undefined;
+  const selTop = sel ? r.top.find((t) => t.id === sel.id) : undefined;
+  /** Files drawn under the same dot as the selection (same commits and branches). */
+  const sameDot = sel
+    ? listed.filter((h) => h.id !== sel.id && h.commits === sel.commits && h.branches === sel.branches)
+    : [];
 
   return (
     <main id="main" className="hs">
       <header className="hs-head">
         <h1>
-          {fmt(r.hotspots.length)} of {fmt(files)} files are hotspots
+          {fmt(r.hotspots.length)} of {fmt(files)} files are risky to change
         </h1>
         <p className="meta">
-          A file is a hotspot when it is in the top 10% of its language for commits over the last 12 months <b>and</b>{" "}
-          its busiest method is in the top 10% for branches, with at least three commits. Activity and complexity
-          together make a change risky; neither alone does. Ranked by the average of the two percentiles, the same score
-          the Top 5 uses.
+          They change often <b>and</b> have a branch-heavy method: the top 10% of their language on both, with at least
+          three commits in the last 12 months. Either one alone is common; together they make a change easy to get
+          wrong. The analysis calls these files <i>hotspots</i>.
         </p>
       </header>
 
-      <div className="hs-body">
-        <section className="hs-plot" aria-labelledby="plot-h">
-          <div className="hs-tools">
-            <h2 id="plot-h">Commits against complexity</h2>
-            {langs.length > 1 && (
-              <div className="seg" role="group" aria-label="Language">
-                {langs.map((l) => (
-                  <button key={l} aria-pressed={lang === l} onClick={() => setLang(l)}>
-                    {langName(l)} <span className="mono">{r.scatter[l].cut.count}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <Scatter lang={lang} data={r.scatter[lang]} hotspots={inLang} selected={sel?.id ?? null} onPick={pick} />
-        </section>
-
-        <aside className="hs-side" aria-live="polite" aria-label="Selected hotspot">
-          {sel ? (
-            <div className="sel">
-              <div className="drawer-h">
-                <h2 className="lbl">Selected hotspot</h2>
-                <button className="icon-btn" onClick={() => setSel(null)} aria-label="Clear selection">
-                  <X size={16} />
-                </button>
-              </div>
-              <h3 className="mono break">{sel.name}</h3>
-              <p className="meta mono path">{sel.path}</p>
-              <dl className="kv">
-                <dt>Commits, 12 months</dt>
-                <dd>{fmt(sel.commits)}</dd>
-                <dt>Branches in busiest method</dt>
-                <dd>{fmt(sel.branches)}</dd>
-                <dt>Lines changed</dt>
-                <dd>{fmt(sel.churn)}</dd>
-                <dt>Activity</dt>
-                <dd>{pctText(sel.act)}</dd>
-                <dt>Complexity</dt>
-                <dd>{pctText(sel.exp)}</dd>
-                {sel.group && G[sel.group] && (
-                  <>
-                    <dt>Group</dt>
-                    <dd>{gname(G[sel.group])}</dd>
-                  </>
-                )}
-              </dl>
-              <div className="drawer-actions">
-                {sel.rank != null && (
-                  <a className="btn primary" href={`#/${r.id}/finding/${sel.rank}`}>
-                    Fix {sel.rank}: open evidence <ArrowRight size={14} aria-hidden="true" />
-                  </a>
-                )}
-                {sel.path && (
-                  <a className="btn" href={`${r.url}/blob/${r.sha}/${sel.path}`} target="_blank" rel="noopener">
-                    View file <ExternalLink size={13} aria-hidden="true" />
-                  </a>
-                )}
-              </div>
-              {sel.rank == null ? (
-                <p className="meta note">
-                  Only the Top 5 get an LLM judgement. Outside them, the measured facts above are the whole story.
-                </p>
-              ) : (
-                (() => {
-                  const j = r.top.find((t) => t.rank === sel.rank)?.judgement;
-                  return j ? (
-                    <p className="meta note">
-                      Judged as fix {sel.rank}
-                      {j.effort ? `, ${j.effort} effort` : ""}. The interpretation is on its evidence page.
-                    </p>
-                  ) : null;
-                })()
+      {r.hotspots.length === 0 ? (
+        <div className="hs-plot hs-none" role="status">
+          <p>
+            No file in this run meets the rule. Robustness runs check determinism, runtime and coverage, and some repos
+            have too little recent history for it.
+          </p>
+        </div>
+      ) : (
+        <div className="hs-body">
+          <section className="hs-plot" aria-labelledby="plot-h">
+            <div className="hs-tools">
+              <h2 id="plot-h">How often a file changes, against how complex it is</h2>
+              <label className="select">
+                Group
+                <select value={group} onChange={(e) => changeGroup(e.target.value)}>
+                  <option value="all">All groups ({langCount})</option>
+                  {group !== "all" && !groups.some(([id]) => id === group) && (
+                    <option value={group}>{groupLabel ?? group} (0)</option>
+                  )}
+                  {groups.map(([id, n]) => (
+                    <option key={id} value={id}>
+                      {G[id] ? gname(G[id]) : id} ({n})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {langs.length > 1 && (
+                <div className="seg" role="group" aria-label="Language">
+                  {langs.map((l) => (
+                    <button key={l} aria-pressed={lang === l} onClick={() => changeLang(l)}>
+                      {langName(l)} <span className="mono">{r.scatter[l].cut.count}</span>
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
-          ) : (
-            <div className="sel">
-              <h2 className="lbl">How to read it</h2>
-              <ul className="howto">
-                <li>Each dot is a hotspot; numbered dots are in the Top 5 to fix first.</li>
-                <li>Further right means touched more often; higher means a more branch-heavy method.</li>
-                <li>Click a dot or a table row to see its numbers and open it.</li>
-              </ul>
-            </div>
-          )}
-        </aside>
-      </div>
 
-      <section className="hs-table" aria-labelledby="tbl-h">
-        <div className="ev-tools">
-          <h2 id="tbl-h">Ranked hotspots</h2>
-          <label className="select">
-            Group
-            <select value={group} onChange={(e) => setGroup(e.target.value)}>
-              <option value="all">All groups ({r.hotspots.length})</option>
-              {groups.map(([id, n]) => (
-                <option key={id} value={id}>
-                  {G[id] ? gname(G[id]) : id} ({n})
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="meta">
-            Showing {Math.min(all ? rows.length : PAGE, rows.length)} of {rows.length}
-          </span>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">#</th>
-              <th scope="col">File</th>
-              <th scope="col">Group</th>
-              <th scope="col" className="num">
-                Commits
-              </th>
-              <th scope="col" className="num">
-                Branches
-              </th>
-              <th scope="col" className="num">
-                Lines changed
-              </th>
-              <th scope="col" className="num">
-                Score
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={7} className="meta">
-                  No hotspots in this group. Pick “All groups”.
-                </td>
-              </tr>
+            {inLang.length === 0 ? (
+              <div className="hs-empty" role="status">
+                <p>
+                  No {langName(lang)} files in {groupLabel ?? "this group"} are risky to change.
+                </p>
+                <button className="btn" onClick={() => changeGroup("all")}>
+                  Show all groups
+                </button>
+              </div>
+            ) : (
+              !narrow &&
+              r.scatter[lang] && (
+                <Scatter
+                  lang={lang}
+                  data={r.scatter[lang]}
+                  hotspots={inLang}
+                  selected={sel?.id ?? null}
+                  rankOf={rankOf}
+                  scope={groupLabel}
+                  onPick={pick}
+                  onOpen={open}
+                />
+              )
             )}
-            {(all ? rows : rows.slice(0, PAGE)).map((h, i) => (
-              <tr key={h.id} aria-selected={sel?.id === h.id} className={sel?.id === h.id ? "on" : ""}>
-                <td className="mono">{h.rank ? <span className="badge sm">{h.rank}</span> : i + 1}</td>
-                <td>
-                  <button className="link mono break" onClick={() => pick(h)}>
-                    {h.name}
+
+            {inLang.length > 0 && (
+              <details
+                className="hs-list"
+                open={narrow || listOpen}
+                onToggle={(e) => setListOpen(e.currentTarget.open)}
+              >
+                <summary>
+                  {narrow ? "" : "As a list: "}
+                  {listed.length} {langName(lang)} files{groupLabel ? ` in ${groupLabel}` : ""}, in finding order
+                </summary>
+                <ol>
+                  {listed.map((h) => (
+                    <li key={h.id}>
+                      <button
+                        className={sel?.id === h.id ? "on" : ""}
+                        aria-pressed={sel?.id === h.id}
+                        onClick={() => pick(h)}
+                      >
+                        <span className={`n mono ${h.rank != null ? "is-top" : ""}`}>{rankOf.get(h.id)}</span>
+                        <span className="mono nm">{h.name}</span>
+                        <span className="meta">
+                          {h.commits} commits · {h.branches} branches
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
+
+            <p className="meta hs-more">
+              Every one of these files has a finding page, listed with the other findings in{" "}
+              <a href={`#/${r.id}`}>the Overview's Findings list</a>.
+            </p>
+          </section>
+
+          <aside className="hs-side" aria-live="polite" aria-label="Selected file" ref={side}>
+            {sel ? (
+              <div className="sel">
+                <div className="drawer-h">
+                  <h2 className="lbl">{selRank != null ? `Finding ${selRank}` : "Selected file"}</h2>
+                  <button className="icon-btn" onClick={() => setSel(null)} aria-label="Clear selection (Esc)">
+                    <X size={16} />
                   </button>
-                </td>
-                <td>{h.group && G[h.group] ? gname(G[h.group]) : "–"}</td>
-                <td className="num mono">{fmt(h.commits)}</td>
-                <td className="num mono">{fmt(h.branches)}</td>
-                <td className="num mono">{fmt(h.churn)}</td>
-                <td className="num mono">{(h.score * 100).toFixed(1)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {rows.length > PAGE && (
-          <button className="btn more" onClick={() => setAll((v) => !v)}>
-            {all ? `Show the first ${PAGE}` : `Show all ${rows.length} hotspots in ${repoName(r)}`}
-          </button>
-        )}
-      </section>
+                </div>
+                <h3 className="mono hs-name">{sel.name}</h3>
+                <p className="meta mono path">{sel.path}</p>
+                <p className="meta hs-window">Last 12 months</p>
+                <dl className="kv">
+                  <dt>Commits</dt>
+                  <dd>{fmt(sel.commits)}</dd>
+                  <dt>Lines changed</dt>
+                  <dd>{fmt(sel.churn)}</dd>
+                  <dt>Busiest method</dt>
+                  <dd>{fmt(sel.branches)} branches</dd>
+                  {sel.group && G[sel.group] && (
+                    <>
+                      <dt>Group</dt>
+                      <dd>{gname(G[sel.group])}</dd>
+                    </>
+                  )}
+                </dl>
+                <h3 className="lbl hs-why">Why it ranks here, among {langName(sel.lang)} files</h3>
+                <dl className="kv">
+                  <dt>Changes</dt>
+                  <dd>{topText(sel.act)}</dd>
+                  <dt>Complexity</dt>
+                  <dd>{topText(sel.exp)}</dd>
+                  <dt>Score</dt>
+                  <dd>{(sel.score * 100).toFixed(1)} / 100</dd>
+                </dl>
+                <p className="meta hs-score-note">
+                  The score is the average of the two percentiles. Findings are ordered by it, rule breaches first
+                  {selRank != null ? `, which puts this file at number ${selRank}` : ""}.
+                </p>
+                <div className="drawer-actions">
+                  {selRank != null && (
+                    <a className="btn primary" href={`#/${r.id}/finding/${selRank}`}>
+                      Open finding {selRank} <ArrowRight size={14} aria-hidden="true" />
+                    </a>
+                  )}
+                  {sel.path && (
+                    <a className="btn" href={`${r.url}/blob/${r.sha}/${sel.path}`} target="_blank" rel="noopener">
+                      View file <ExternalLink size={13} aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+                {sameDot.length > 0 && (
+                  <div className="hs-same">
+                    <h3 className="lbl hs-why">
+                      Same dot: {sameDot.length} more {sameDot.length === 1 ? "file" : "files"}
+                    </h3>
+                    <ul>
+                      {sameDot.map((h) => (
+                        <li key={h.id}>
+                          <button className="link mono" onClick={() => pick(h)}>
+                            {h.name}
+                          </button>
+                          <span className="meta"> · finding {rankOf.get(h.id)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <p className="meta note">
+                  {selTop?.judgement
+                    ? `In the Top 5, with an LLM judgement${selTop.judgement.effort ? ` (${selTop.judgement.effort} effort)` : ""} on its page.`
+                    : "Outside the Top 5: its page has the measured facts and location; LLM judgements are for the Top 5 only."}
+                </p>
+              </div>
+            ) : (
+              <div className="sel">
+                <h2 className="lbl">How to read it</h2>
+                <ul className="howto">
+                  <li>Each dot is a file that is risky to change; numbered dots are in the Top 5.</li>
+                  <li>Further right means it changes more often; higher means its busiest method branches more.</li>
+                  <li>Click a dot, or use Tab and the arrow keys, to see its numbers. Enter opens its finding.</li>
+                </ul>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
     </main>
   );
 }

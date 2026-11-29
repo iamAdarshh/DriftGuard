@@ -1,6 +1,6 @@
 import { ChevronRight, FileText, Search, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fixTitle, fmt, gname, repoName, short } from "../lib/format";
+import { fixTitle, fmt, gname, repoName, short, since } from "../lib/format";
 import { go, type Route } from "../lib/route";
 import type { Repo } from "../lib/types";
 
@@ -8,7 +8,7 @@ import type { Repo } from "../lib/types";
    (Hotspots), what changed (Drift), and how far to trust it (stable runs, AI calls, Report). */
 const VIEWS: [Route["view"], string, string][] = [
   ["overview", "Overview", ""],
-  ["hotspots", "Hotspots", "/hotspots"],
+  ["hotspots", "Change risk", "/hotspots"],
   ["drift", "Drift", "/drift"],
 ];
 /** Pages that live under a tab: a finding is opened from Overview's Findings list. */
@@ -55,7 +55,9 @@ export function Top({ r, route, onSearch }: { r: Repo | null; route: Route; onSe
               <a key={v} href={`#/${r.id}${path}`} aria-current={active === v ? "page" : undefined}>
                 {label}
                 {v === "hotspots" && <span className="count">{fmt(r.hotspots.length)}</span>}
-                {v === "drift" && <span className="count">{r.drift ? "since Mar 2025" : "no baseline"}</span>}
+                {v === "drift" && (
+                  <span className="count">{r.drift ? `since ${since(r, true) ?? "baseline"}` : "no baseline"}</span>
+                )}
               </a>
             ))}
           </nav>

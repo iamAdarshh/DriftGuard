@@ -1,6 +1,6 @@
 import { ArrowRight, CircleAlert, CircleCheck, History } from "lucide-react";
 import { Verdict } from "../components/bits";
-import { DIM, langName, repoName, short, totalLines, verdictOf } from "../lib/format";
+import { DIM, langName, repoName, short, totalLines, verdictOf, since } from "../lib/format";
 import type { Dimension, Repo } from "../lib/types";
 
 /* Content follows viewer v1's Repositories page: everything shown is measured, nothing is phrased for the reader. */
@@ -19,7 +19,11 @@ function GroupStrip({ r }: { r: Repo }) {
     <div className="strip-wrap">
       <div className="strata" aria-hidden="true">
         {shown.map((g) => (
-          <i key={g.id} style={{ flexGrow: g.lines, background: g.tint }} title={`${g.name}: ${compact(g.lines)} lines`} />
+          <i
+            key={g.id}
+            style={{ flexGrow: g.lines, background: g.tint }}
+            title={`${g.name}: ${compact(g.lines)} lines`}
+          />
         ))}
       </div>
       <p className="strip-meta">
@@ -104,7 +108,7 @@ function RepoRow({ r }: { r: Repo }) {
         <span className="rr-col">
           <span className="meta rr-since">
             <History size={14} aria-hidden="true" />
-            Since March 2025
+            Since {since(r) ?? "the baseline"}
           </span>
           {r.drift ? (
             <span className="vgrid">

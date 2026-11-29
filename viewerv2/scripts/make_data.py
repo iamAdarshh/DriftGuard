@@ -21,21 +21,38 @@ TINTS = [
 
 
 def corpus() -> dict[str, dict[str, str]]:
-    """Role and pinned head per repo id, read from corpus/corpus.yaml (same parse as viewer/dev/results-plugin.ts)."""
+    """Role, pinned head and cutoff per repo id, read from corpus/corpus.yaml (same parse as
+    viewer/dev/results-plugin.ts). The cutoff is set once at the top level; a repo may override it."""
     out: dict[str, dict[str, str]] = {}
     cur: str | None = None
+    shared = "2025-03-01"
     for line in CORPUS.read_text().splitlines():
-        if m := re.match(r"^  - id:\s*(\S+)", line):
+        if m := re.match(r"^cutoff:\s*(\d{4}-\d{2}-\d{2})", line):
+            shared = m.group(1)
+        elif m := re.match(r"^  - id:\s*(\S+)", line):
             cur = m.group(1)
             out[cur] = {}
         elif cur and (m := re.match(r"^ {4}role:\s*([a-z]+)", line)):
             out[cur]["role"] = m.group(1)
         elif cur and (m := re.match(r"^\s+head:\s*([0-9a-f]{40})", line)):
             out[cur].setdefault("head", m.group(1))
+        elif cur and (m := re.match(r"^ {4}cutoff:\s*(\d{4}-\d{2}-\d{2})", line)):
+            out[cur]["cutoff"] = m.group(1)
+    for info in out.values():
+        info.setdefault("cutoff", shared)
     return out
 
 
 CORPUS_INFO = corpus()
+# The drift verdict band, read from the analyzer so the viewer states the same rule it applies.
+VERDICT_BAND = float(
+    re.search(r"^BAND = ([0-9.]+)", (ROOT / "analyzer/driftguard/drift/compute.py").read_text(), re.M).group(1)
+)
+# The corpus-wide cutoff, for repos in results/ that corpus.yaml doesn't list.
+CORPUS_CUTOFF = next(
+    (m.group(1) for line in CORPUS.read_text().splitlines() if (m := re.match(r"^cutoff:\s*(\d{4}-\d{2}-\d{2})", line))),
+    "2025-03-01",
+)
 
 
 def repos_in_results() -> list[str]:
@@ -244,9 +261,12 @@ def build(repo: str) -> dict:
                                                        "oversized", "cycles", "modules_in_cycles", "arrows_added",
                                                        "arrows_removed") if k in dr["summary"]},
             "counts": counts,
-            "erosions": sorted([e for e in evs if e["cls"] == "erosion"], key=rank_key)[:40],
-            "improvements": sorted([e for e in evs if e["cls"] == "improvement"], key=rank_key)[:40],
-            "neutral": sorted([e for e in evs if e["cls"] == "neutral"], key=rank_key)[:20],
+            # Every event, biggest first: a card's count must match the list it opens.
+            "erosions": sorted([e for e in evs if e["cls"] == "erosion"], key=rank_key),
+            "improvements": sorted([e for e in evs if e["cls"] == "improvement"], key=rank_key),
+            "neutral": sorted([e for e in evs if e["cls"] == "neutral"], key=rank_key),
+            # The verdict rule: a rate must move by more than this share to count as better or worse.
+            "band": VERDICT_BAND,
             "groupArrows": sorted([[k[0], k[1], v["added"], v["removed"], v["cyclic"]]
                                    for k, v in group_arrows.items()]),
         }
@@ -291,6 +311,8 @@ def build(repo: str) -> dict:
     return {
         "id": repo, "name": meta["repo"] if isinstance(meta["repo"], str) else repo,
         "role": CORPUS_INFO.get(repo, {}).get("role"),
+        # Drift is reported "since" this day (corpus.yaml `cutoff:`); pre_ai is the last commit before it.
+        "cutoff": CORPUS_INFO.get(repo, {}).get("cutoff", CORPUS_CUTOFF),
         "url": meta.get("url"), "sha": head, "preSha": pre,
         "committed": str(meta.get("committed_at", ""))[:10],
         "preCommitted": str(p["meta"].get("committed_at", ""))[:10] if p else None,

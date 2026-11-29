@@ -7,6 +7,9 @@ export interface Route {
   view: View;
   arg: string | undefined;
   q: URLSearchParams;
+  /** Counts navigations (hashchange). Views that write their own state with replaceState are keyed on it, so a link
+      to the same address still resets them; replaceState itself never fires hashchange. */
+  nav?: number;
 }
 
 /** All state that matters lives in the hash, so every screen can be shared as a link (DESIGN §2). */
@@ -28,7 +31,8 @@ export function go(hash: string): void {
 export function useRoute(): Route {
   const [route, setRoute] = useState(parse);
   useEffect(() => {
-    const h = () => setRoute(parse());
+    let nav = 0;
+    const h = () => setRoute({ ...parse(), nav: ++nav });
     addEventListener("hashchange", h);
     return () => removeEventListener("hashchange", h);
   }, []);

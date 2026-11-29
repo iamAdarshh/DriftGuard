@@ -4,7 +4,13 @@ export type Dimension = "structure" | "change_risk";
 export type VerdictWord = "better" | "worse" | "unchanged" | "mixed";
 export type EventClass = "erosion" | "improvement" | "neutral";
 
-export interface Module { id: string; name: string; lines: number; files: number; commits: number }
+export interface Module {
+  id: string;
+  name: string;
+  lines: number;
+  files: number;
+  commits: number;
+}
 
 export interface Group {
   id: string;
@@ -22,9 +28,23 @@ export interface Group {
   modules: Module[];
 }
 
-export interface Fact { name: string; value: number; unit: string; percentile: number | null }
-export interface Snippet { file: string; start: number; end: number; lines: string[] }
-export interface Commit { sha: string; subject: string; date: string }
+export interface Fact {
+  name: string;
+  value: number;
+  unit: string;
+  percentile: number | null;
+}
+export interface Snippet {
+  file: string;
+  start: number;
+  end: number;
+  lines: string[];
+}
+export interface Commit {
+  sha: string;
+  subject: string;
+  date: string;
+}
 
 export interface TopFinding {
   rank: number;
@@ -86,10 +106,24 @@ export interface DriftEvent {
   groups: string[];
 }
 
-export interface Measure { name: string; unit: string; before: number; after: number; trend: string }
-export interface DimVerdict { dimension: Dimension; verdict: VerdictWord; improvements: number; erosions: number; measures: Measure[] }
+export interface Measure {
+  name: string;
+  unit: string;
+  before: number;
+  after: number;
+  trend: string;
+}
+export interface DimVerdict {
+  dimension: Dimension;
+  verdict: VerdictWord;
+  improvements: number;
+  erosions: number;
+  measures: Measure[];
+}
 
 export interface Drift {
+  /** The analyzer's verdict band (drift/compute.py BAND): a rate must move more than this share to count. */
+  band: number;
   verdicts: DimVerdict[];
   counts: Partial<Record<EventClass, number>>;
   erosions: DriftEvent[];
@@ -114,7 +148,11 @@ export interface Hotspot {
   rank: number | null;
 }
 
-export interface ScatterLang { pts: [number, number, number][]; files: number; cut: { commits: number | null; branches: number | null; count: number } }
+export interface ScatterLang {
+  pts: [number, number, number][];
+  files: number;
+  cut: { commits: number | null; branches: number | null; count: number };
+}
 
 export type Role = "delivery" | "robustness" | "evaluation";
 
@@ -123,6 +161,8 @@ export interface Repo {
   name: string;
   /** From corpus/corpus.yaml; null when the repo is not in the corpus. */
   role: Role | null;
+  /** corpus.yaml `cutoff` (YYYY-MM-DD): drift is reported since this day; pre_ai is the last commit before it. */
+  cutoff: string | null;
   modules: number;
   url: string;
   sha: string;
@@ -137,7 +177,11 @@ export interface Repo {
   groups: Group[];
   groupEdges: [string, string, number, number][];
   moduleEdges: [string, string, number][];
-  pre: { groups: { id: string; lines: number; files: number; commits: number }[]; groupEdges: [string, string, number, number][]; lines: number } | null;
+  pre: {
+    groups: { id: string; lines: number; files: number; commits: number }[];
+    groupEdges: [string, string, number, number][];
+    lines: number;
+  } | null;
   hotspots: Hotspot[];
   scatter: Record<string, ScatterLang>;
   findingCounts: Record<string, number>;

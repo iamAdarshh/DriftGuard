@@ -2,7 +2,9 @@
 const KW =
   "import|export|from|public|private|protected|static|final|class|interface|return|if|else|for|while|const|let|new|this|async|await|void|extends|implements|try|catch|throw|switch|case|default";
 const TOK = new RegExp(
-  String.raw`(\/\/.*$|\/\*.*?(?:\*\/|$)|^\s*\*.*$|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|` + "`[^`]*`" + String.raw`)|\b(${KW})\b`,
+  String.raw`(\/\/.*$|\/\*.*?(?:\*\/|$)|^\s*\*.*$|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|` +
+    "`[^`]*`" +
+    String.raw`)|\b(${KW})\b`,
   "g",
 );
 const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

@@ -15,7 +15,7 @@ import {
   fmt,
   gname,
   groupMap,
-  pctText,
+  topText,
   repoName,
   short,
 } from "../lib/format";
@@ -181,6 +181,9 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
           <div>
             <section className="sect first-sect" aria-labelledby="facts-h">
               <h2 id="facts-h">Measured facts</h2>
+              {facts.some((f) => f.percentile != null && f.percentile >= 0.5) && (
+                <p className="meta facts-cap">Percentiles rank each value against its peers in {repoName(r)}.</p>
+              )}
               <table className="facts">
                 <tbody>
                   {facts.map((f) => (
@@ -192,13 +195,16 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                             <span className="bar" aria-hidden="true">
                               <i style={{ width: `${f.percentile * 100}%` }} />
                             </span>
-                            {pctText(f.percentile)} in {repoName(r)}
+                            <span title={`${(f.percentile * 100).toFixed(1)}th percentile`}>
+                              {topText(f.percentile)}
+                            </span>
                           </span>
                         )}
                       </th>
                       <td className="val">
                         {fmt(f.value)}
-                        <small>{f.unit}</small>
+                        {/* The label usually names the unit already ("Commits touching the file"). */}
+                        {!factName(f.name).toLowerCase().includes(f.unit.toLowerCase()) && <small>{f.unit}</small>}
                       </td>
                     </tr>
                   ))}

@@ -72,7 +72,7 @@ export function App() {
     );
   else if (!r) view = <Repos repos={repos} q={route.q} />;
   else if (route.view === "finding") view = <Finding r={r} arg={route.arg} />;
-  else if (route.view === "hotspots") view = <Hotspots key={`${r.id}${route.q}`} r={r} q={route.q} />;
+  else if (route.view === "hotspots") view = <Hotspots key={`${r.id}${route.q}${route.nav ?? 0}`} r={r} q={route.q} />;
   else if (route.view === "drift") view = <Drift key={r.id} r={r} />;
   else if (route.view === "report") view = <Report r={r} />;
   else view = <Overview key={`${r.id}${route.q.get("group") ?? ""}`} r={r} initialGroup={route.q.get("group")} />;

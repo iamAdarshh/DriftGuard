@@ -14,9 +14,9 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { Flame, TriangleAlert } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { CAMERA_MS, fmt, gname, groupMap } from "../lib/format";
+import { CircleCheck, Flame, TriangleAlert } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { CAMERA_MS, fmt, gname, groupMap, since } from "../lib/format";
 import { buildGraph, layout, type Layout, type MapEdge, type MapNode, type Model } from "../lib/graph";
 import type { Repo } from "../lib/types";
 
@@ -37,6 +37,10 @@ interface SheetData extends Record<string, unknown> {
   card: boolean;
   /** Overview and drift maps can drill in; the finding page's mini map can't. */
   canOpen: boolean;
+  /** "March 2025", from the corpus cutoff, for drift wording in the card. */
+  when: string;
+  /** Which side of the box the hover card opens on, so the map's edge never clips it. */
+  side: "left" | "right";
 }
 type SheetNode = Node<SheetData, "sheet">;
 type LaneNode = Node<{ lane: string; w: number }, "lane">;
@@ -47,14 +51,23 @@ interface EdgeData extends Record<string, unknown> {
 }
 type DGEdge = Edge<EdgeData, "dg">;
 
+/** Growth in lines, readable at any size: "+44% lines", "2.2× lines", "57× lines", "new". */
+function growth(delta: { pct: number } | { isNew: true }): string {
+  if ("isNew" in delta) return "new";
+  if (delta.pct < 100) return `${delta.pct >= 0 ? "+" : ""}${delta.pct}% lines`;
+  const x = 1 + delta.pct / 100;
+  return `${x < 10 ? x.toFixed(1) : Math.round(x)}× lines`;
+}
+
 /** A box carries only its name, its code and the hotspot count; box size already encodes lines.
     Lines, files and arrows-in move to a card beside the box on hover, so the box never grows over its neighbours. */
 function SheetBox({ data }: NodeProps<SheetNode>) {
-  const { n, hubIn, hot, badges, delta, picked, pulse, card, canOpen } = data;
+  const { n, hubIn, hot, badges, delta, picked, pulse, card, canOpen, when, side } = data;
   const isExt = n.kind === "ext";
   const body = n.m ?? n.g;
   const label = isExt ? gname(n.g) : n.m ? n.m.name : gname(n.g);
-  const summary = `${label}: ${fmt(body.lines)} lines, ${fmt(body.files)} files${hot ? `, ${hot} hotspots` : ""}${hubIn ? `, ${fmt(hubIn)} files point in` : ""}`;
+  const drift = badges.filter((b) => b.cls === "ero" || b.cls === "imp").map((b) => b.title);
+  const summary = `${label}: ${fmt(body.lines)} lines, ${fmt(body.files)} files${hot ? `, ${hot} hotspots` : ""}${hubIn ? `, ${fmt(hubIn)} files point in` : ""}${drift.length ? `, ${drift.join(", ")}` : ""}${delta ? `, ${growth(delta)} since ${when}` : ""}`;
   return (
     <div
       className={`gnode ${isExt ? "ext" : ""} ${picked ? "picked" : ""} ${pulse ? "pulse" : ""} ${delta && "isNew" in delta ? "new" : ""}`}
@@ -67,6 +80,9 @@ function SheetBox({ data }: NodeProps<SheetNode>) {
         <div className="badges">
           {badges.map((b) => (
             <span className={`badge ${b.cls}`} key={b.k + b.cls} title={b.title}>
+              {/* Erosion and improvement carry a glyph, so status never rests on colour alone. */}
+              {b.cls === "ero" && <TriangleAlert size={14} aria-hidden="true" />}
+              {b.cls === "imp" && <CircleCheck size={14} aria-hidden="true" />}
               {b.k}
             </span>
           ))}
@@ -85,29 +101,30 @@ function SheetBox({ data }: NodeProps<SheetNode>) {
             {hot}
           </span>
         ) : null}
-        {delta && "pct" in delta && (
-          <span>
-            {delta.pct >= 0 ? "+" : ""}
-            {delta.pct}% lines
-          </span>
-        )}
-        {delta && "isNew" in delta && <span>new</span>}
+        {delta && <span>{growth(delta)}</span>}
       </div>
       <Handle type="source" position={Position.Right} className="hd" />
-      <NodeToolbar isVisible={card} position={Position.Top} offset={10} className="ncard" aria-hidden="true">
+      <NodeToolbar
+        isVisible={card}
+        position={side === "left" ? Position.Left : Position.Right}
+        offset={12}
+        className="ncard"
+        aria-hidden="true"
+      >
         <b>{label}</b>
         <span className="mono">
           {fmt(body.lines)} lines · {fmt(body.files)} files
         </span>
         {hot ? <span>{hot} hotspots</span> : null}
         {hubIn ? <span>← {fmt(hubIn)} files point in</span> : null}
-        {delta && "pct" in delta && (
+        {drift.map((t) => (
+          <span key={t}>{t}</span>
+        ))}
+        {delta && (
           <span>
-            {delta.pct >= 0 ? "+" : ""}
-            {delta.pct}% lines since March 2025
+            {"isNew" in delta ? "New" : growth(delta)} since {when}
           </span>
         )}
-        {delta && "isNew" in delta && <span>New since March 2025</span>}
         {canOpen && !isExt && (
           <span className="meta">Click for details{n.kind === "group" ? " · double-click to open" : ""}</span>
         )}
@@ -160,11 +177,31 @@ export interface SheetMapProps {
   compact?: boolean;
   onSelect?: (id: string | null) => void;
   onDrill?: (id: string) => void;
+  /** Largest zoom when focusing picked groups (lower keeps more neighbours in view). */
+  focusZoom?: number;
+  /** Show "click for details" in the hover card; off where boxes don't open anything. */
+  cardHint?: boolean;
 }
 
 export function SheetMap(props: SheetMapProps) {
-  const { repo, drill, ego, threshold, hideHub, diff, selected, focus, pulseKey, list, compact, onSelect, onDrill } =
-    props;
+  const {
+    repo,
+    drill,
+    ego,
+    threshold,
+    hideHub,
+    diff,
+    selected,
+    focus,
+    pulseKey,
+    list,
+    compact,
+    onSelect,
+    onDrill,
+    focusZoom = 1.2,
+    cardHint = true,
+  } = props;
+  const focused = useRef(false);
   const [state, setState] = useState<(Model & Layout) | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const rf = useReactFlow();
@@ -188,13 +225,21 @@ export function SheetMap(props: SheetMapProps) {
   }, [state, rf]);
 
   useEffect(() => {
-    if (!state || !focus?.length) return;
+    if (!state) return;
+    if (!focus?.length) {
+      // Focus cleared: zoom back out to the whole map.
+      if (focused.current) void rf.fitView({ padding: 0.08, duration: CAMERA_MS });
+      focused.current = false;
+      return;
+    }
     const ids = state.nodes.filter((n) => focus.includes(n.id)).map((n) => ({ id: n.id }));
-    if (ids.length)
-      void rf.fitView({ nodes: ids, padding: ids.length > 3 ? 0.2 : 0.7, duration: CAMERA_MS, maxZoom: 1.2 });
+    if (ids.length) {
+      focused.current = true;
+      void rf.fitView({ nodes: ids, padding: ids.length > 3 ? 0.2 : 0.7, duration: CAMERA_MS, maxZoom: focusZoom });
+    }
     // pulseKey is the trigger: re-run when the same focus is requested again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pulseKey, state]);
+  }, [pulseKey, state, focus?.length]);
 
   const hotBy = useMemo(() => {
     const c: Record<string, number> = {};
@@ -227,6 +272,8 @@ export function SheetMap(props: SheetMapProps) {
     }
   }
   const focusSet = new Set(focus ?? []);
+  const xs = state.nodes.map((n) => (state.pos[n.id]?.x ?? 0) + n.w / 2);
+  const midX = (Math.min(...xs) + Math.max(...xs)) / 2;
   const maxF = Math.max(...state.edges.filter((e) => !e.hub).map((e) => e.f), 1);
 
   const nodes: (SheetNode | LaneNode)[] = state.nodes.map((n) => {
@@ -238,12 +285,23 @@ export function SheetMap(props: SheetMapProps) {
           badges.push({ k: String(t.rank), cls: t.type === "project_rule" ? "rule" : "", title: `Finding ${t.rank}` });
     if (diff && n.kind === "group") {
       const c = repo.drift?.groupCounts[n.id];
-      if (c?.erosion) badges.push({ k: String(c.erosion), cls: "ero", title: `${c.erosion} erosions` });
-      if (c?.improvement) badges.push({ k: String(c.improvement), cls: "imp", title: `${c.improvement} improvements` });
+      if (c?.erosion)
+        badges.push({
+          k: String(c.erosion),
+          cls: "ero",
+          title: `${c.erosion} ${c.erosion === 1 ? "erosion" : "erosions"}`,
+        });
+      if (c?.improvement)
+        badges.push({
+          k: String(c.improvement),
+          cls: "imp",
+          title: `${c.improvement} ${c.improvement === 1 ? "improvement" : "improvements"}`,
+        });
       const b = pre[n.id];
       delta = b ? { pct: Math.round(((n.g.lines - b.lines) / Math.max(b.lines, 1)) * 100) } : { isNew: true };
     }
-    const dim = (active && !near.has(n.id)) || (focusSet.size > 0 && !focusSet.has(n.id));
+    // Hover wins over a picked focus, so the box under the pointer is never greyed out.
+    const dim = active ? !near.has(n.id) : focusSet.size > 0 && !focusSet.has(n.id);
     return {
       id: n.id,
       type: "sheet",
@@ -260,7 +318,9 @@ export function SheetMap(props: SheetMapProps) {
         picked: selected === n.id,
         pulse: focusSet.has(n.id) && !!pulseKey,
         card: hover === n.id,
-        canOpen: !compact,
+        canOpen: !compact && cardHint,
+        when: since(repo) ?? "the baseline",
+        side: (state.pos[n.id]?.x ?? 0) + n.w / 2 > midX ? "left" : "right",
       },
     };
   });

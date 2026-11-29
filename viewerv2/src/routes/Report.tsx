@@ -1,6 +1,19 @@
 import { Printer, Sparkles } from "lucide-react";
 import { Verdict, VerdictPair } from "../components/bits";
-import { DIM, LABEL, TYPE, factLine, fixTitle, fmt, langName, repoName, short, totalLines } from "../lib/format";
+import {
+  DIM,
+  LABEL,
+  TYPE,
+  factLine,
+  fixTitle,
+  fmt,
+  langName,
+  repoName,
+  short,
+  totalLines,
+  since,
+  driftHeadline,
+} from "../lib/format";
 import { useEffect } from "react";
 import type { Repo, TopFinding } from "../lib/types";
 
@@ -81,7 +94,8 @@ export function Report({ r }: { r: Repo }) {
         })}
       </ol>
 
-      <h2>Since March 2025</h2>
+      <h2>Since {since(r) ?? "the baseline"}</h2>
+      <p className="meta">{driftHeadline(r)}</p>
       <table>
         <tbody>
           {(r.drift?.verdicts ?? []).map((v) => (
