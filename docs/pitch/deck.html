@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DriftGuard Pitch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* Tokens: "Ink and signal" from docs/DESIGN.md. Blue and orange carry meaning only. */
+  :root {
+    --ink: #141414;
+    --canvas: #f2f2f1;
+    --surface: #ffffff;
+    --text: #141414;
+    --text-2: #55554f;
+    --border: #d9d9d5;
+    --blue: #1747d6;
+    --orange: #c03d0c;
+    --on-ink: #f2f2f1;
+    --on-ink-2: #b9b9b3;
+    --sans: "Archivo", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --canvas: #121212; --surface: #1c1c1b; --text: #f2f2f1; --text-2: #b9b9b3;
+      --border: #34342f; --blue: #7d9bff; --orange: #ff8a5c;
+    }
+  }
+  :root[data-theme="dark"] {
+    --canvas: #121212; --surface: #1c1c1b; --text: #f2f2f1; --text-2: #b9b9b3;
+    --border: #34342f; --blue: #7d9bff; --orange: #ff8a5c;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--canvas); color: var(--text); font-family: var(--sans);
+    display: grid; place-items: center; overflow: hidden;
+    font-variant-numeric: tabular-nums;
+  }
+  .deck { width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; position: relative; }
+  .slide {
+    position: absolute; inset: 0; padding: 5.5% 7%; display: none; flex-direction: column;
+    background: var(--surface); container-type: inline-size;
+  }
+  .slide.on { display: flex; }
+  .slide.ink { background: var(--ink); color: var(--on-ink); }
+  .kicker { font: 600 1.55cqi/1.2 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+  .ink .kicker { color: var(--on-ink-2); }
+  h1 { font-weight: 800; font-size: 6cqi; line-height: 1.05; letter-spacing: -.02em; margin-top: 2.2cqi; }
+  h2 { font-weight: 800; font-size: 3.9cqi; line-height: 1.1; letter-spacing: -.015em; margin-top: 1.4cqi; }
+  p.lead { font-size: 2.15cqi; line-height: 1.45; color: var(--text-2); margin-top: 2.2cqi; max-width: 62cqi; }
+  .ink p.lead { color: var(--on-ink-2); }
+  .blue { color: var(--blue); }
+  .orange { color: var(--orange); }
+  .ink .blue { color: #9db3ff; }
+  .grow { flex: 1; }
+  .foot { display: flex; justify-content: space-between; font: 500 1.25cqi var(--mono); color: var(--text-2); }
+  .ink .foot { color: var(--on-ink-2); }
+
+  /* Pipeline */
+  .pipe { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1cqi; margin-top: 4cqi; }
+  .stage { border: 2px solid var(--border); border-radius: 10px; padding: 1.4cqi 1.2cqi; }
+  .stage b { display: block; font-size: 1.7cqi; }
+  .stage span { display: block; font-size: 1.3cqi; color: var(--text-2); margin-top: .5cqi; line-height: 1.35; }
+  .stage.det { border-color: var(--ink); }
+  .stage.llm { border-color: var(--blue); }
+  .stage .n { font: 600 1.2cqi var(--mono); color: var(--text-2); }
+  .bands { display: grid; grid-template-columns: 5fr 2fr; gap: 1cqi; margin-top: 1cqi; font: 600 1.3cqi var(--mono); }
+  .bands div { border-top: 4px solid var(--ink); padding-top: .6cqi; }
+  .bands div + div { border-color: var(--blue); color: var(--blue); }
+  .rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2cqi; margin-top: 5cqi; }
+  .rules div { font-size: 1.65cqi; line-height: 1.45; color: var(--text-2); }
+  .rules b { display: block; color: var(--text); font-size: 1.85cqi; margin-bottom: .4cqi; }
+
+  /* Judgement card */
+  .card { margin-top: 3cqi; display: grid; grid-template-columns: 1fr 1fr; gap: 2cqi; }
+  .facts, .judge { border-radius: 10px; padding: 2cqi 2.2cqi; }
+  .facts { background: var(--ink); color: var(--on-ink); font: 400 1.6cqi/1.7 var(--mono); }
+  .facts b { font-weight: 600; }
+  .judge { border: 2px solid var(--blue); font-size: 1.75cqi; line-height: 1.5; }
+  .tag { display: inline-block; font: 600 1.2cqi var(--mono); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .8cqi; }
+  .judge .tag { color: var(--blue); }
+  .facts .tag { color: var(--on-ink-2); }
+
+  /* Drift table */
+  table { width: 100%; border-collapse: collapse; margin-top: 3cqi; font-size: 1.8cqi; }
+  th, td { text-align: left; padding: 1.1cqi 1cqi; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font: 600 1.25cqi var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); }
+  td.num { font-family: var(--mono); font-size: 1.6cqi; white-space: nowrap; }
+  .v { font-weight: 700; white-space: nowrap; }
+  .v.worse { color: var(--orange); }
+  .v.same { color: var(--text-2); }
+  .note { font-size: 1.5cqi; color: var(--text-2); margin-top: 1.6cqi; line-height: 1.45; }
+
+  /* Proof grid */
+  .proof { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.4cqi; margin-top: 3.4cqi; }
+  .proof > div { border-top: 4px solid var(--ink); padding-top: 1.2cqi; }
+  .proof .crit { font: 600 1.2cqi var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--text-2); }
+  .proof .big { font-weight: 800; font-size: 3.6cqi; margin-top: .6cqi; letter-spacing: -.02em; }
+  .proof .what { font-size: 1.45cqi; line-height: 1.4; color: var(--text-2); margin-top: .6cqi; }
+
+  /* Demo slide */
+  .steps { margin-top: 3cqi; display: grid; gap: 1.2cqi; counter-reset: s; }
+  .steps li { list-style: none; font-size: 2.1cqi; line-height: 1.35; counter-increment: s; display: flex; gap: 1.6cqi; }
+  .steps li::before { content: counter(s); font: 600 1.6cqi/1.9 var(--mono); color: #9db3ff; min-width: 2cqi; }
+  .steps li span { color: var(--on-ink-2); }
+
+  /* Notes and controls */
+  .notes {
+    position: fixed; left: 0; right: 0; bottom: 0; max-height: 34vh; overflow: auto; display: none;
+    background: #fffbe6; color: #141414; border-top: 2px solid #141414; padding: 14px 20px;
+    font: 15px/1.5 var(--sans);
+  }
+  .notes.on { display: block; }
+  .notes b { font-family: var(--mono); font-size: 13px; }
+  .hud { position: fixed; right: 14px; top: 12px; font: 12px var(--mono); color: var(--text-2); opacity: .7; }
+  .tap { position: fixed; top: 0; bottom: 0; width: 18vw; z-index: 1; background: none; border: 0; cursor: pointer; }
+  .tap.l { left: 0; } .tap.r { right: 0; }
+  .tap:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+  @media (max-width: 640px) {
+    .pipe { grid-template-columns: repeat(4, 1fr); }
+    .proof { grid-template-columns: repeat(2, 1fr); }
+    .card { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<button class="tap l" aria-label="Previous slide"></button>
+<button class="tap r" aria-label="Next slide"></button>
+<div class="hud" aria-live="polite"><span id="pos">1 / 6</span> · ← → · N notes</div>
+
+<main class="deck" aria-roledescription="slide deck">
+
+  <!-- 1 · Hook · 0:00–0:15 -->
+  <section class="slide ink on" aria-label="Slide 1" data-time="0:15"
+    data-notes="<b>ADARSH · 15 s</b><br>CHECK24 asked one question: is the project better than before? Today nobody can tell. DriftGuard answers it for any repo, with evidence a reviewer can check. We ran it on Artemis, Keycloak and n8n.">
+    <div class="kicker">DriftGuard · CHECK24 track · hackaTUM 2026</div>
+    <h1>Is the codebase better<br>than before AI? <span class="blue">Now you can tell.</span></h1>
+    <p class="lead">DriftGuard maps a repository, ranks the five things to fix first, and judges each one on evidence: file, lines and a pinned commit.</p>
+    <div class="grow"></div>
+    <div class="foot"><span>Artemis · Keycloak · n8n</span><span>3.0 million lines analysed</span></div>
+  </section>
+
+  <!-- 2 · How · 0:15–0:45 -->
+  <section class="slide" aria-label="Slide 2" data-time="0:30"
+    data-notes="<b>ADARSH · 30 s</b><br>Five deterministic stages build the facts: git history, a tree-sitter parse, a dependency model with resolved references, then the detectors. The LLM only comes in at the end. It gets one evidence packet per finding and returns strict JSON. A validator throws out anything that cites code it was not given or uses a tactic outside the textbook catalogue. The LLM can never add, remove or reorder a finding.">
+    <div class="kicker">How it works</div>
+    <h2>Facts first. The LLM sits on top, never instead.</h2>
+    <div class="pipe" role="list">
+      <div class="stage det" role="listitem"><span class="n">1</span><b>Repository</b><span>12 months of history, one git pass</span></div>
+      <div class="stage det" role="listitem"><span class="n">2</span><b>Parse</b><span>tree-sitter, Java + TypeScript</span></div>
+      <div class="stage det" role="listitem"><span class="n">3</span><b>Model</b><span>99.8% of references resolved</span></div>
+      <div class="stage det" role="listitem"><span class="n">4</span><b>Visualise</b><span>module map, seeded layout</span></div>
+      <div class="stage det" role="listitem"><span class="n">5</span><b>Analyse</b><span>4 detectors, ranked by activity × exposure</span></div>
+      <div class="stage llm" role="listitem"><span class="n">6</span><b>Judge</b><span>1 evidence packet per Top-5 finding</span></div>
+      <div class="stage llm" role="listitem"><span class="n">7</span><b>Explain</b><span>cited summary, AI ledger</span></div>
+    </div>
+    <div class="bands"><div>Stages 1–5 · deterministic, byte-identical</div><div>6–7 · LLM, validated</div></div>
+    <div class="rules">
+      <div><b>Never guesses references</b>Ambiguous stays ambiguous; unresolved is reported.</div>
+      <div><b>Every finding has evidence</b>Node ids, file, line range, pinned SHA, one evidence label.</div>
+      <div><b>Textbook remedies only</b>Modifiability tactics (Bass, Clements &amp; Kazman); strict JSON, validated.</div>
+    </div>
+  </section>
+
+  <!-- 3 · Demo · 0:45–2:00 -->
+  <section class="slide ink" aria-label="Slide 3" data-time="1:15"
+    data-notes="<b>ABDULLA · 75 s · switch to the viewer (tab 2)</b><br>Follow docs/pitch/README.md, Demo script. If the viewer fails, stay on this slide and narrate the steps; the backup screenshots are in docs/pitch/backup/.">
+    <div class="kicker">Live demo · Artemis, the shared repo</div>
+    <h2>From 549k lines to the first thing to fix.</h2>
+    <ol class="steps">
+      <li>Overview: the module map and the Top 5 <span>&nbsp;· understandability</span></li>
+      <li>Finding #5, a 33-module cycle: judgement and cited lines <span>&nbsp;· traceability</span></li>
+      <li>Click the citation: the exact import, pinned commit <span>&nbsp;· evidence</span></li>
+      <li>Drift: what changed since March 2025 <span>&nbsp;· bonus</span></li>
+      <li>Report: ready to print or share <span>&nbsp;· actionability</span></li>
+    </ol>
+    <div class="grow"></div>
+    <div class="foot"><span>127.0.0.1:5174/#/artemis</span><span>~75 s</span></div>
+  </section>
+
+  <!-- 4 · Bonus · 2:00–2:30 -->
+  <section class="slide" aria-label="Slide 4" data-time="0:30"
+    data-notes="<b>IVA · 30 s</b><br>Bonus question: better or worse after AI? We compare the last commit before March 2025 with today, normalised per 1,000 lines so growth alone is not punished. n8n grew 2.6 times and got worse on both: its first module cycle and 3.5 times the rate of oversized components. Artemis: change risk worse. Keycloak: no meaningful change. And drift is not automatically bad: we count improvements too, for example 89 change-risk improvements in n8n.">
+    <div class="kicker">Bonus · better or worse after AI?</div>
+    <h2>Before March 2025 vs. today, per 1,000 lines.</h2>
+    <table>
+      <thead><tr><th>Repo</th><th>Size</th><th>Structure</th><th>Change risk</th><th>Changes behind it</th></tr></thead>
+      <tbody>
+        <tr><td><b>n8n</b></td><td class="num">755k → 1.97M</td>
+          <td><span class="v worse">! Worse</span><br><span class="note">first module cycle; oversized 0.016 → 0.055</span></td>
+          <td><span class="v worse">! Worse</span><br><span class="note">hotspots 0.19 → 0.25</span></td>
+          <td class="num">79 erosions<br>93 improvements</td></tr>
+        <tr><td><b>Artemis</b></td><td class="num">271k → 549k</td>
+          <td><span class="v same">– Unchanged</span><br><span class="note">cycles 0.94 → 0.93 of modules</span></td>
+          <td><span class="v worse">! Worse</span><br><span class="note">hotspots 0.42 → 0.53</span></td>
+          <td class="num">143 erosions<br>81 improvements</td></tr>
+        <tr><td><b>Keycloak</b></td><td class="num">416k → 522k</td>
+          <td><span class="v same">– Unchanged</span><br><span class="note">no cycles before or after</span></td>
+          <td><span class="v same">– Unchanged</span><br><span class="note">hotspots 0.45 → 0.46</span></td>
+          <td class="num">120 erosions<br>89 improvements</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Drift isn't automatically bad: every change is classified as erosion, improvement or neutral. We compare before and after the cutoff; we do not claim to detect AI-written code.</p>
+  </section>
+
+  <!-- 5 · Proof · 2:30–2:55 -->
+  <section class="slide" aria-label="Slide 5" data-time="0:25"
+    data-notes="<b>ADARSH · 25 s</b><br>Against your five criteria. Actionability: five findings, not 500 warnings. Traceability: every finding opens the graph and the exact lines. Robustness: three runs, byte-identical, on every repo. Efficiency: a cold run does n8n's two million lines in 13 seconds against a 6-minute budget, and the whole LLM bill for six snapshots was 2 cents.">
+    <div class="kicker">Against your five criteria</div>
+    <h2>Measured, not claimed.</h2>
+    <div class="proof">
+      <div><div class="crit">Actionability</div><div class="big">Top 5</div><div class="what">of 393 findings on Artemis, each with a first inspection</div></div>
+      <div><div class="crit">Traceability</div><div class="big">100%</div><div class="what">of findings link to node, file, lines and pinned SHA</div></div>
+      <div><div class="crit">Understandability</div><div class="big">17</div><div class="what">module groups for 549k lines, client and server apart</div></div>
+      <div><div class="crit">Robustness</div><div class="big">3 / 3</div><div class="what">byte-identical runs on every repo</div></div>
+      <div><div class="crit">Efficiency</div><div class="big">$0.02</div><div class="what">LLM for 6 snapshots; n8n's 1.97M lines in 13 s, cold</div></div>
+    </div>
+    <div class="grow"></div>
+    <div class="foot"><span>Budget for n8n: 355 s cold · measured: 13 s</span><span>36 LLM calls · all in the AI ledger</span></div>
+  </section>
+
+  <!-- 6 · Close · 2:55–3:00 -->
+  <section class="slide ink" aria-label="Slide 6" data-time="0:05"
+    data-notes="<b>ADARSH · 5 s</b><br>DriftGuard: facts first, the LLM on top. Thank you, happy to take questions.">
+    <div class="grow"></div>
+    <h1>Facts first.<br><span class="blue">The LLM on top.</span></h1>
+    <p class="lead">DriftGuard · Adarsh · Iva · Abdulla · Anmol</p>
+    <div class="grow"></div>
+    <div class="foot"><span>Questions?</span><span>Artemis · Keycloak · n8n</span></div>
+  </section>
+</main>
+
+<aside class="notes" id="notes" aria-live="polite"></aside>
+
+<script>
+  const slides = [...document.querySelectorAll(".slide")];
+  const notes = document.getElementById("notes");
+  const pos = document.getElementById("pos");
+  let i = 0;
+  try { i = Math.min(slides.length - 1, Math.max(0, parseInt(location.hash.slice(1), 10) - 1 || 0)); } catch (e) {}
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle("on", k === i));
+    pos.textContent = `${i + 1} / ${slides.length}`;
+    notes.innerHTML = slides[i].dataset.notes || "";
+    history.replaceState(null, "", `#${i + 1}`);
+  }
+  addEventListener("keydown", (e) => {
+    if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    else if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); show(i - 1); }
+    else if (e.key === "Home") show(0);
+    else if (e.key === "End") show(slides.length - 1);
+    else if (e.key.toLowerCase() === "n") notes.classList.toggle("on");
+    else if (e.key.toLowerCase() === "f") document.documentElement.requestFullscreen?.();
+  });
+  document.querySelector(".tap.l").onclick = () => show(i - 1);
+  document.querySelector(".tap.r").onclick = () => show(i + 1);
+  show(i);
+</script>
+</body>
+</html>
