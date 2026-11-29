@@ -170,6 +170,11 @@ def build(repo: str, *, run: Path | None = None, sha: str | None = None, baselin
     groups, gedges = group_block(d)
     pgroups, pgedges = group_block(p) if p else ([], [])
     mod_group = {m["id"]: g["id"] for g in groups for m in g["modules"]}
+    # The baseline's graph, for changes whose class no longer exists today (deleted, renamed or moved):
+    # they are placed on the map by the group they belonged to back then, when that group still exists.
+    pnodes = {n["id"]: n for n in p["nodes"]} if p else {}
+    pmod_group = {m["id"]: g["id"] for g in pgroups for m in g["modules"]}
+    today_groups = {g["id"] for g in groups}
 
     size = {}
     for g in groups:
@@ -235,11 +240,20 @@ def build(repo: str, *, run: Path | None = None, sha: str | None = None, baselin
         def label(ev: dict) -> dict:
             n = nodes.get(ev["nodes"][0]) if ev["nodes"] else None
             mods = sorted({m for x in ev["nodes"] if (m := module_of(x, nodes))})
+            gs = sorted({mod_group[m] for m in mods if m in mod_group})
+            past = False
+            if not gs and pnodes:
+                pmods = {m for x in ev["nodes"] if (m := module_of(x, pnodes))}
+                gs = sorted({pmod_group[m] for m in pmods if m in pmod_group} & today_groups)
+                past = bool(gs)
+            pn = n or (pnodes.get(ev["nodes"][0]) if ev["nodes"] else None)
             return {"id": ev["id"], "kind": ev["kind"], "cls": ev["classification"], "dim": ev["dimension"],
                     "before": ev["before"], "after": ev["after"], "newCode": ev["new_code"],
-                    "name": (n["name"] if n else leaf(ev["nodes"][0])) if ev["nodes"] else repo,
+                    "name": (pn["name"] if pn else leaf(ev["nodes"][0])) if ev["nodes"] else repo,
                     "size": len(ev["nodes"]),
-                    "groups": sorted({mod_group[m] for m in mods if m in mod_group})}
+                    "groups": gs,
+                    # True when `groups` is where the class was at the baseline (it is gone today).
+                    "past": past}
 
         evs = [label(e) for e in dr["events"]]
 

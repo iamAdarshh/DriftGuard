@@ -2,19 +2,9 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { ChevronLeft, ChevronRight, CircleCheck, MapPin, Minus, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { SheetMap } from "../components/SheetMap";
-import { CopyLinkButton, Verdict } from "../components/bits";
-import {
-  DIM,
-  MEASURE,
-  driftContext,
-  driftHeadline,
-  eventText,
-  fmt,
-  pctChange,
-  reduced,
-  since,
-  verdictRule,
-} from "../lib/format";
+import { VerdictCards } from "../components/VerdictCards";
+import { CopyLinkButton } from "../components/bits";
+import { DIM, driftContext, driftHeadline, eventText, fmt, reduced, since } from "../lib/format";
 import { defaultThreshold } from "../lib/graph";
 import type { Dimension, DriftEvent, EventClass, Repo } from "../lib/types";
 
@@ -60,9 +50,11 @@ function Top3({
                   <span className="t">{eventText(e)}</span>
                   <span className="ba">
                     {DIM[e.dim]}
-                    {onMap(e)
-                      ? ` · ${e.groups.length} group${e.groups.length > 1 ? "s" : ""}`
-                      : " · not on the map (file-level change)"}
+                    {!onMap(e)
+                      ? " · not on the map (file-level change)"
+                      : e.past
+                        ? " · gone today; shows where it was"
+                        : ` · ${e.groups.length} group${e.groups.length > 1 ? "s" : ""}`}
                   </span>
                 </span>
               </>
@@ -145,17 +137,6 @@ export function Drift({ r }: { r: Repo }) {
     scrollTo(listRef.current);
   };
   const context = driftContext(r);
-  const count = (n: number, label: string, c: EventClass, dm: Dimension) =>
-    n > 0 ? (
-      <button className="link" onClick={() => openList(c, dm)}>
-        <b>{fmt(n)}</b> {label}
-      </button>
-    ) : (
-      <span>
-        <b>0</b> {label}
-      </span>
-    );
-
   return (
     <main id="main" className="dr">
       <header className="dr-head">
@@ -177,45 +158,8 @@ export function Drift({ r }: { r: Repo }) {
         <CopyLinkButton />
       </header>
 
-      <div className="dims">
-        {d.verdicts.map((v) => (
-          <section className="dim" key={v.dimension} aria-labelledby={`dim-${v.dimension}`}>
-            <h2 id={`dim-${v.dimension}`}>
-              {DIM[v.dimension]}
-              <Verdict v={v.verdict} dim={v.dimension} bare />
-            </h2>
-            <p className="meta dim-rule">{verdictRule(v.verdict, d.band)}</p>
-            <dl className="measures">
-              {v.measures.map((m) => {
-                const [name, unit, f] = MEASURE[m.name] ?? [m.name, m.unit, (x: number) => String(x)];
-                return (
-                  <div className="measure" key={m.name}>
-                    <dt>
-                      {name}
-                      <span className="u">{unit}</span>
-                    </dt>
-                    <dd>
-                      <span className="ba">
-                        {f(m.before)}
-                        <span aria-label="to">→</span>
-                        {f(m.after)}
-                      </span>
-                      <span className={`pct ${m.trend}`}>
-                        {pctChange(m.before, m.after)} · {m.trend}
-                      </span>
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
-            <p className="cnt">
-              <span className="cnt-l">Changes behind it:</span>
-              {count(v.erosions, "erosions", "erosion", v.dimension)}
-              {count(v.improvements, "improvements", "improvement", v.dimension)}
-            </p>
-          </section>
-        ))}
-      </div>
+      <h2 className="sr-only">Verdict by dimension</h2>
+      <VerdictCards r={r} onCount={openList} />
 
       <section className="dr-where" aria-labelledby="where-h" ref={mapRef}>
         <div className="dr-where-head">
@@ -224,7 +168,9 @@ export function Drift({ r }: { r: Repo }) {
             Today's module groups, marked with what changed since {when}.{" "}
             {picked ? (
               <>
-                Showing <b>{eventText(picked)}</b>.{" "}
+                {picked.past ? "Showing where " : "Showing "}
+                <b>{picked.past ? picked.name : eventText(picked)}</b>
+                {picked.past ? " was; it no longer exists today." : "."}{" "}
                 <button className="link dr-clear" onClick={() => setPick(null)}>
                   <X size={12} aria-hidden="true" />
                   Clear (Esc)

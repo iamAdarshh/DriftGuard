@@ -15,7 +15,7 @@ test("a customized report keeps its run in finding links and can return to defau
     },
   }));
   await page.goto(report);
-  await expect(page.getByRole("heading", { name: /Artemis at/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Artemis maintainability report/ })).toBeVisible();
   await page.getByText("Approved review profile", { exact: true }).click();
   await expect(page.getByText("Assessment and courses are separate domains.")).toBeVisible();
 

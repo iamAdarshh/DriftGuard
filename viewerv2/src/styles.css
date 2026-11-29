@@ -275,6 +275,9 @@ a.trust-i:hover {
 main {
   min-height: 0;
   overflow: auto;
+  /* A positioning context: absolutely positioned descendants (hidden screen-reader labels) stay inside the scroll
+     area instead of stretching the document and adding a second scrollbar. */
+  position: relative;
 }
 
 /* Shared atoms */
@@ -3577,4 +3580,126 @@ span.ev-row {
 .rp-profile ul {
   margin: 4px 0 12px;
   padding-left: 20px;
+}
+
+/* Report: headline and key numbers, measured findings first, then drift, then the labelled LLM summary. */
+.dim h3 {
+  font-size: 15px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.rp-sha {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.rp .rp-lead {
+  margin-top: 18px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  max-width: 62ch;
+  text-wrap: balance;
+}
+.rp-keys {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+}
+.rp-keys > div {
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.rp-keys dt {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.rp-keys dd {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.rp .rp-note {
+  margin: -2px 0 12px;
+  font-size: 13px;
+}
+.rp ol.rf {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.rp ol.rf li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  margin: 0;
+  border-bottom: 1px solid var(--rule);
+}
+.rp ol.rf li .badge.sm {
+  margin-top: 1px;
+}
+.rp ol.rf a {
+  color: var(--ink);
+  text-decoration-color: var(--rule-2);
+  text-underline-offset: 3px;
+}
+.rp ol.rf a:hover {
+  text-decoration-color: currentColor;
+}
+.rp ol.rf .path {
+  overflow-wrap: anywhere;
+}
+.rp .dims {
+  margin-top: 4px;
+}
+.rp h2 .llm-tag {
+  vertical-align: 3px;
+}
+@media (max-width: 760px) {
+  .rp-keys {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media print {
+  .rp .dims {
+    break-inside: avoid;
+  }
+}
+.rp-sum-p {
+  grid-template-columns: 92px minmax(0, 1fr);
+}
+.rp-sum-p .chip {
+  justify-self: start;
+}
+
+/* Scrolling pages scroll full width: the scrollbar sits at the window edge and the wheel works anywhere.
+   The content keeps its old measure (1384px and 756px plus gutters) through padding, not a max-width. */
+main.hs,
+main.dr {
+  max-width: none;
+  margin: 0;
+  padding-inline: max(28px, calc((100% - 1384px) / 2));
+}
+main.rp {
+  max-width: none;
+  margin: 0;
+  padding-inline: max(32px, calc((100% - 756px) / 2));
+}
+@media (max-width: 760px) {
+  main.hs,
+  main.dr,
+  main.rp {
+    padding-inline: 16px;
+  }
+}
+@media print {
+  main.rp {
+    padding-inline: 0;
+  }
 }

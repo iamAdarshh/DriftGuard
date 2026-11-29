@@ -1,25 +1,26 @@
 import { Printer, Sparkles } from "lucide-react";
-import { Verdict, VerdictPair } from "../components/bits";
+import { VerdictCards } from "../components/VerdictCards";
 import {
-  DIM,
-  LABEL,
   TYPE,
+  driftContext,
+  driftHeadline,
   factLine,
   fixTitle,
   fmt,
+  fmtDate,
   langName,
   repoName,
   short,
-  totalLines,
   since,
-  driftHeadline,
+  totalLines,
 } from "../lib/format";
 import { useEffect } from "react";
 import type { Guidance } from "../lib/onboarding";
 import { repoHref } from "../lib/route";
 import type { Repo, TopFinding } from "../lib/types";
 
-/** The summary cites findings as `[finding-id]` after each claim; pair every claim with its fix number. */
+/** The summary cites findings as `[finding-id]` after each claim; pair every claim with its finding number and
+    read them in finding order (claims without a citation keep their place at the end). */
 function summaryParts(r: Repo): { text: string; t: TopFinding | null }[] {
   const bits = r.summary?.text.split(/\s*\[([^\]]+)\]\s*/) ?? [];
   const out: { text: string; t: TopFinding | null }[] = [];
@@ -27,7 +28,16 @@ function summaryParts(r: Repo): { text: string; t: TopFinding | null }[] {
     const text = bits[i].trim();
     if (text) out.push({ text, t: r.top.find((x) => x.id === bits[i + 1]) ?? null });
   }
-  return out;
+  return out.sort((a, b) => (a.t?.rank ?? 99) - (b.t?.rank ?? 99));
+}
+
+/** Where a finding's code lives: the file of the class itself, not the file a piece of evidence was found in. */
+function codeAt(t: TopFinding): string {
+  const first = t.evidence[0];
+  // A cycle spans modules: point at the file of its first witness edge.
+  if (t.type === "dependency_cycle" && first) return `${first.file}:${first.start}`;
+  if (t.path) return first && first.file === t.path ? `${t.path}:${first.start}` : t.path;
+  return first ? `${first.file}:${first.start}` : "";
 }
 
 const PROFILE_FIELDS = [
@@ -50,13 +60,13 @@ export function Report({ r, profile, message }: { r: Repo; profile?: Guidance; m
     <main id="main" className="rp">
       <header className="rp-head">
         <div>
-          <h1>
-            {repoName(r)} at <span className="mono">{short(r.sha)}</span>
-          </h1>
+          <h1>{repoName(r)} maintainability report</h1>
           <p className="meta">
-            {profile
-              ? "Maintainability report with an approved review profile."
-              : "Maintainability report, ready to print or share."}
+            Code as of {fmtDate(r.committed) ?? "the analysed commit"}{" "}
+            <span className="mono rp-sha" title="The analysed commit, for developers">
+              · commit {short(r.sha)}
+            </span>
+            {profile ? " · with an approved review profile" : ""}
           </p>
         </div>
         <button className="btn" onClick={() => print()}>
@@ -92,22 +102,81 @@ export function Report({ r, profile, message }: { r: Repo; profile?: Guidance; m
           <a href={repoHref({ id: r.id }, "/report")}>Open default report</a>
         </div>
       )}
-      <p className="rp-lead">
-        {r.drift ? <VerdictPair r={r} /> : <span className="meta">No earlier snapshot to compare with.</span>}
-      </p>
+      <p className="rp-lead">{driftHeadline(r)}</p>
+      <dl className="rp-keys">
+        <div>
+          <dt>Lines analysed</dt>
+          <dd className="mono">{fmt(totalLines(r))}</dd>
+        </div>
+        <div>
+          <dt>Findings</dt>
+          <dd className="mono">{fmt(r.findingTotal)}</dd>
+        </div>
+        <div>
+          <dt>Files risky to change</dt>
+          <dd className="mono">{fmt(r.hotspots.length)}</dd>
+        </div>
+        <div>
+          <dt>Identical runs</dt>
+          <dd className="mono">{r.stability ? `${r.stability.identical}/${r.stability.runs}` : "–"}</dd>
+        </div>
+      </dl>
 
-      <h2>Summary</h2>
+      <h2>Top 5 findings</h2>
+      {r.top.length ? (
+        <>
+          <p className="meta rp-note">Measured and ranked by the analyzer: change activity and structural exposure.</p>
+          <ol className="rf">
+            {r.top.map((t) => (
+              <li key={t.rank}>
+                <span className={`badge sm ${t.type === "project_rule" ? "rule" : ""}`} aria-hidden="true">
+                  {t.rank}
+                </span>
+                <div>
+                  <a href={repoHref(r, `/finding/${t.rank}`)} aria-label={`Finding ${t.rank}: ${fixTitle(t)}`}>
+                    <b>{fixTitle(t)}</b>
+                  </a>
+                  <div className="meta">
+                    {TYPE[t.type]} · {factLine(t)}
+                  </div>
+                  <div className="meta mono path">{codeAt(t)}</div>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : (
+        <p className="meta">No ranked findings in this run.</p>
+      )}
+
+      <h2>Since {since(r) ?? "the baseline"}</h2>
+      {r.drift ? (
+        <>
+          <p className="meta rp-note">
+            {driftContext(r)?.text}. <a href={repoHref(r, "/drift")}>Open the drift view</a> for where it changed.
+          </p>
+          <VerdictCards r={r} />
+        </>
+      ) : (
+        <p className="meta">No earlier snapshot to compare with.</p>
+      )}
+
+      <h2>
+        Summary
+        {r.summary && (
+          <span className="llm-tag">
+            <Sparkles size={12} aria-hidden="true" />
+            LLM summary
+          </span>
+        )}
+      </h2>
       {r.summary ? (
         <div className="judge rp-summary">
-          <p className="judge-by">
-            <Sparkles size={14} aria-hidden="true" />
-            LLM summary · <span className="mono">{r.summary.model}</span>
-          </p>
           {summaryParts(r).map(({ text, t }, i) => (
             <p key={i} className="rp-sum-p">
               {t ? (
                 <a className="chip cite" href={repoHref(r, `/finding/${t.rank}`)} title={fixTitle(t)}>
-                  Fix {t.rank}
+                  Finding {t.rank}
                 </a>
               ) : (
                 <span />
@@ -115,48 +184,14 @@ export function Report({ r, profile, message }: { r: Repo; profile?: Guidance; m
               <span>{text}</span>
             </p>
           ))}
+          <p className="judge-by">
+            Written by <span className="mono">{r.summary.model}</span> from the five findings above; it adds no findings
+            of its own.
+          </p>
         </div>
       ) : (
-        <p className="meta">No LLM summary for this run. The ranked findings below stand on their own.</p>
+        <p className="meta">No LLM summary for this run. The ranked findings above stand on their own.</p>
       )}
-
-      <h2>Fix first</h2>
-      <ol className="rf">
-        {r.top.map((t) => {
-          const last = t.evidence[t.evidence.length - 1];
-          return (
-            <li key={t.rank}>
-              <a href={repoHref(r, `/finding/${t.rank}`)}>
-                <b>{t.title}</b>
-              </a>
-              <div className="meta">
-                {TYPE[t.type]} · {LABEL[t.label] ?? t.label} · {factLine(t)}
-              </div>
-              <div className="meta mono path">
-                {last.file}:{last.start}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-
-      <h2>Since {since(r) ?? "the baseline"}</h2>
-      <p className="meta">{driftHeadline(r)}</p>
-      <table>
-        <tbody>
-          {(r.drift?.verdicts ?? []).map((v) => (
-            <tr key={v.dimension}>
-              <th scope="row">{DIM[v.dimension]}</th>
-              <td>
-                <Verdict v={v.verdict} dim={v.dimension} />
-              </td>
-              <td className="num mono">
-                {v.erosions} erosions · {v.improvements} improvements
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
 
       <h2>Method and numbers</h2>
       <table>
@@ -178,7 +213,7 @@ export function Report({ r, profile, message }: { r: Repo; profile?: Guidance; m
             <td className="num mono">{fmt(r.history.commits)}</td>
           </tr>
           <tr>
-            <th scope="row">Hotspots</th>
+            <th scope="row">Files risky to change (hotspots)</th>
             <td className="num mono">{fmt(r.hotspots.length)}</td>
           </tr>
           <tr>
@@ -216,7 +251,7 @@ export function Report({ r, profile, message }: { r: Repo; profile?: Guidance; m
                   const t = e.findingId ? r.top.find((x) => x.id === e.findingId) : null;
                   return (
                     <tr key={i}>
-                      <td>{e.purpose === "summary" ? "Summary" : t ? `Judge #${t.rank}` : e.purpose}</td>
+                      <td>{e.purpose === "summary" ? "Summary" : t ? `Finding ${t.rank}` : e.purpose}</td>
                       <td className="mono">{e.model}</td>
                       <td className="num mono">
                         {fmt(e.in)} / {fmt(e.out)}

@@ -105,6 +105,8 @@ export interface DriftEvent {
   name: string;
   size: number;
   groups: string[];
+  /** True when `groups` is where the class was at the baseline: it no longer exists today. */
+  past?: boolean;
 }
 
 export interface Measure {

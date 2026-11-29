@@ -108,7 +108,11 @@ test("finding shows the LLM interpretation and effort, and a cited span highligh
 
 test("report shows the LLM summary and the AI ledger", async ({ page }) => {
   await page.goto("/#/artemis/report");
-  await expect(page.locator(".rp-summary")).toContainText("LLM summary");
+  // The measured Top 5 comes before the LLM summary, which is labelled and keyed to finding numbers in order.
+  await expect(page.locator(".rf li")).toHaveCount(5);
+  await expect(page.getByRole("heading", { name: /Summary/ })).toContainText("LLM summary");
+  await expect(page.locator(".rp-summary .chip.cite").first()).toHaveText("Finding 1");
+  await expect(page.locator(".rp-summary")).toContainText("Written by");
   await expect(page.locator("table.ledger tbody tr")).toHaveCount(6);
 });
 
