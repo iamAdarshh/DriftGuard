@@ -2,6 +2,7 @@ import { ArrowRight, ExternalLink, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Scatter } from "../components/Scatter";
 import { fmt, gname, groupMap, langName, pctText, repoName } from "../lib/format";
+import { repoHref } from "../lib/route";
 import type { Hotspot, Repo } from "../lib/types";
 
 const PAGE = 20;
@@ -90,7 +91,7 @@ export function Hotspots({ r, q }: { r: Repo; q: URLSearchParams }) {
               </dl>
               <div className="drawer-actions">
                 {sel.rank != null && (
-                  <a className="btn primary" href={`#/${r.id}/finding/${sel.rank}`}>
+                  <a className="btn primary" href={repoHref(r, `/finding/${sel.rank}`)}>
                     Fix {sel.rank}: open evidence <ArrowRight size={14} aria-hidden="true" />
                   </a>
                 )}

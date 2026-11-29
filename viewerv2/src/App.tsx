@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Palette, Top } from "./components/Shell";
 import { repoName } from "./lib/format";
-import { useRoute } from "./lib/route";
+import { errorMessage, getProfileResult, type RunResult } from "./lib/onboarding";
+import { repoHref, useRoute } from "./lib/route";
 import type { Repo } from "./lib/types";
 import { Drift } from "./routes/Drift";
 import { Finding } from "./routes/Finding";
@@ -11,11 +12,45 @@ import { Report } from "./routes/Report";
 import { Repos } from "./routes/Repos";
 
 type Load = { state: "loading" } | { state: "error"; msg: string } | { state: "ready"; repos: Repo[] };
+type RunLoad = { key: string } & ({ result: RunResult } | { error: string });
+
+function useRunResult(repoId: string | null, runId: string | null) {
+  const [load, setLoad] = useState<RunLoad>();
+  const key = repoId && runId !== null ? `${repoId}/${runId}` : null;
+
+  useEffect(() => {
+    if (!key || runId === null) return;
+    const requestKey = key;
+    const request = new AbortController();
+
+    async function read() {
+      try {
+        if (!runId || !/^[a-z0-9-]{1,64}$/i.test(runId)) throw new Error("The run ID is invalid.");
+        const result = await getProfileResult(runId, request.signal);
+        if (result.repo?.id !== repoId || !result.profile) {
+          throw new Error("This run belongs to a different repository or is incomplete.");
+        }
+        if (!request.signal.aborted) setLoad({ key: requestKey, result: { ...result, repo: { ...result.repo, runId } } });
+      } catch (error) {
+        if (!request.signal.aborted) {
+          setLoad({ key: requestKey, error: errorMessage(error) });
+        }
+      }
+    }
+
+    void read();
+    return () => request.abort();
+  }, [key, repoId, runId]);
+
+  return key && load?.key === key ? load : null;
+}
 
 export function App() {
   const route = useRoute();
   const [pal, setPal] = useState(false);
   const [load, setLoad] = useState<Load>({ state: "loading" });
+  const runId = route.repo ? route.q.get("run") : null;
+  const run = useRunResult(route.repo, runId);
 
   useEffect(() => {
     fetch(`${import.meta.env.BASE_URL}data/repos.json`, { cache: "no-cache" })
@@ -36,19 +71,40 @@ export function App() {
   }, []);
 
   const repos = load.state === "ready" ? load.repos : [];
-  const r = route.repo ? (repos.find((x) => x.id === route.repo) ?? null) : null;
+  const baseline = route.repo ? (repos.find((x) => x.id === route.repo) ?? null) : null;
+  const result = run && "result" in run ? run.result : null;
+  const r = runId === null ? baseline : (result?.repo ?? null);
   useEffect(() => {
     document.title = r ? `${repoName(r)} · DriftGuard` : "DriftGuard";
   }, [r]);
 
   let view;
-  if (load.state === "loading")
+  if (runId !== null && !result)
+    view = (
+      <main id="main" className="state">
+        {run && "error" in run ? (
+          <>
+            <h1>Customized report unavailable</h1>
+            <p className="meta">{run.error}</p>
+            <button className="btn" onClick={() => location.reload()}>
+              Reload
+            </button>
+            <a className="btn" href={route.repo ? repoHref({ id: route.repo }, "/report") : "#/"}>
+              Open default report
+            </a>
+          </>
+        ) : (
+          <p role="status">Loading customized report…</p>
+        )}
+      </main>
+    );
+  else if (runId === null && load.state === "loading")
     view = (
       <main id="main" className="state" role="status">
         Loading the analysis…
       </main>
     );
-  else if (load.state === "error")
+  else if (runId === null && load.state === "error")
     view = (
       <main id="main" className="state">
         <h1>No analysis data found</h1>
@@ -71,11 +127,13 @@ export function App() {
       </main>
     );
   else if (!r) view = <Repos repos={repos} q={route.q} />;
-  else if (route.view === "finding") view = <Finding r={r} arg={route.arg} />;
-  else if (route.view === "hotspots") view = <Hotspots key={`${r.id}${route.q}`} r={r} q={route.q} />;
-  else if (route.view === "drift") view = <Drift key={r.id} r={r} />;
-  else if (route.view === "report") view = <Report r={r} />;
-  else view = <Overview key={`${r.id}${route.q.get("group") ?? ""}`} r={r} initialGroup={route.q.get("group")} />;
+  else if (route.view === "finding") view = <Finding key={repoHref(r)} r={r} arg={route.arg} />;
+  else if (route.view === "hotspots") view = <Hotspots key={`${r.id}?${route.q}`} r={r} q={route.q} />;
+  else if (route.view === "drift") view = <Drift key={repoHref(r)} r={r} />;
+  else if (route.view === "report")
+    view = <Report key={`${r.id}?${route.q}`} r={r} profile={result?.profile} message={result?.message} />;
+  else
+    view = <Overview key={`${repoHref(r)}:${route.q.get("group") ?? ""}`} r={r} initialGroup={route.q.get("group")} />;
 
   return (
     <div className="shell">

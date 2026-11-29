@@ -1,10 +1,10 @@
 """Build public/data/repos.json for viewerv2 from real analyzer output in results/.
 
 Run: npm --prefix viewerv2 run data (or python3 viewerv2/scripts/make_data.py)
-LLM judgements and summaries are deliberately left out: the mockup shows
-placeholders for them.
+The local onboarding service can project one isolated run to stdout.
 """
 
+import argparse
 import glob
 import json
 import re
@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "viewerv2" / "public" / "data" / "repos.json"
 CORPUS = ROOT / "corpus" / "corpus.yaml"
+RESULTS = ROOT / "results"
 TINTS = [
     "#8fb8d9", "#a6cf8a", "#e8cf7a", "#d9a3b8", "#c7d8a8", "#b9c4cc",
     "#cdb8dc", "#f0b48a", "#9fd0c8", "#d6c3a0", "#a9b6e0", "#e3a9a1",
@@ -100,8 +101,8 @@ def leaf(node_id: str) -> str:
     return key.rsplit("/", 1)[-1] if "/" in key else key.rsplit(".", 1)[-1]
 
 
-def load(repo: str, sha: str) -> dict:
-    return json.loads((ROOT / "results" / repo / sha / "analysis.json").read_text())
+def load(repo: str, sha: str, results: Path = RESULTS) -> dict:
+    return json.loads((results / repo / sha / "analysis.json").read_text())
 
 
 def group_block(d: dict) -> tuple[list[dict], list[list]]:
@@ -132,9 +133,21 @@ def module_of(node_id: str, nodes: dict) -> str | None:
     return cur["id"] if cur else None
 
 
-def build(repo: str) -> dict:
-    head, pre = snapshots(repo)
-    d = load(repo, head)
+def build(repo: str, *, run: Path | None = None, sha: str | None = None, baseline: bool = False) -> dict:
+    if run is None:
+        head, pre = snapshots(repo)
+        baseline = True
+    else:
+        if sha is None:
+            raise ValueError("An isolated run requires its exact commit SHA.")
+        head, pre = sha, None
+        if baseline:
+            drift_files = sorted((RESULTS / repo / head).glob("drift-*.json"))
+            if drift_files:
+                candidate = drift_files[0].stem.removeprefix("drift-")
+                if (RESULTS / repo / candidate / "analysis.json").is_file():
+                    pre = candidate
+    d = load(repo, head, run or RESULTS)
     p = load(repo, pre) if pre else None
     nodes = {n["id"]: n for n in d["nodes"]}
     groups, gedges = group_block(d)
@@ -181,10 +194,10 @@ def build(repo: str) -> dict:
             "judgement": judgement(f.get("judgement")),
         })
 
-    drift_file = next(iter(glob.glob(str(ROOT / "results" / repo / head / f"drift-{pre}.json"))), None)
+    drift_file = RESULTS / repo / head / f"drift-{pre}.json"
     drift = None
-    if drift_file:
-        dr = json.loads(Path(drift_file).read_text())
+    if pre and drift_file.is_file():
+        dr = json.loads(drift_file.read_text())
         weight = {"cycle_grew": 5, "cycle_appeared": 5, "cycle_broken": 5, "cycle_shrank": 4,
                   "rule_violations_up": 6, "rule_violations_down": 6, "oversized_grew": 3,
                   "oversized_split": 3, "oversized_entered": 2, "hotspot_entered": 1, "hotspot_left": 1}
@@ -272,8 +285,8 @@ def build(repo: str) -> dict:
         v["cut"] = {"commits": min((h["commits"] for h in hs), default=None),
                     "branches": min((h["branches"] for h in hs), default=None), "count": len(hs)}
 
-    stab_path = ROOT / "results" / repo / head / "stability.json"
-    stab = json.loads(stab_path.read_text()) if stab_path.exists() else None
+    stab_path = RESULTS / repo / head / "stability.json"
+    stab = json.loads(stab_path.read_text()) if baseline and stab_path.is_file() else None
     meta = d["meta"]
     return {
         "id": repo, "name": meta["repo"] if isinstance(meta["repo"], str) else repo,
@@ -295,7 +308,10 @@ def build(repo: str) -> dict:
         "summary": {"text": d["summary"]["text"], "findingIds": d["summary"]["finding_ids"], "model": d["summary"]["model"]}
         if d.get("summary") else None,
         "ledger": [{"purpose": e["purpose"], "findingId": e.get("finding_id"), "model": e["model"], "in": e["input_tokens"],
-                    "out": e["output_tokens"], "cost": e["cost_eur"], "cached": e["cached"]} for e in d.get("ai_ledger") or []],
+                    "out": e["output_tokens"],
+                    "cost": e["cost_usd"] if e.get("cost_usd") is not None else e.get("cost_eur"),
+                    "currency": "USD" if e.get("cost_usd") is not None else "EUR",
+                    "cached": e["cached"]} for e in d.get("ai_ledger") or []],
     }
 
 
@@ -316,6 +332,19 @@ def judgement(j: dict | None) -> dict | None:
             "effortReason": j.get("effort_reason"), "spans": spans, "model": j["model"]}
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run", type=Path, help="Results directory for one isolated run")
+    parser.add_argument("--repo")
+    parser.add_argument("--sha")
+    parser.add_argument("--baseline", action="store_true", help="Include matching baseline comparisons")
+    args = parser.parse_args()
+    if args.run is not None:
+        if args.repo not in CORPUS_INFO or not re.fullmatch(r"[0-9a-f]{40}", args.sha or ""):
+            parser.error("--run requires a known --repo and exact --sha")
+        print(json.dumps(build(args.repo, run=args.run, sha=args.sha, baseline=args.baseline), separators=(",", ":")))
+        return
+    if args.repo or args.sha or args.baseline:
+        parser.error("--repo, --sha, and --baseline require --run")
     data = [build(r) for r in repos_in_results()]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, separators=(",", ":")))

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { reduced } from "./format";
+import type { Repo } from "./types";
 
 export type View = "repos" | "overview" | "finding" | "hotspots" | "drift" | "report";
 export interface Route {
@@ -15,6 +16,13 @@ export function parse(): Route {
   const p = (path ?? "").split("/").filter(Boolean);
   const view = (p[1] ?? (p[0] ? "overview" : "repos")) as View;
   return { repo: p[0] ?? null, view, arg: p[2], q: new URLSearchParams(q ?? "") };
+}
+
+export function repoHref(repo: Pick<Repo, "id" | "runId">, path = "", query?: Record<string, string>): string {
+  const params = new URLSearchParams(query);
+  if (repo.runId) params.set("run", repo.runId);
+  const search = params.toString();
+  return `#/${repo.id}${path}${search ? `?${search}` : ""}`;
 }
 
 export function go(hash: string): void {

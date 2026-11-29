@@ -6,6 +6,7 @@ import { SheetMap } from "../components/SheetMap";
 import { Placeholder, Unit } from "../components/bits";
 import { fmt, gname, groupMap } from "../lib/format";
 import { defaultThreshold } from "../lib/graph";
+import { repoHref } from "../lib/route";
 import type { Repo, TopFinding } from "../lib/types";
 
 export function Overview({ r, initialGroup }: { r: Repo; initialGroup: string | null }) {
@@ -255,7 +256,7 @@ function OverviewInner({ r, initialGroup }: { r: Repo; initialGroup: string | nu
                   </button>
                 )}
                 {hotInSel.length > 0 && (
-                  <a className="btn" href={`#/${r.id}/hotspots?group=${encodeURIComponent(selG.id)}`}>
+                  <a className="btn" href={repoHref(r, "/hotspots", { group: selG.id })}>
                     <Flame size={14} aria-hidden="true" />
                     Its {hotInSel.length} hotspots
                   </a>

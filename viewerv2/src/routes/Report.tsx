@@ -2,6 +2,8 @@ import { Printer, Sparkles } from "lucide-react";
 import { Verdict, VerdictPair } from "../components/bits";
 import { DIM, LABEL, TYPE, factLine, fixTitle, fmt, langName, repoName, short, totalLines } from "../lib/format";
 import { useEffect } from "react";
+import type { Guidance } from "../lib/onboarding";
+import { repoHref } from "../lib/route";
 import type { Repo, TopFinding } from "../lib/types";
 
 /** The summary cites findings as `[finding-id]` after each claim; pair every claim with its fix number. */
@@ -15,10 +17,22 @@ function summaryParts(r: Repo): { text: string; t: TopFinding | null }[] {
   return out;
 }
 
-export function Report({ r }: { r: Repo }) {
+const PROFILE_FIELDS = [
+  ["domainNotes", "Domain notes"],
+  ["suggestedRules", "Suggested rules"],
+  ["reviewFocus", "Review focus"],
+] as const;
+const COST_SYMBOL = { EUR: "€", USD: "$" };
+
+export function Report({ r, profile, message }: { r: Repo; profile?: Guidance; message?: string }) {
   useEffect(() => {
     if (location.hash.includes("at=ledger")) document.getElementById("ledger")?.scrollIntoView({ block: "start" });
   }, []);
+  const costs = new Map<keyof typeof COST_SYMBOL, number>();
+  for (const { cost, currency = "EUR" } of r.ledger) {
+    if (cost != null) costs.set(currency, (costs.get(currency) ?? 0) + cost);
+  }
+  const totals = [...costs].map(([currency, cost]) => `${COST_SYMBOL[currency]}${cost.toFixed(3)}`);
   return (
     <main id="main" className="rp">
       <header className="rp-head">
@@ -26,13 +40,31 @@ export function Report({ r }: { r: Repo }) {
           <h1>
             {repoName(r)} at <span className="mono">{short(r.sha)}</span>
           </h1>
-          <p className="meta">Maintainability report, ready to print or share.</p>
+          <p className="meta">{profile ? "Maintainability report with an approved review profile." : "Maintainability report, ready to print or share."}</p>
         </div>
         <button className="btn" onClick={() => print()}>
           <Printer size={14} aria-hidden="true" />
           Print
         </button>
       </header>
+      {profile && (
+        <div className="rp-profile">
+          <details>
+            <summary>Approved review profile</summary>
+            <p className="meta">This guidance is for the AI judgement and summary.</p>
+            <dl>
+              {PROFILE_FIELDS.filter(([field]) => profile[field].length > 0).map(([field, label]) => (
+                <div key={field}>
+                  <dt>{label}</dt>
+                  <dd><ul>{profile[field].map((note, index) => <li key={index}>{note}</li>)}</ul></dd>
+                </div>
+              ))}
+            </dl>
+          </details>
+          {message && <p className="meta" role="status">{message}</p>}
+          <a href={repoHref({ id: r.id }, "/report")}>Open default report</a>
+        </div>
+      )}
       <p className="rp-lead">
         {r.drift ? <VerdictPair r={r} /> : <span className="meta">No earlier snapshot to compare with.</span>}
       </p>
@@ -47,7 +79,7 @@ export function Report({ r }: { r: Repo }) {
           {summaryParts(r).map(({ text, t }, i) => (
             <p key={i} className="rp-sum-p">
               {t ? (
-                <a className="chip cite" href={`#/${r.id}/finding/${t.rank}`} title={fixTitle(t)}>
+                <a className="chip cite" href={repoHref(r, `/finding/${t.rank}`)} title={fixTitle(t)}>
                   Fix {t.rank}
                 </a>
               ) : (
@@ -67,7 +99,7 @@ export function Report({ r }: { r: Repo }) {
           const last = t.evidence[t.evidence.length - 1];
           return (
             <li key={t.rank}>
-              <a href={`#/${r.id}/finding/${t.rank}`}>
+              <a href={repoHref(r, `/finding/${t.rank}`)}>
                 <b>{t.title}</b>
               </a>
               <div className="meta">
@@ -161,7 +193,7 @@ export function Report({ r }: { r: Repo }) {
                       <td className="num mono">
                         {fmt(e.in)} / {fmt(e.out)}
                       </td>
-                      <td className="num mono">€{e.cost.toFixed(3)}</td>
+                      <td className="num mono">{e.cost == null ? "–" : `${COST_SYMBOL[e.currency ?? "EUR"]}${e.cost.toFixed(3)}`}</td>
                       <td>{e.cached ? "hit" : "new call"}</td>
                     </tr>
                   );
@@ -172,7 +204,7 @@ export function Report({ r }: { r: Repo }) {
                   <th scope="row" colSpan={3}>
                     Total
                   </th>
-                  <td className="num mono">€{r.ledger.reduce((a, e) => a + e.cost, 0).toFixed(3)}</td>
+                  <td className="num mono">{totals.join(" + ") || "–"}</td>
                   <td />
                 </tr>
               </tfoot>

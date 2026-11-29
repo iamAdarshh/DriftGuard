@@ -109,6 +109,33 @@ main { min-height: 0; overflow: auto; }
 .repos { padding: 40px 24px 64px; }
 .repos h1 { font-size: 28px; line-height: 1.15; letter-spacing: -.02em; }
 .repos .intro { color: var(--ink-2); margin: 8px 0 24px; max-width: 70ch; }
+.onboarding { margin-bottom: 24px; border: 1px solid var(--rule); border-radius: var(--r-card); background: var(--paper); }
+.onboarding-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; }
+.onboarding-head h2 { display: flex; align-items: baseline; gap: 8px; font-size: 16px; font-weight: 650; }
+.onboarding-head h2 .meta { font-weight: 400; }
+.onboarding-settings { padding: 16px; border-top: 1px solid var(--rule); }
+.onboarding-editor, .onboarding-review { display: grid; gap: 12px; margin-top: 16px; }
+.onboarding-review { margin-top: 4px; }
+.onboarding-review h3 { font-size: 16px; }
+.onboarding-review > .btn { justify-self: start; }
+.onboarding-field { display: grid; gap: 4px; max-width: 64ch; }
+.onboarding-field label, .onboarding-guidance legend { font-size: 14px; font-weight: 600; }
+.onboarding select, .onboarding textarea { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--ink-3); border-radius: var(--r-control); background: var(--paper); color: var(--ink); font: inherit; }
+.onboarding select { max-width: 32ch; }
+.onboarding textarea { resize: vertical; }
+.onboarding-guidance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.onboarding-guidance fieldset { min-width: 0; margin: 0; padding: 8px 12px 12px; border: 1px solid var(--rule); border-radius: var(--r-control); }
+.onboarding-guidance legend { padding: 0 4px; }
+.onboarding-item { display: grid; gap: 4px; justify-items: end; margin-bottom: 8px; }
+.onboarding-actions, .onboarding-run { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.onboarding .btn:disabled, .onboarding-run .btn:disabled { opacity: .62; cursor: default; transform: none; }
+.onboarding-run { padding: 8px 24px; border-top: 1px solid var(--rule); background: var(--sheet); }
+.onboarding-status, .onboarding-problem { display: flex; align-items: center; gap: 6px; }
+.onboarding-status svg { color: var(--survey); }
+.onboarding-status svg, .onboarding-problem svg { flex: none; }
+.onboarding-problem { color: var(--fault); font-size: 13px; }
+.repos-list-title { margin-bottom: 8px; font-size: 17px; letter-spacing: -.01em; }
+.repo-row:focus-visible { outline-offset: -3px; }
 .include { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; margin-bottom: 16px; }
 .include input { width: 16px; height: 16px; accent-color: var(--survey); }
 .repo-list { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-card); overflow: hidden; }
@@ -313,6 +340,12 @@ main { min-height: 0; overflow: auto; }
 .rp td.num { text-align: right; }
 .rp th.num { text-align: right; }
 .rp-summary { margin-top: 8px; gap: 12px; }
+.rp-profile { margin-top: 16px; padding: 12px 16px; border: 1px solid var(--rule); border-radius: 8px; display: grid; gap: 8px; }
+.rp-profile summary { cursor: pointer; font-weight: 600; }
+.rp-profile dl { margin: 12px 0 0; overflow-wrap: anywhere; }
+.rp-profile dt { font-weight: 600; }
+.rp-profile dd { margin: 0; }
+.rp-profile ul { margin: 4px 0 12px; padding-left: 20px; }
 .rp-sum-p { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: baseline; max-width: 75ch; }
 .rp-sum-p .chip { justify-content: center; text-decoration: none; }
 #ledger { scroll-margin-top: 16px; }

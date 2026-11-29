@@ -5,7 +5,7 @@ import { FixRail } from "../components/FixList";
 import { SheetMap } from "../components/SheetMap";
 import { DIM, LABEL, TACTIC, TYPE, factName, fmt, gname, groupMap, pctText, repoName, short } from "../lib/format";
 import { highlight } from "../lib/highlight";
-import { copyLink } from "../lib/route";
+import { copyLink, repoHref } from "../lib/route";
 import type { Repo } from "../lib/types";
 
 export function Finding({ r, arg }: { r: Repo; arg: string | undefined }) {
@@ -14,7 +14,7 @@ export function Finding({ r, arg }: { r: Repo; arg: string | undefined }) {
       <main id="main" className="state">
         <h1>No ranked findings for {repoName(r)}</h1>
         <p className="meta">This run has no Top 5. Robustness runs check determinism, runtime and coverage only.</p>
-        <a className="btn" href={`#/${r.id}`}>
+        <a className="btn" href={repoHref(r)}>
           Back to the overview
         </a>
       </main>
@@ -295,7 +295,7 @@ function FindingView({ r, arg }: { r: Repo; arg: string | undefined }) {
                 </ReactFlowProvider>
               </div>
               <p className="meta note">
-                <a href={`#/${r.id}`}>Open on the full map</a>
+                <a href={repoHref(r)}>Open on the full map</a>
               </p>
             </section>
           </div>

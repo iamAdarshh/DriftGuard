@@ -1,6 +1,6 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 import { TYPE, factLine, fixTitle, fmt, gname, groupMap, langName, totalLines } from "../lib/format";
-import { go } from "../lib/route";
+import { go, repoHref } from "../lib/route";
 import type { Repo, TopFinding } from "../lib/types";
 import { Unit, VerdictPair } from "./bits";
 
@@ -35,7 +35,7 @@ export function FixList({ r, current, onHover }: ListProps) {
     <ol className="fixes" onKeyDown={moveFocus}>
       {r.top.map((t) => {
         const g = t.groups[0] ? G[t.groups[0]] : undefined;
-        const href = `#/${r.id}/finding/${t.rank}`;
+        const href = repoHref(r, `/finding/${t.rank}`);
         return (
           <li key={t.rank}>
             <a
@@ -105,7 +105,7 @@ export function FixRail({ r, current, onHover }: ListProps) {
           <dt>Since March 2025</dt>
           <dd>
             {r.drift ? (
-              <a className="rail-drift" href={`#/${r.id}/drift`} aria-label="Since March 2025: open the drift view">
+              <a className="rail-drift" href={repoHref(r, "/drift")} aria-label="Since March 2025: open the drift view">
                 <VerdictPair r={r} />
               </a>
             ) : (
