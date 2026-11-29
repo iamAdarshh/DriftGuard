@@ -79,7 +79,22 @@ Open [the viewer](http://127.0.0.1:5174/). To enable **Customize with AI**, star
 uv run --project analyzer driftguard onboarding-serve
 ```
 
-Set `LLM_API_KEY` in the repository's local `.env` or in that terminal for the CHECK24 gateway. Choose a pinned repository, review the guidance, and select **Run with profile**. The guidance is used for AI judgements and the report summary. The analysis, evidence, and ranking use the standard corpus config. Customized reports are stored under `results/onboarding/` and served locally. You can open the existing reports directly without starting the service.
+It needs the LLM setup below. Choose a pinned repository, review the guidance, and select **Run with profile**. The guidance is used for AI judgements and the report summary. The analysis, evidence, and ranking use the standard corpus config. Customized reports are stored under `results/onboarding/` and served locally. You can open the existing reports directly without starting the service.
+
+### LLM setup (optional)
+
+The analysis, findings and ranking never need an LLM. Only the AI parts do: `analyze --judge`, `explain-serve` and **Customize with AI**. The gateway address and models are already configured in the code (`analyzer/driftguard/judge/check24.py`). Each machine supplies two things:
+
+1. **A CHECK24 key** ([get one](https://hackatum.check24.de/llm)), in a private `.env` in the repository root:
+
+   ```bash
+   cp .env.example .env && chmod 600 .env   # then set LLM_API_KEY in .env
+   ```
+
+   The judge reads the key from the first of these that is set: `LLM_API_KEY` in the shell, then `.env` (refused unless mode 0600), then `~/.config/driftguard/check24.key` (mode 0600). `.env` is gitignored; never commit a key. For CI, use a GitHub Actions secret.
+2. **The Codex CLI** on your `PATH` (`npm install -g @openai/codex`). The judge sends each request through it, with your own Codex config ignored.
+
+The default model is `gpt-6-luna`. Use `export DRIFTGUARD_JUDGE_MODEL=gpt-6-sol` in the shell to pick the other one; this variable is not read from `.env`. Every call is cached in `.cache/` and logged in the report's AI ledger.
 
 | Command | Purpose |
 |---|---|

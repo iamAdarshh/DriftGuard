@@ -4,6 +4,7 @@ __pycache__/
 results/
 node_modules/
 .env*
+!.env.example
 .claude/settings.local.json
 .DS_Store
 *.egg-info/
