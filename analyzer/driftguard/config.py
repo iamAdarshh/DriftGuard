@@ -5,8 +5,9 @@ in `git/paths.py`) and an optional module-group map for the overview (D2).
 """
 
 import re
+from datetime import date
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 import msgspec
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -16,6 +17,10 @@ if TYPE_CHECKING:
 
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+# Where "before AI" ends: pre_ai is the last mainline commit before this day, and drift is
+# reported "since" it. Set once at the top of corpus.yaml (`cutoff:`); a repo may override it.
+DEFAULT_CUTOFF = date(2025, 3, 1)
 
 Role = Literal["delivery", "backup", "robustness", "evaluation"]
 Language = Literal["java", "typescript"]
@@ -27,7 +32,7 @@ class _Model(BaseModel):
 
 class Snapshots(_Model):
     head: str  # full 40-char SHA
-    pre_ai: str | None = None  # resolved at run time if absent (last commit before 2025-03-01)
+    pre_ai: str | None = None  # resolved at run time if absent (last commit before `cutoff`)
 
     @field_validator("head", "pre_ai")
     @classmethod
@@ -57,6 +62,7 @@ class RepoConfig(_Model):
     modules: tuple[str, ...] = ()
     groups: tuple[ModuleGroup, ...] = ()  # empty: one group per top-level directory
     why: str = ""
+    cutoff: date = DEFAULT_CUTOFF  # from the corpus-level `cutoff:` unless set on the repo
 
     @field_validator("id")
     @classmethod
@@ -82,7 +88,23 @@ class RepoConfig(_Model):
 
 
 class Corpus(_Model):
+    cutoff: date = DEFAULT_CUTOFF
     repos: tuple[RepoConfig, ...]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _share_cutoff(cls, data: object) -> object:
+        """The corpus-level `cutoff` is every repo's default, so no repo repeats it."""
+        if not isinstance(data, dict):
+            return data
+        raw = cast("dict[str, object]", data)
+        if "cutoff" not in raw:
+            return raw
+        repos = raw.get("repos", ())
+        if not isinstance(repos, (list, tuple)):
+            return raw
+        entries = list(cast("list[object] | tuple[object, ...]", repos))
+        return {**raw, "repos": [_with_cutoff(r, raw["cutoff"]) for r in entries]}
 
     @model_validator(mode="after")
     def _unique_ids(self) -> Corpus:
@@ -97,6 +119,13 @@ class Corpus(_Model):
                 return repo
         known = ", ".join(sorted(r.id for r in self.repos))
         raise KeyError(f"unknown repo {repo_id!r} (known: {known})")
+
+
+def _with_cutoff(repo: object, cutoff: object) -> object:
+    if not isinstance(repo, dict):
+        return repo
+    entry = cast("dict[str, object]", repo)
+    return entry if "cutoff" in entry else {**entry, "cutoff": cutoff}
 
 
 def load_corpus(path: Path) -> Corpus:

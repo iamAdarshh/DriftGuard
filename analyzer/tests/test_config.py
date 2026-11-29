@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -68,3 +69,25 @@ def test_duplicate_repo_ids_rejected() -> None:
 
 def test_repo_without_groups_has_no_group() -> None:
     assert RepoConfig.model_validate(_repo()).group_of("src/A.java") is None
+
+
+def test_project_corpus_sets_the_cutoff_once_for_every_repo() -> None:
+    corpus = load_corpus(CORPUS)
+    assert corpus.cutoff == date(2025, 3, 1)
+    assert {r.cutoff for r in corpus.repos} == {corpus.cutoff}
+
+
+def test_corpus_cutoff_is_shared_and_a_repo_may_override_it() -> None:
+    corpus = Corpus.model_validate(
+        {
+            "cutoff": "2024-06-01",
+            "repos": [_repo(id="a"), _repo(id="b", cutoff="2023-01-01")],
+        }
+    )
+    assert corpus.repo("a").cutoff == date(2024, 6, 1)
+    assert corpus.repo("b").cutoff == date(2023, 1, 1)
+
+
+def test_cutoff_defaults_when_the_corpus_omits_it() -> None:
+    corpus = Corpus.model_validate({"repos": [_repo()]})
+    assert corpus.cutoff == corpus.repo("demo").cutoff == date(2025, 3, 1)

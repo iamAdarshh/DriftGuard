@@ -1,14 +1,14 @@
+import "@fontsource-variable/archivo";
+import "@fontsource/jetbrains-mono/400.css";
+import "@fontsource/jetbrains-mono/600.css";
+import "@xyflow/react/dist/style.css";
+import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router";
-import "./index.css";
-import "./lib/theme";
-import { routes } from "./routes";
-
-const router = createBrowserRouter(routes);
+import { App } from "./App";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <App />
   </StrictMode>,
 );

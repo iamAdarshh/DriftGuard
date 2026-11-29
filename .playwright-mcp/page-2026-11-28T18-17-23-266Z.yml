@@ -1,0 +1,191 @@
+- generic [active] [ref=f7e1]:
+  - link "Skip to content" [ref=f7e2] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=f7e4]:
+    - banner [ref=f7e5]:
+      - link "DriftGuard, all repositories" [ref=f7e6] [cursor=pointer]:
+        - /url: "#/"
+        - text: DriftGuard
+      - generic [ref=f7e12]:
+        - link "Repos" [ref=f7e13] [cursor=pointer]:
+          - /url: "#/"
+        - generic [ref=f7e16]: Artemis
+        - generic [ref=f7e17]: d8fc451
+      - navigation "Views" [ref=f7e18]:
+        - link "Overview" [ref=f7e19] [cursor=pointer]:
+          - /url: "#/artemis/overview"
+        - link "Findings" [ref=f7e20] [cursor=pointer]:
+          - /url: "#/artemis/finding/1"
+        - link "Since March 2025" [ref=f7e21] [cursor=pointer]:
+          - /url: "#/artemis/drift"
+        - link "Report" [ref=f7e22] [cursor=pointer]:
+          - /url: "#/artemis/report"
+      - button "Search modules, classes and findings" [ref=f7e23] [cursor=pointer]:
+        - text: Search
+        - generic [ref=f7e27]: ⌘K
+    - main [ref=f7e28]:
+      - region "Artemis got riskier to change since March 2025. Structure held." [ref=f7e29]:
+        - paragraph [ref=f7e30]:
+          - text: Artemis got
+          - emphasis [ref=f7e31]: riskier to change
+          - text: since March 2025. Structure held.
+        - paragraph [ref=f7e32]: 548,903 lines · Java + TypeScript · commit d8fc451 · 3/3 identical runs
+        - generic [ref=f7e33]:
+          - generic [ref=f7e34]: "Structure: unchanged"
+          - generic [ref=f7e36]: "Change risk: worse"
+        - heading "Fix first" [level=2] [ref=f7e39]
+        - paragraph [ref=f7e40]: Out of 393 findings. Hover one to see where it sits.
+        - list [ref=f7e41]:
+          - listitem [ref=f7e42]:
+            - button "1 iris-base-chatbot.component.ts Ai Maintenance hotspot · 29 commits · 59-branch method" [ref=f7e43] [cursor=pointer]:
+              - generic [ref=f7e44]: "1"
+              - generic [ref=f7e45]:
+                - text: iris-base-chatbot.component.ts
+                - generic [ref=f7e46]:
+                  - generic [ref=f7e47]: Ai
+                  - text: Maintenance hotspot · 29 commits · 59-branch method
+          - listitem [ref=f7e48]:
+            - button "2 global-search-modal.component.ts Co Maintenance hotspot · 18 commits · 33-branch method" [ref=f7e49] [cursor=pointer]:
+              - generic [ref=f7e50]: "2"
+              - generic [ref=f7e51]:
+                - text: global-search-modal.component.ts
+                - generic [ref=f7e52]:
+                  - generic [ref=f7e53]: Co
+                  - text: Maintenance hotspot · 18 commits · 33-branch method
+          - listitem [ref=f7e54]:
+            - button "3 UserRepository Co Oversized component · 1,144 lines · 742 references in" [ref=f7e55] [cursor=pointer]:
+              - generic [ref=f7e56]: "3"
+              - generic [ref=f7e57]:
+                - text: UserRepository
+                - generic [ref=f7e58]:
+                  - generic [ref=f7e59]: Co
+                  - text: Oversized component · 1,144 lines · 742 references in
+          - listitem [ref=f7e60]:
+            - button "4 GitService Pr Oversized component · 535 lines · 92 references in" [ref=f7e61] [cursor=pointer]:
+              - generic [ref=f7e62]: "4"
+              - generic [ref=f7e63]:
+                - text: GitService
+                - generic [ref=f7e64]:
+                  - generic [ref=f7e65]: Pr
+                  - text: Oversized component · 535 lines · 92 references in
+          - listitem [ref=f7e66]:
+            - button "5 Cycle through 33 modules Ai Dependency cycle · 33 modules · 31 commits on witness files" [ref=f7e67] [cursor=pointer]:
+              - generic [ref=f7e68]: "5"
+              - generic [ref=f7e69]:
+                - text: Cycle through 33 modules
+                - generic [ref=f7e70]:
+                  - generic [ref=f7e71]: Ai
+                  - text: Dependency cycle · 33 modules · 31 commits on witness files
+        - generic [ref=f7e72]:
+          - link "What changed since March 2025" [ref=f7e73] [cursor=pointer]:
+            - /url: "#/artemis/drift"
+          - link "Report for sharing" [ref=f7e78] [cursor=pointer]:
+            - /url: "#/artemis/report"
+      - region "Module map" [ref=f7e83]:
+        - generic:
+          - generic [ref=f7e84]:
+            - generic [ref=f7e85]: 17 module groups
+            - generic [ref=f7e86]: double-click to open
+          - group "Map or list" [ref=f7e87]:
+            - button "Map" [pressed] [ref=f7e88] [cursor=pointer]
+            - button "List" [ref=f7e94] [cursor=pointer]
+          - generic [ref=f7e96]:
+            - text: Arrows ≥
+            - generic [ref=f7e97]: "59"
+            - text: files
+            - slider "Minimum files per arrow" [ref=f7e98]: "59"
+          - generic [ref=f7e99]:
+            - checkbox "Count arrows into core instead of drawing them" [checked] [ref=f7e100]
+            - text: Count arrows into core instead of drawing them
+        - generic [ref=f7e101]: Laying out groups…
+        - generic [ref=f7e102]:
+          - generic [ref=f7e103]:
+            - generic [ref=f7e104]: Co
+            - text: group, size = lines
+          - generic [ref=f7e105]: uses, width = files
+          - generic [ref=f7e108]: "fault: both directions (cycle)"
+          - generic [ref=f7e111]:
+            - generic [ref=f7e112]: "1"
+            - text: fix number
+      - complementary "Legend and selection" [ref=f7e113]:
+        - generic [ref=f7e114]:
+          - heading "Legend, by size" [level=2] [ref=f7e115]
+          - generic [ref=f7e116]:
+            - generic [ref=f7e117]: client
+            - button "Co core 60,133" [ref=f7e118] [cursor=pointer]:
+              - generic [ref=f7e119]: Co
+              - generic [ref=f7e120]: core
+              - generic [ref=f7e121]: 60,133
+            - button "Ex exercises & assessment 54,360" [ref=f7e122] [cursor=pointer]:
+              - generic [ref=f7e123]: Ex
+              - generic [ref=f7e124]: exercises & assessment
+              - generic [ref=f7e125]: 54,360
+            - button "Cu course & lecture 41,791" [ref=f7e126] [cursor=pointer]:
+              - generic [ref=f7e127]: Cu
+              - generic [ref=f7e128]: course & lecture
+              - generic [ref=f7e129]: 41,791
+            - button "Pr programming 28,828" [ref=f7e130] [cursor=pointer]:
+              - generic [ref=f7e131]: Pr
+              - generic [ref=f7e132]: programming
+              - generic [ref=f7e133]: 28,828
+            - button "Ai AI & learning 23,103" [ref=f7e134] [cursor=pointer]:
+              - generic [ref=f7e135]: Ai
+              - generic [ref=f7e136]: AI & learning
+              - generic [ref=f7e137]: 23,103
+            - button "Cm communication 17,807" [ref=f7e138] [cursor=pointer]:
+              - generic [ref=f7e139]: Cm
+              - generic [ref=f7e140]: communication
+              - generic [ref=f7e141]: 17,807
+            - button "Ea exam 16,182" [ref=f7e142] [cursor=pointer]:
+              - generic [ref=f7e143]: Ea
+              - generic [ref=f7e144]: exam
+              - generic [ref=f7e145]: 16,182
+            - button "Ot other 675" [ref=f7e146] [cursor=pointer]:
+              - generic [ref=f7e147]: Ot
+              - generic [ref=f7e148]: other
+              - generic [ref=f7e149]: "675"
+            - generic [ref=f7e150]: shared
+            - button "Ot other 203" [ref=f7e151] [cursor=pointer]:
+              - generic [ref=f7e152]: Ot
+              - generic [ref=f7e153]: other
+              - generic [ref=f7e154]: "203"
+            - generic [ref=f7e155]: server
+            - button "Ai AI & learning 73,939" [ref=f7e156] [cursor=pointer]:
+              - generic [ref=f7e157]: Ai
+              - generic [ref=f7e158]: AI & learning
+              - generic [ref=f7e159]: 73,939
+            - button "Ex exercises & assessment 62,942" [ref=f7e160] [cursor=pointer]:
+              - generic [ref=f7e161]: Ex
+              - generic [ref=f7e162]: exercises & assessment
+              - generic [ref=f7e163]: 62,942
+            - button "Co core 58,962" [ref=f7e164] [cursor=pointer]:
+              - generic [ref=f7e165]: Co
+              - generic [ref=f7e166]: core
+              - generic [ref=f7e167]: 58,962
+            - button "Pr programming 47,496" [ref=f7e168] [cursor=pointer]:
+              - generic [ref=f7e169]: Pr
+              - generic [ref=f7e170]: programming
+              - generic [ref=f7e171]: 47,496
+            - button "Cu course & lecture 30,637" [ref=f7e172] [cursor=pointer]:
+              - generic [ref=f7e173]: Cu
+              - generic [ref=f7e174]: course & lecture
+              - generic [ref=f7e175]: 30,637
+            - button "Cm communication 17,461" [ref=f7e176] [cursor=pointer]:
+              - generic [ref=f7e177]: Cm
+              - generic [ref=f7e178]: communication
+              - generic [ref=f7e179]: 17,461
+            - button "Ea exam 14,019" [ref=f7e180] [cursor=pointer]:
+              - generic [ref=f7e181]: Ea
+              - generic [ref=f7e182]: exam
+              - generic [ref=f7e183]: 14,019
+            - button "Ot other 469" [ref=f7e184] [cursor=pointer]:
+              - generic [ref=f7e185]: Ot
+              - generic [ref=f7e186]: other
+              - generic [ref=f7e187]: "469"
+        - generic [ref=f7e188]:
+          - heading "Selected" [level=2] [ref=f7e189]
+          - paragraph [ref=f7e190]: Click a group on the map or in the legend. Its numbers and closest neighbours show here, and the map dims everything it doesn't touch.
+        - note [ref=f7e191]:
+          - generic [ref=f7e192]: LLM judgement · placeholder
+          - paragraph [ref=f7e195]: A short reading of the selected group will appear here once the judge runs. The numbers above are measured and stay the same.
+    - status

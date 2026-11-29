@@ -3,7 +3,7 @@
 import hashlib
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, tzinfo
 from functools import cache, partial
 from importlib.resources import files
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from driftguard.judge.gateway import Completion, Gateway
+    from driftguard.judge.onboarding import Guidance
     from driftguard.judge.store import ExplainSlot, JudgeStore, Pricing
     from driftguard.model.types import History
 
@@ -146,6 +147,7 @@ class Judge:
     currency: Literal["USD", "EUR"] = "EUR"
     max_output_tokens: int = 768
     warn: Callable[[str], object] | None = None
+    guidance: Guidance | None = None
 
     def request(self, version: str, evidence: object, output: dict[str, object]) -> Request:
         return Request(
@@ -154,6 +156,19 @@ class Judge:
             self.max_output_tokens,
             output_schema=output,
         )
+
+    def _review_request(
+        self, version: str, evidence: dict[str, object], output: dict[str, object]
+    ) -> Request:
+        if self.guidance is None:
+            return self.request(version, evidence, output)
+        request = self.request(
+            version,
+            {**evidence, "review_guidance": self.guidance.model_dump(by_alias=True)},
+            output,
+        )
+        instructions = request.instructions + "\n\n" + _prompt("review-guidance.v1")
+        return replace(request, instructions=instructions)
 
     def request_key(self, request: Request) -> str:
         return hashlib.sha256(
@@ -218,7 +233,7 @@ class Judge:
         }
         if substantive:
             try:
-                summary_request = self.request(
+                summary_request = self._review_request(
                     _SUMMARY_VERSION,
                     {
                         "snapshot": analysis.meta.sha,
@@ -273,7 +288,7 @@ class Judge:
             if not evidence:
                 return None
             packet["snapshot"] = analysis.meta.sha
-            request = self.request(_JUDGE_VERSION, packet, _JUDGE_SHAPE)
+            request = self._review_request(_JUDGE_VERSION, packet, _JUDGE_SHAPE)
             candidates[self.request_key(request)] = (request, evidence)
 
         # Check all packet variants before asking the provider to count anything.
@@ -303,7 +318,7 @@ class Judge:
                     )
                     chosen = request
                     break
-        if chosen is not None:
+        if chosen is not None and self.guidance is None:
             self.store.save_packet(
                 analysis.meta.repo,
                 analysis.meta.sha,

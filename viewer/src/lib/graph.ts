@@ -1,97 +1,212 @@
-/** Lookups over one analysis: built once per loaded file and shared by every view. */
-import type { Analysis, Edge, Node } from "../types/analysis";
+import ELK, { type ElkNode } from "elkjs/lib/elk.bundled.js";
+import { gname, groupMap } from "./format";
+import type { Group, Module, Repo } from "./types";
 
-export type GraphIndex = {
-  byId: Map<string, Node>;
-  children: Map<string, Node[]>;
-  out: Map<string, Edge[]>;
-  in: Map<string, Edge[]>;
-};
-
-const cache = new WeakMap<Analysis, GraphIndex>();
-const byName = (a: Node, b: Node) =>
-  a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
-
-export function graphIndex(analysis: Analysis): GraphIndex {
-  const hit = cache.get(analysis);
-  if (hit) return hit;
-  const byId = new Map(analysis.nodes.map((n) => [n.id, n]));
-  const children = new Map<string, Node[]>();
-  for (const n of analysis.nodes) {
-    if (n.parent === null) continue;
-    const list = children.get(n.parent);
-    if (list) list.push(n);
-    else children.set(n.parent, [n]);
-  }
-  for (const list of children.values()) list.sort(byName);
-  const out = new Map<string, Edge[]>();
-  const inc = new Map<string, Edge[]>();
-  for (const e of analysis.edges) {
-    (out.get(e.src) ?? out.set(e.src, []).get(e.src)!).push(e);
-    (inc.get(e.dst) ?? inc.set(e.dst, []).get(e.dst)!).push(e);
-  }
-  const index = { byId, children, out, in: inc };
-  cache.set(analysis, index);
-  return index;
+export interface MapNode {
+  id: string;
+  kind: "group" | "module" | "ext";
+  g: Group;
+  m?: Module;
+  lane: string;
+  w: number;
+  h: number;
+}
+export interface MapEdge {
+  s: string;
+  d: string;
+  f: number;
+  /** Drawn both ways: one two-headed red "fault" edge, the reverse count in `back`. */
+  fault?: boolean;
+  back?: number;
+  /** Arrow into the lane's shared core: drawn faint so feature-to-feature arrows stay readable. */
+  hub?: boolean;
+}
+export interface Model {
+  nodes: MapNode[];
+  edges: MapEdge[];
+  hubIn: Record<string, number>;
+  small: number;
+}
+export interface Layout {
+  pos: Record<string, { x: number; y: number }>;
+  lanes: { lane: string; x: number; y: number; w: number }[];
 }
 
-/** Ancestors from the top (group) down to the node's parent. */
-export function ancestors(index: GraphIndex, node: Node): Node[] {
-  const chain: Node[] = [];
-  let parent = node.parent;
-  while (parent !== null) {
-    const p = index.byId.get(parent);
-    if (!p) break;
-    chain.unshift(p);
-    parent = p.parent;
-  }
-  return chain;
-}
+const elk = new ELK();
+export const SMALL = 0.015; // groups under 1.5% of the lines go to the list, not the map
 
-/**
- * Nodes that depend on `id`, directly or through others, at the same level
- * ("blast radius": what a change here can reach). Sorted by name.
- */
-export function dependents(index: GraphIndex, id: string): Node[] {
-  const seen = new Set<string>([id]);
-  const queue = [id];
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    for (const e of index.in.get(current) ?? []) {
-      if (!seen.has(e.src)) {
-        seen.add(e.src);
-        queue.push(e.src);
-      }
+function hubsOf(r: Repo): Set<string> {
+  const into: Record<string, number> = {};
+  let total = 0;
+  for (const [s, d, f] of r.groupEdges)
+    if (s !== d) {
+      into[d] = (into[d] ?? 0) + f;
+      total += f;
     }
-  }
-  seen.delete(id);
-  return [...seen]
-    .map((s) => index.byId.get(s))
-    .filter((n): n is Node => n !== undefined)
-    .sort(byName);
+  return new Set(
+    Object.entries(into)
+      .filter(([, v]) => v / total > 0.2)
+      .map(([k]) => k),
+  );
 }
 
-export const LEVEL_NAMES: Record<Node["level"], string> = {
-  group: "Group",
-  module: "Module",
-  package: "Package",
-  class: "Class",
-};
+/** A threshold that keeps roughly the 22 strongest group arrows on screen. */
+export function defaultThreshold(r: Repo): number {
+  const fs = r.groupEdges
+    .filter(([s, d]) => s !== d)
+    .map((e) => e[2])
+    .sort((a, b) => b - a);
+  return Math.max(1, fs[Math.min(fs.length - 1, 22)] ?? 1);
+}
 
-export const CHILD_LEVEL: Partial<Record<Node["level"], string>> = {
-  group: "modules",
-  module: "packages",
-  package: "classes",
-};
+/** Box size: width grows with lines of code; height also fits a name that wraps (25px type, ~13.5px per char). */
+function size(
+  lines: number,
+  max: number,
+  base: [number, number],
+  grow: [number, number],
+  label = "",
+): [number, number] {
+  const k = Math.sqrt(lines / Math.max(max, 1));
+  const w = Math.round(base[0] + grow[0] * k);
+  // Room for the name (30px type, ~16px a character) and the one-line foot; lines and files moved to the hover card.
+  const perLine = Math.max(8, Math.floor((w - 80) / 16));
+  const nameLines = Math.max(1, Math.ceil(label.length / perLine));
+  const h = Math.max(Math.round(base[1] + grow[1] * k), 24 + nameLines * 34 + 34);
+  return [w, h];
+}
 
-export const exploreUrl = (repo: string, id: string, snapshot?: string) =>
-  `/${encodeURIComponent(repo)}/explore?node=${encodeURIComponent(id)}${snapshot === "pre_ai" ? "&snapshot=pre_ai" : ""}`;
+function mergeTwoWay(edges: MapEdge[]): MapEdge[] {
+  const out: MapEdge[] = [];
+  for (const e of edges) {
+    if (e.hub) {
+      out.push(e);
+      continue;
+    }
+    const back = edges.find((x) => !x.hub && x.s === e.d && x.d === e.s);
+    if (!back) out.push(e);
+    else if (e.f > back.f || (e.f === back.f && e.s < e.d)) out.push({ ...e, fault: true, back: back.f });
+  }
+  return out;
+}
 
-const PLURAL: Record<Node["level"], string> = {
-  group: "groups",
-  module: "modules",
-  package: "packages",
-  class: "classes",
-};
-export const levelCount = (level: Node["level"], n: number) =>
-  `${n.toLocaleString("en-US")} ${n === 1 ? LEVEL_NAMES[level].toLowerCase() : PLURAL[level]}`;
+export interface GraphOpts {
+  drill?: string | null;
+  ego?: string[];
+  threshold: number;
+  hideHub: boolean;
+}
+
+export function buildGraph(r: Repo, o: GraphOpts): Model {
+  const G = groupMap(r);
+  const maxLines = Math.max(...r.groups.map((g) => g.lines));
+
+  if (o.ego) {
+    // Finding detail: the finding's groups and their strongest neighbours only.
+    const set = new Set(o.ego);
+    const es = r.groupEdges
+      .filter(([s, d]) => s !== d && (set.has(s) || set.has(d)))
+      .sort((a, b) => b[2] - a[2])
+      .slice(0, o.ego.length > 3 ? 10 : 7);
+    const ids = new Set([...o.ego, ...es.flatMap(([s, d]) => [s, d])]);
+    const nodes: MapNode[] = [...ids]
+      .filter((id) => G[id])
+      .map((id) => {
+        const [w, h] = size(G[id].lines, maxLines, [230, 92], [80, 20], gname(G[id]));
+        return { id, kind: set.has(id) ? "group" : "ext", g: G[id], lane: "all", w, h };
+      });
+    return { nodes, edges: mergeTwoWay(es.map(([s, d, f]) => ({ s, d, f }))), hubIn: {}, small: 0 };
+  }
+
+  if (!o.drill) {
+    const hubs = o.hideHub ? hubsOf(r) : new Set<string>();
+    const total = r.groups.reduce((a, g) => a + g.lines, 0);
+    const keep = new Set(r.groups.filter((g) => g.lines / total >= SMALL).map((g) => g.id));
+    const nodes: MapNode[] = r.groups
+      .filter((g) => keep.has(g.id))
+      .map((g) => {
+        const [w, h] = size(g.lines, maxLines, [270, 124], [130, 36], gname(g));
+        return { id: g.id, kind: "group", g, lane: g.lane ?? "all", w, h };
+      });
+    const hubIn: Record<string, number> = {};
+    const edges: MapEdge[] = [];
+    for (const [s, d, f] of r.groupEdges) {
+      if (s === d || !keep.has(s) || !keep.has(d)) continue;
+      if (hubs.has(d) && G[s].lane === G[d].lane) {
+        hubIn[d] = (hubIn[d] ?? 0) + f;
+        edges.push({ s, d, f, hub: true });
+      } else if (f >= o.threshold) edges.push({ s, d, f });
+    }
+    return { nodes, edges: mergeTwoWay(edges), hubIn, small: r.groups.length - keep.size };
+  }
+
+  // Drill-down: the group's modules, plus neighbouring groups as dashed boxes.
+  const g = G[o.drill];
+  const mods = new Set(g.modules.map((m) => m.id));
+  const modGroup: Record<string, string> = {};
+  for (const x of r.groups) for (const m of x.modules) modGroup[m.id] = x.id;
+  const maxMod = Math.max(...g.modules.map((m) => m.lines), 1);
+  const nodes: MapNode[] = g.modules.map((m) => {
+    const [w, h] = size(m.lines, maxMod, [240, 88], [120, 30], m.name);
+    return { id: m.id, kind: "module", g, m, lane: "all", w, h };
+  });
+  const t = Math.max(1, Math.round(o.threshold / 4));
+  const edges: MapEdge[] = [];
+  const agg: Record<string, number> = {};
+  for (const [s, d, f] of r.moduleEdges) {
+    const si = mods.has(s);
+    const di = mods.has(d);
+    if (si && di) {
+      if (f >= t) edges.push({ s, d, f });
+    } else if (si && modGroup[d]) agg[`${s}|${modGroup[d]}`] = (agg[`${s}|${modGroup[d]}`] ?? 0) + f;
+    else if (di && modGroup[s]) agg[`${modGroup[s]}|${d}`] = (agg[`${modGroup[s]}|${d}`] ?? 0) + f;
+  }
+  const ext = new Set<string>();
+  for (const [k, f] of Object.entries(agg)) {
+    if (f < t * 3) continue;
+    const [s, d] = k.split("|");
+    edges.push({ s, d, f });
+    ext.add(mods.has(s) ? d : s);
+  }
+  for (const id of ext) nodes.push({ id, kind: "ext", g: G[id], lane: "all", w: 230, h: 64 });
+  return { nodes, edges: mergeTwoWay(edges), hubIn: {}, small: 0 };
+}
+
+/** Lanes (client / server) stack vertically; inside a lane, dependencies flow left to right into core. */
+export async function layout(model: Model): Promise<Layout> {
+  const laneNames = [...new Set(model.nodes.map((n) => n.lane))].sort((a, b) =>
+    a === "all" ? 1 : b === "all" ? -1 : a.localeCompare(b),
+  );
+  const pos: Layout["pos"] = {};
+  const lanes: Layout["lanes"] = [];
+  let y0 = 0;
+  for (const lane of laneNames) {
+    const ns = model.nodes.filter((n) => n.lane === lane);
+    const ids = new Set(ns.map((n) => n.id));
+    const graph: ElkNode = {
+      id: "root",
+      layoutOptions: {
+        "elk.algorithm": "layered",
+        "elk.direction": "RIGHT",
+        "elk.edgeRouting": "ORTHOGONAL",
+        "elk.layered.spacing.nodeNodeBetweenLayers": "90",
+        "elk.spacing.nodeNode": "36",
+        "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
+        "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+        "elk.separateConnectedComponents": "true",
+        "elk.spacing.componentComponent": "40",
+        "elk.aspectRatio": "2.2",
+      },
+      children: ns.map((n) => ({ id: n.id, width: n.w, height: n.h })),
+      edges: model.edges
+        .filter((e) => ids.has(e.s) && ids.has(e.d))
+        .map((e, i) => ({ id: `e${i}`, sources: [e.s], targets: [e.d] })),
+    };
+    const res = await elk.layout(graph);
+    const top = laneNames.length > 1 ? 52 : 0;
+    for (const c of res.children ?? []) pos[c.id] = { x: c.x ?? 0, y: (c.y ?? 0) + y0 + top };
+    if (laneNames.length > 1) lanes.push({ lane, x: 0, y: y0, w: res.width ?? 0 });
+    y0 += (res.height ?? 0) + top + 70;
+  }
+  return { pos, lanes };
+}

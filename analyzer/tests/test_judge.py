@@ -1,7 +1,9 @@
 """Exercise judge behaviour with the shipped report and an offline gateway."""
 
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from contextlib import closing
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -14,11 +16,12 @@ from typer.testing import CliRunner
 
 from driftguard import schema
 from driftguard.cli import app
-from driftguard.emit.writer import analysis_hash
+from driftguard.emit.writer import analysis_hash, dumps
 from driftguard.judge.evidence import make_packet
 from driftguard.judge.explain import Explainer, Selection, Snapshot
 from driftguard.judge.gateway import Completion, GatewayError, Request
 from driftguard.judge.grounding import Excerpt, validate_report, verified_metrics
+from driftguard.judge.onboarding import Guidance, draft_guidance
 from driftguard.judge.service import Judge
 from driftguard.judge.store import DAILY_BUDGET, JudgeStore, Pricing
 from driftguard.model.types import Commit, History
@@ -28,6 +31,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 _CONTRACT = Path(__file__).parent / "contract"
+_GUIDANCE = {
+    "domainNotes": ["Billing owns invoice creation."],
+    "suggestedRules": ["Check direct imports that cross the billing boundary."],
+    "reviewFocus": ["Explain impact on invoice changes."],
+}
 
 
 @dataclass
@@ -39,6 +47,7 @@ class FakeGateway:
     judgement_overrides: dict[str, object] = field(default_factory=dict[str, object])
     explanation_overrides: dict[str, object] = field(default_factory=dict[str, object])
     summary_id: str | None = None
+    draft_overrides: dict[str, object] = field(default_factory=dict[str, object])
     requests: list[Request] = field(default_factory=list[Request])
     counts: int = 0
     generating: Event | None = None
@@ -55,7 +64,9 @@ class FakeGateway:
             raise GatewayError("offline timeout")
         packet = orjson.loads(request.evidence)
         answer: dict[str, object]
-        if "packet" in packet:
+        if "context" in packet:
+            answer = {**_GUIDANCE, **self.draft_overrides}
+        elif "packet" in packet:
             if self.generating is not None and self.release is not None:
                 self.generating.set()
                 assert self.release.wait(5)
@@ -166,6 +177,114 @@ def test_judge_preserves_hash_and_cached_rerun_has_no_gateway_calls(
     assert rerun_gateway.counts == 0
     assert second.findings == first.findings and second.summary == first.summary
     assert all(entry.cached and entry.cost_eur == 0 for entry in second.ai_ledger)
+
+
+def test_onboarding_draft_is_bounded_validated_and_cached(tmp_path: Path) -> None:
+    gateway = FakeGateway()
+    judge = _judge(tmp_path, gateway)
+    args = {
+        "repo": "billing",
+        "sha": "b" * 40,
+        "context": "  Invoices are the boundary we want to review.  ",
+    }
+    modules = [f"module-{i:02d}" for i in range(30)]
+    guidance = draft_guidance(judge, **args, modules=modules)
+    assert guidance.model_dump(mode="json", by_alias=True) == _GUIDANCE
+    assert draft_guidance(judge, **args, modules=modules[::-1]) == guidance
+    assert len(gateway.requests) == gateway.counts == 1
+    with closing(sqlite3.connect(judge.store.path)) as db:
+        rows = db.execute(
+            "SELECT repo, sha, model, input_tokens, output_tokens, cost_eur, cached "
+            "FROM onboarding_usage ORDER BY id"
+        ).fetchall()
+    assert rows == [
+        (args["repo"], args["sha"], gateway.model, 100, 25, 0.00015, 0),
+        (args["repo"], args["sha"], gateway.model, 100, 25, 0.0, 1),
+    ]
+    packet = orjson.loads(gateway.requests[0].evidence)
+    assert packet == {
+        "repo": args["repo"],
+        "snapshot": args["sha"],
+        "context": args["context"].strip(),
+        "modules": modules[:24],
+    }
+
+    invalid = FakeGateway(draft_overrides={"domainNotes": ["x" * 201]})
+    judge = _judge(tmp_path / "invalid", invalid)
+    for _ in range(2):
+        with pytest.raises(GatewayError, match="enter guidance manually"):
+            draft_guidance(judge, **args, modules=modules)
+    assert len(invalid.requests) == 2
+    with closing(sqlite3.connect(judge.store.path)) as db:
+        rows = db.execute("SELECT output_tokens, cached FROM onboarding_usage").fetchall()
+    assert rows == [(25, 0), (25, 0)]
+
+    capped = _judge(tmp_path / "capped", gateway)
+    assert capped.store.reserve(datetime.now(UTC).date(), "already reserved", DAILY_BUDGET)
+    with pytest.raises(GatewayError, match="enter guidance manually"):
+        draft_guidance(capped, **args, modules=modules)
+    assert len(gateway.requests) == 1
+
+
+def test_approved_guidance_reaches_judge_and_summary_without_changing_facts(
+    tmp_path: Path, report: tuple[schema.Analysis, schema.ReferenceTable, History]
+) -> None:
+    analysis, refs, history = report
+    gateway = FakeGateway()
+    judge = _judge(tmp_path, gateway)
+    original = judge.enrich(analysis, refs, read_blob, history)
+    original_judgement = original.findings[0].judgement
+    assert original_judgement is not None
+    original_packet = judge.store.get_packet(
+        analysis.meta.repo,
+        analysis.meta.sha,
+        analysis.ranking[0],
+        original_judgement.model_dump_json(),
+    )
+    assert original_packet is not None
+    defaults = gateway.requests[:]
+    gateway.judgement_overrides = {"first_inspection": "Inspect billing call sites."}
+
+    custom_judge = replace(judge, guidance=Guidance.model_validate(_GUIDANCE))
+    custom = custom_judge.enrich(analysis, refs, read_blob, history)
+    custom_judgement = custom.findings[0].judgement
+    assert custom_judgement is not None and custom_judgement != original_judgement
+    assert custom.summary is not None
+    assert original.ranking == custom.ranking and analysis_hash(original) == analysis_hash(custom)
+    assert len(gateway.requests) == 4
+    for default, request in zip(defaults, gateway.requests[2:], strict=True):
+        assert "review_guidance" not in orjson.loads(default.evidence)
+        assert request.instructions.startswith(default.instructions)
+        assert "Suggested rules are advisory." in request.instructions
+        assert orjson.loads(request.evidence)["review_guidance"] == _GUIDANCE
+        assert judge.request_key(default) != judge.request_key(request)
+    assert (
+        judge.store.get_packet(
+            analysis.meta.repo,
+            analysis.meta.sha,
+            analysis.ranking[0],
+            original_judgement.model_dump_json(),
+        )
+        == original_packet
+    )
+    assert custom_judge.enrich(analysis, refs, read_blob, history).findings == custom.findings
+    assert judge.enrich(analysis, refs, read_blob, history).findings == original.findings
+    assert len(gateway.requests) == 4
+
+
+def test_guidance_preserves_pipeline_hash_and_reference_bytes(tmp_path: Path) -> None:
+    profile = Guidance.model_validate(_GUIDANCE)
+    gateway = FakeGateway()
+    judge = _judge(tmp_path, gateway)
+    fixture = FIXTURES / "dependency-cycle"
+    baseline = analyze_directory(fixture, "dependency-cycle", workers=1, judge=judge)
+    customized = analyze_directory(
+        fixture, "dependency-cycle", workers=2, judge=replace(judge, guidance=profile)
+    )
+    assert baseline.hash == customized.hash
+    assert baseline.analysis.ranking == customized.analysis.ranking
+    assert dumps(baseline.references) == dumps(customized.references)
+    assert any("review_guidance" in orjson.loads(request.evidence) for request in gateway.requests)
 
 
 @pytest.mark.parametrize(

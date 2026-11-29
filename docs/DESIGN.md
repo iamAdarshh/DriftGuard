@@ -33,7 +33,7 @@ Global: command palette (⌘K / Ctrl+K) to jump to a module, class or finding. A
 - **Spacing:** 4-px grid: 4, 8, 12, 16, 24, 32, 48.
 - **Radius:** 6 (controls), 10 (cards). **Elevation:** 2 levels max.
 - **Colour roles:** background, surface, border, text-primary, text-secondary, accent (one brand accent), focus ring.
-- **Palette: "Ink and signal"** (chosen 2026-11-28; values in `viewer/src/index.css`). Colour only carries meaning: actions and selection are ink (`#141414`), the header is a solid ink band, and blue (`#1747d6`) and orange (`#c03d0c`) are reserved for status, with blue also for links. Neutral grey canvas (`#f2f2f1`) under white surfaces. Dark theme is composed separately, not inverted. Every pair is checked: text ≥ 4.5:1, outlines, arrows and focus ≥ 3:1 (the focus ring turns light on the ink band).
+- **Palette: "Ink and signal"** (chosen 2026-11-28; values in `viewer/src/styles.css`). Colour only carries meaning: actions and selection are ink (`#141414`), the header is a solid ink band, and blue (`#1747d6`) and orange (`#c03d0c`) are reserved for status, with blue also for links. Neutral grey canvas (`#f2f2f1`) under white surfaces. Dark theme is composed separately, not inverted. Every pair is checked: text ≥ 4.5:1, outlines, arrows and focus ≥ 3:1 (the focus ring turns light on the ink band).
 - **Semantic colours** (colour-blind safe, always paired with icon + label):
   - severity: high / medium / low
   - drift: healthy (✓ icon), neutral (– icon), erosion (! icon), needs review (? icon). **Avoid relying on red/green alone:** use a blue/orange-based palette with icons.

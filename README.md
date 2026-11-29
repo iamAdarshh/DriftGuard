@@ -63,6 +63,24 @@ uv run driftguard analyze n8n --snapshot pre_ai   # last commit before March 202
 
 The first run clones the repository into `.cache/repos/` (gitignored). Later runs reuse the clone and the parse cache.
 
+### Viewer and optional AI onboarding
+
+From the repository root, build the viewer data after running the analyzer, then start the viewer:
+
+```bash
+npm ci --prefix viewer
+npm --prefix viewer run data
+npm --prefix viewer run dev -- --host 127.0.0.1 --strictPort
+```
+
+Open [the viewer](http://127.0.0.1:5174/). To enable **Customize with AI**, start the local service in a second terminal:
+
+```bash
+uv run --project analyzer driftguard onboarding-serve
+```
+
+Set `LLM_API_KEY` in the repository's local `.env` or in that terminal for the CHECK24 gateway. Choose a pinned repository, review the guidance, and select **Run with profile**. The guidance is used for AI judgements and the report summary. The analysis, evidence, and ranking use the standard corpus config. Customized reports are stored under `results/onboarding/` and served locally. You can open the existing reports directly without starting the service.
+
 | Command | Purpose |
 |---|---|
 | `make check-fast` | Lint, type check and tests. Run before every PR. |
@@ -77,7 +95,7 @@ The first run clones the repository into `.cache/repos/` (gitignored). Later run
 | Path | Contents |
 |---|---|
 | `analyzer/` | Python package `driftguard`: `git/`, `parse/`, `model/`, `analyse/`, `judge/`, `emit/`, `schema.py` (the `analysis.json` contract) |
-| `viewer/` | React + Cytoscape.js app that reads `analysis.json` |
+| `viewer/` | React viewer with repository reports, drift and optional AI onboarding |
 | `corpus/corpus.yaml` | Pinned repositories, excludes and module-group maps |
 | `fixtures/` | Mini-repos with `expected.json` for detector and resolver tests |
 | `docs/` | [Plan](docs/PLAN.md) · [decisions](docs/decisions.md) · [tech stack](docs/TECH_STACK.md) · [design](docs/DESIGN.md) |
