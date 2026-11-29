@@ -17,7 +17,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
 # Last commit before this date is the `pre_ai` snapshot (CHECK24 brief).
-AI_CUTOFF = date(2025, 3, 1)
 
 
 def ensure_clone(url: str, dest: Path, *, shallow_since: date, need: Sequence[str] = ()) -> Path:
@@ -89,7 +88,7 @@ def snapshot(repo: Path, name: SnapshotName, ref: str) -> Snapshot:
     return Snapshot(name=name, sha=sha, committed_at=committed_at)
 
 
-def last_commit_before(repo: Path, head: str, cutoff: date = AI_CUTOFF) -> str:
+def last_commit_before(repo: Path, head: str, cutoff: date) -> str:
     """Last first-parent (mainline) commit of `head` committed before `cutoff`."""
     sha = git_text(
         repo, "rev-list", "-1", "--first-parent", f"--before={cutoff.isoformat()}T00:00:00Z", head

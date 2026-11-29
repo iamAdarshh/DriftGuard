@@ -33,7 +33,6 @@ from driftguard.emit.writer import (
 from driftguard.git.history import HISTORY_MONTHS, read_history
 from driftguard.git.paths import PathFilter
 from driftguard.git.repo import (
-    AI_CUTOFF,
     committed_date,
     ensure_clone,
     is_repo_path,
@@ -73,8 +72,6 @@ FIXTURES = ROOT / "fixtures"
 JSON_OPTIONS = orjson.OPT_SORT_KEYS | orjson.OPT_INDENT_2
 FIXTURE_DATE = "2026-01-01T00:00:00+00:00"  # fixtures have no git history
 COVERAGE_TARGETS: dict[Language, float] = {"java": 0.95, "typescript": 0.90}  # D1
-# One clone serves both snapshots: pre_ai's window starts 12 months before 2025-03-01.
-CLONE_SINCE = months_before(AI_CUTOFF, HISTORY_MONTHS + 1)
 
 type ReadBlob = Callable[[str, str], bytes | None]  # (snapshot SHA, repo path)
 
@@ -187,7 +184,9 @@ def analyze(
     """Analyse a corpus repo at a pinned snapshot (clone reused across runs)."""
     start = time.perf_counter()
     pinned = [s for s in (repo.snapshots.head, repo.snapshots.pre_ai) if s]
-    checkout = ensure_clone(repo.url, clones / repo.id, shallow_since=CLONE_SINCE, need=pinned)
+    # One clone serves both snapshots: pre_ai's history window starts 12 months before the cutoff.
+    clone_since = months_before(repo.cutoff, HISTORY_MONTHS + 1)
+    checkout = ensure_clone(repo.url, clones / repo.id, shallow_since=clone_since, need=pinned)
     sha = _snapshot_sha(checkout, repo, snapshot_name)
     snap = snapshot(checkout, snapshot_name, sha)
     include = PathFilter(repo.exclude)
@@ -449,7 +448,7 @@ def write_drift(comparison: Comparison, results: Path = RESULTS) -> Path:
 def _snapshot_sha(checkout: Path, repo: RepoConfig, name: schema.SnapshotName) -> str:
     if name == "head":
         return repo.snapshots.head
-    return repo.snapshots.pre_ai or last_commit_before(checkout, repo.snapshots.head)
+    return repo.snapshots.pre_ai or last_commit_before(checkout, repo.snapshots.head, repo.cutoff)
 
 
 def _read_in(root: Path, rel: str) -> bytes | None:

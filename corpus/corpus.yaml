@@ -5,8 +5,11 @@
 # (pom.xml, build.gradle, named package.json); `modules` adds feature directories
 # (directory globs). `groups` (first match wins, voted per module) gives the
 # 10-25 box overview (D2); without it, one group per top-level directory.
-# pre_ai is resolved at run time (last default-branch commit before 2025-03-01 UTC)
-# unless pinned here.
+# pre_ai is resolved at run time (last default-branch commit before `cutoff`, UTC)
+# unless pinned here. `cutoff` is the one place this date lives: the analyzer picks
+# the baseline from it and the viewer reports drift "since" it. A repo may override it.
+
+cutoff: 2025-03-01
 
 repos:
   - id: artemis
