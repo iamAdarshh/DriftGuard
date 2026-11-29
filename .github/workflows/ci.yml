@@ -39,12 +39,14 @@ jobs:
         with: { node-version: "lts/*" }
       - run: npm ci --prefix viewer
       - run: make check-viewer
-      - name: Run viewer accessibility tests when the suite is present
+      # The e2e + axe suite reads public/data/repos.json, built locally from results/ (gitignored).
+      # CI has no results, so it runs the suite only when that data is present; run `make check` locally.
+      - name: Run viewer accessibility tests when the data is present
         working-directory: viewer
         run: |
-          if node -e 'process.exit(require("./package.json").scripts["test:a11y"] ? 0 : 1)'; then
+          if [ -f public/data/repos.json ]; then
             npx --no-install playwright install --with-deps chromium
             npm run test:a11y
           else
-            echo "Viewer accessibility suite is pending."
+            echo "No public/data/repos.json (built from local results/): skipping e2e + axe. Run make check locally."
           fi
